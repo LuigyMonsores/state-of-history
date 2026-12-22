@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>State of HIStory</title>
+<meta name="description" content="Projeto de fã: reprodutor da discografia de Michael Jackson com o conteúdo que cada pessoa coloca.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">State of <span>HIStory</span></div>
+  <input id="search" type="search" placeholder="Buscar faixa, álbum, produtor, compositor…" aria-label="Buscar">
+  <button id="open-settings" title="Configurações — suas faixas e capas" aria-label="Configurações">⚙</button>
+</header>
+<main id="view"></main>
+<footer class="player">
+  <div class="now"><div id="now-cover" class="cover small"></div><div><div id="now-title">Nada tocando</div><div id="now-album" class="muted">Adicione suas faixas na engrenagem ⚙</div></div></div>
+  <div class="controls">
+    <button id="shuffle" title="Aleatório">⇄</button>
+    <button id="prev" title="Anterior">⏮</button>
+    <button id="play" class="play" title="Tocar/pausar">▶</button>
+    <button id="next" title="Próxima">⏭</button>
+    <button id="repeat" title="Repetir">↻</button>
+    <div class="progress"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="100" value="0"><span id="dur">0:00</span></div>
+  </div>
+  <input id="volume" type="range" min="0" max="100" value="90" title="Volume">
+</footer>
+<div id="modal" hidden></div>
+<audio id="audio" preload="metadata"></audio>
+<script src="data/catalog.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
