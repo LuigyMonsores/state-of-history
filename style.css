@@ -329,3 +329,7 @@ body.recents-hidden #recents{width:28px}
 body.recents-hidden main{margin-left:4px}
 @media(max-width:760px){main{margin:0 4px 4px}}
 @media(prefers-reduced-motion:reduce){.eq-pill{transition:none}.card.previewing .eq-pill i{animation:none;height:10px}}
+
+/* títulos das seções perfeitamente alinhados com a borda esquerda da primeira capa:
+   o cartão tem 12px de padding, então o título avança os mesmos 12px */
+#view>h2{margin-left:12px}
