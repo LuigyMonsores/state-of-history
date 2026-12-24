@@ -5,14 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>State of HIStory</title>
 <meta name="description" content="Projeto de fã: reprodutor da discografia de Michael Jackson com o conteúdo que cada pessoa coloca.">
+<link rel="icon" href="assets/icon.webp">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<video id="bg-video" autoplay muted loop playsinline poster="assets/home-background-poster.jpg" aria-hidden="true"><source src="assets/home-background.mp4" type="video/mp4"></video>
+<div id="bg-veil" aria-hidden="true"></div>
 <header>
-  <div class="brand">State of <span>HIStory</span></div>
   <input id="search" type="search" placeholder="Buscar faixa, álbum, produtor, compositor…" aria-label="Buscar">
   <button id="open-settings" title="Configurações — suas faixas e capas" aria-label="Configurações">⚙</button>
 </header>
+<aside id="recents" aria-label="Últimos ouvidos"></aside>
 <main id="view"></main>
 <footer class="player">
   <div class="now"><div id="now-cover" class="cover small"></div><div><div id="now-title">Nada tocando</div><div id="now-album" class="muted">Adicione suas faixas na engrenagem ⚙</div></div></div>
@@ -29,6 +32,7 @@
 <div id="modal" hidden></div>
 <audio id="audio" preload="metadata"></audio>
 <script src="data/catalog.js"></script>
+<script src="data/covers.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

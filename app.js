@@ -1,9 +1,10 @@
 'use strict';
-/* State of HIStory — versão limpa.
-   Só código e tracklists factuais. Nenhuma capa, áudio ou link vem
-   embutido: cada pessoa coloca o próprio conteúdo na engrenagem ⚙,
-   guardado apenas no navegador dela (IndexedDB + localStorage). */
+/* State of HIStory — versão completa visual.
+   Capas, fotos e clipe de fundo acompanham o projeto; nenhum áudio,
+   link ou ID pessoal vem embutido: cada pessoa coloca as próprias
+   faixas na engrenagem ⚙, guardadas só no navegador dela. */
 const { albums, compilations, tracks } = window.CATALOG;
+const BUNDLED_COVERS = window.COVERS || {};
 const $ = (s, el=document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const split = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
@@ -31,9 +32,9 @@ const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const coverURLs = new Map();
 async function coverURL(name) {
   if (coverURLs.has(name)) return coverURLs.get(name);
-  if (!covers.has(name)) return null;
+  if (!covers.has(name)) return BUNDLED_COVERS[name] || null;
   const blob = await idb('get', 'cover:' + name).catch(() => null);
-  const url = blob ? URL.createObjectURL(blob) : null;
+  const url = blob ? URL.createObjectURL(blob) : (BUNDLED_COVERS[name] || null);
   coverURLs.set(name, url); return url;
 }
 const hasSource = t => Boolean(links[t.id] || uploads.has(t.id));
@@ -74,6 +75,42 @@ const compTracks = name => tracks.filter(t => split(t.compilations).includes(nam
 const singles = tracks.filter(t => t.kinds.includes('single'));
 const promos = tracks.filter(t => t.kinds.includes('promo'));
 const guests = tracks.filter(t => t.kinds.includes('participation'));
+const EDITIONS = {
+  'Off the Wall': ['Off the Wall', 'Off the Wall: Special Edition', 'Off the Wall: Unreleased'],
+  'Thriller': ['Thriller', 'Thriller: Special Edition (2001)', 'Thriller 25', 'Thriller 40', 'Thriller: Unreleased'],
+  'Bad': ['Bad', 'Bad: Special Edition', 'Bad 25', 'Bad: Unreleased'],
+  'Dangerous': ['Dangerous', "Dangerous: Collector's Edition Australiana", 'Dangerous: Unreleased'],
+  'HIStory': ['HIStory', 'HIStory: Unreleased'],
+  'Blood on the Dance Floor': ['Blood on the Dance Floor', 'Blood on the Dance Floor: Unreleased'],
+  'Invincible': ['Invincible', 'Invincible: Unreleased'],
+  'Michael': ['Michael', 'Michael: Unreleased'],
+  'Xscape': ['Xscape', 'Xscape Deluxe', 'Xscape: Unreleased'],
+};
+const editionTracks = name => name === 'Michael (2022)'
+  ? tracks.filter(t => split(t.album).includes('Michael') && !['Keep Your Head Up','Monster','Breaking News'].some(x => t.title.startsWith(x)))
+  : tracks.filter(t => split(t.album).includes(name));
+function versionPicker(albumName) {
+  const versions = (EDITIONS[albumName] || [albumName]).filter(v => editionTracks(v).length);
+  if (versions.length < 2) { detail(albumName, 'Álbum', albumTracks(albumName)); return; }
+  const modal = $('#modal');
+  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
+    <h2>Qual versão de ${esc(albumName)}?</h2>
+    <div class="versions">${versions.map(v => { const list = editionTracks(v);
+      return `<button class="version-card" data-version="${esc(v)}">${coverHTML(v === 'Michael (2022)' ? 'Michael' : v)}
+      <div class="name">${esc(v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v)}</div>
+      <div class="sub muted">${list.length} músicas</div></button>`; }).join('')}</div></div>`;
+  modal.hidden = false; hydrateCovers(modal);
+}
+function renderRecents() {
+  const ids = JSON.parse(localStorage.getItem('soh-recents') || '[]');
+  const hidden = localStorage.getItem('soh-recents-hidden') === '1';
+  document.body.classList.toggle('recents-hidden', hidden);
+  const list = ids.map(id => tracks.find(t => t.id === id)).filter(Boolean);
+  $('#recents').innerHTML = `<button class="toggle" data-recents-toggle title="${hidden ? 'Mostrar' : 'Esconder'} últimos ouvidos">${hidden ? '›' : '‹'}</button>
+    <div class="clock" title="Últimos ouvidos">🕘</div>` +
+    list.map(t => `<button class="recent" data-recent="${t.id}" aria-label="${esc(t.title)}">${coverHTML(split(t.album)[0] || t.title)}<span class="balloon">${esc(t.title)}</span></button>`).join('');
+  hydrateCovers($('#recents'));
+}
 
 function stars(t) {
   const r = ratings[t.id] || 0;
@@ -148,7 +185,7 @@ async function load(t) {
   hydrateCovers($('.player'));
   audio.play().catch(() => {});
   const recents = JSON.parse(localStorage.getItem('soh-recents') || '[]').filter(id => id !== t.id);
-  recents.unshift(t.id); save('soh-recents', recents.slice(0, 50));
+  recents.unshift(t.id); save('soh-recents', recents.slice(0, 50)); renderRecents();
 }
 const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
 audio.addEventListener('timeupdate', () => {
@@ -249,13 +286,21 @@ document.addEventListener('click', async e => {
   const open = e.target.closest('[data-open]');
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
-    if (kind === 'album') detail(name, 'Álbum', albumTracks(name));
+    if (kind === 'album') versionPicker(name);
     else if (kind === 'comp') detail(name, 'Coletânea', compTracks(name));
     else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list);
     else if (kind === 'composer') detail(name, 'Compositor', composers.find(p => p.name === name).list);
     else if (kind === 'track') { const t = tracks.find(x => x.id === name); detail(t.title, t.artist, [t]); }
     return;
   }
+  const version = e.target.closest('[data-version]');
+  if (version) { $('#modal').hidden = true; detail(version.dataset.version, 'Álbum', editionTracks(version.dataset.version)); return; }
+  if (e.target.closest('[data-recents-toggle]')) {
+    localStorage.setItem('soh-recents-hidden', document.body.classList.contains('recents-hidden') ? '0' : '1');
+    renderRecents(); return;
+  }
+  const recent = e.target.closest('[data-recent]');
+  if (recent) { playTrack(tracks.find(t => t.id === recent.dataset.recent)); return; }
   const row = e.target.closest('[data-track]');
   if (row) playTrack(tracks.find(t => t.id === row.dataset.track));
 });
@@ -280,4 +325,32 @@ document.addEventListener('change', async e => {
     hydrateCovers(); return;
   }
 });
+renderRecents();
 home();
+
+/* rolagem lateral das fileiras: arrastar e roda do mouse */
+let dragRow = null, dragX = 0, dragScroll = 0, dragged = false;
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest('.row');
+  if (!row || e.pointerType !== 'mouse') return;
+  dragRow = row; dragX = e.clientX; dragScroll = row.scrollLeft; dragged = false;
+});
+document.addEventListener('pointermove', e => {
+  if (!dragRow) return;
+  const dx = e.clientX - dragX;
+  if (Math.abs(dx) > 6) { dragged = true; dragRow.classList.add('dragging'); }
+  if (dragged) dragRow.scrollLeft = dragScroll - dx;
+});
+document.addEventListener('pointerup', () => {
+  if (dragRow) dragRow.classList.remove('dragging');
+  dragRow = null;
+  if (dragged) setTimeout(() => dragged = false, 0);
+});
+document.addEventListener('click', e => {
+  if (dragged && e.target.closest('.row')) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+document.addEventListener('wheel', e => {
+  const row = e.target.closest && e.target.closest('.row');
+  if (!row || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  if (row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); }
+}, { passive: false });
