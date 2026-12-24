@@ -147,13 +147,59 @@ function card(name, sub, action, round=false, previewId='') {
     <div class="cover-wrap">${coverHTML(name, round ? 'round' : '')}<span class="playbtn">▶</span></div>
     <div class="name">${qual(name)}</div><div class="sub">${esc(sub)}</div></div>`;
 }
+
+/* lados B reais dos singles (mapa factual, igual ao app) */
+const B_SIDES = {
+  OTW1:["I Can't Help It",'OTW8'], OTW2:["Workin' Day and Night",'OTW3'], OTW5:['Get on the Floor','OTW4'],
+  OTW7:['Get on the Floor','OTW4'], OTW6:['Bless His Soul','LDB1'], THR3:["Can't Get Outta the Rain",'TUC402'],
+  THR6:["Can't Get Outta the Rain",'TUC402'], THR5:['Get on the Floor','OTW4'],
+  THR1:["Wanna Be Startin' Somethin' (Instrumental)",null], THR7:['Baby Be Mine','THR2'],
+  THR8:['Working Day and Night (Live)','UFEC94'], THR4:["Can't Get Outta the Rain",'TUC402'],
+  BAD8:['Baby Be Mine','THR2'], BAD1:["I Can't Help It",'OTW8'],
+  BAD2:['The Way You Make Me Feel (Instrumental)',null], BAD7:['Man in the Mirror (Instrumental)',null],
+  BAD9:['Dirty Diana (Instrumental)','UFEC104'], BAD6:['Another Part of Me (Instrumental)',null],
+  BAD10:['Smooth Criminal (Instrumental)','UFEC109'], BAD11:['Human Nature','THR7'], BAD4:['Girlfriend','OTW6'],
+  DAN8:['Black or White (Instrumental)','UFEC115'], DAN5:['Come Together','HIS8'],
+  DAN3:['In the Closet (The Mission Radio Edit)','LDB2'], DAN1:['Rock with You (Masters at Work Remix)',null],
+  DAN9:['Rock with You (Masters at Work Remix)',null], DAN7:['She Drives Me Wild','DAN4'],
+  DAN10:['Dirty Diana','BAD9'], DAN11:['Man in the Mirror','BAD7'], DAN13:['Human Nature','THR7'],
+  HIS1:['Childhood','HIS10'], HIS10:['Scream','HIS1'], HIS9:['Scream Louder (Flyte Tyme Remix)','BOTDF6'],
+  HIS5:["Earth Song (Hani's Club Experience)",'BOTDF10'], HIS2:['Rock with You (Frankie Knuckles Radio Mix)',null],
+  HIS3:['Off the Wall (Junior Vasquez Mix)','LDB3'], BOTDF1:["Dangerous (Roger's Dangerous Edit)",null],
+  HIS13:['Ghosts','BOTDF4'], BOTDF4:['HIStory','HIS13'], INV6:['You Rock My World (Instrumental)','LDB4'],
+  INV13:['Shout','CBS1'],
+  HIS4:['This Time Around (D.M. Radio Mix)','BOTDF13'], HIS15:['Is It Scary (Radio Edit)','UFEC135'],
+  INV8:['You Rock My World (Track Masters Mix)','LDB5'], TUC2:['One More Chance (R. Kelly Remix)','LDB6'],
+  TII5:['This Is It (Orchestra Version)','TII4'],
+};
+const singleSides = {};
+function shownTrack(t) {
+  if (singleSides[t.id] === 'B' && B_SIDES[t.id]) {
+    const [title, bid] = B_SIDES[t.id];
+    const bt = bid ? byId(bid) : null;
+    return bt ? { ...bt, singleYear: t.singleYear } : { id: 'bside:' + t.id, title, album: t.album, singleYear: t.singleYear };
+  }
+  return t;
+}
+function singleCard(t) {
+  const side = singleSides[t.id] || 'A';
+  const shown = shownTrack(t);
+  const dim = !hasSource(shown);
+  const sub = dim && side === 'B' ? 'Sem faixa na coleção' : `${t.singleYear} · ${split(shown.album)[0] || ''}`;
+  return `<div class="card${dim ? ' dim' : ''}" role="button" tabindex="0" data-single="${t.id}" data-open="track:${shown.id}" data-preview="${shown.id}">
+    <div class="cover-wrap">${coverHTML(t.title)}<span class="playbtn">▶</span></div>
+    <div class="name-row"><div class="name">${qual(shown.title)}</div>${B_SIDES[t.id] ? `<button class="ab-btn${side === 'B' ? ' on' : ''}" data-flip="${t.id}" aria-pressed="${side === 'B'}" title="Lado ${side}" aria-label="${side === 'A' ? 'Virar ' + esc(t.title) + ' para o lado B' : 'Voltar ' + esc(t.title) + ' para o lado A'}">${side}</button>` : ''}</div>
+    <div class="sub">${esc(sub)}</div></div>`;
+}
+const rowQueue = list => list.map(shownTrack).filter(t => tracks.some(x => x.id === t.id));
+
 function home() {
   document.body.classList.add('on-home');
   $('#view').innerHTML = `
     <div class="artist-pill">Michael Jackson</div>
-    <h2>Álbuns</h2><div class="albums-grid">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : ''); }).join('')}</div>
-    <h2>Singles</h2><div class="row">${singles.map(t => card(t.title, `${t.singleYear} · ${split(t.album)[0] || ''}`, 'track:' + t.id, false, t.id)).join('')}</div>
-    <h2>Singles promocionais</h2><div class="row">${promos.map(t => card(t.title, `${t.singleYear} · ${split(t.album)[0] || ''}`, 'track:' + t.id, false, t.id)).join('')}</div>
+    <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : ''); }).join('')}</div>
+    <h2>Singles</h2><div class="row">${singles.map(singleCard).join('')}</div>
+    <h2>Singles promocionais</h2><div class="row">${promos.map(singleCard).join('')}</div>
     <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compTracks(c.name)[0]; return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : ''); }).join('')}</div>
     <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id)).join('')}</div>
     <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true); }).join('')}</div>
@@ -169,7 +215,7 @@ function detail(name, sub, list) {
     <p><button class="btn" data-playall>▶ Tocar</button> <button class="chip" data-shuffleall title="Aleatório">⇄</button>
     <label class="file">Adicionar capa<input type="file" accept="image/*" data-coverfile="${esc(name)}"></label></p></div></div>
     ${trackRows(list)}`;
-  hydrateCovers(); window.scrollTo(0, 0);
+  hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 const versionLabel = v => v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v;
 const baseAlbumOf = v => Object.keys(EDITIONS).find(a => EDITIONS[a].includes(v)) || v;
@@ -192,7 +238,7 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
     ${chips ? `<div class="version-chips">${chips}</div>` : ''}
     ${trackRows(list)}
     <div id="version-blocks"></div>`;
-  hydrateCovers(); window.scrollTo(0, 0);
+  hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 function renderVersionBlocks() {
   if (!albumState) return;
@@ -310,6 +356,11 @@ function openSettings(prefill = '') {
   modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
     <h2>Configurações — sua coleção</h2>
     <p class="notice">Cole o link do arquivo no <strong>seu</strong> Google Drive (compartilhado como “qualquer pessoa com o link”) ou de um áudio direto, ou upe o arquivo. Tudo fica guardado só neste navegador — nada é enviado para servidor nenhum.</p>
+    <h3>Clipe de fundo</h3>
+    <p class="muted">Vídeo que fica atrás passando, desfocado e mudo, só na tela inicial. Fica guardado só neste navegador.</p>
+    <p><label class="file">Upar clipe<input type="file" accept="video/*" data-bgfile></label>
+    ${localStorage.getItem('soh-bg-video') === '1' ? '<button class="btn ghost" data-removebg>Remover e voltar ao padrão</button>' : ''}</p>
+    <h3>Suas faixas</h3>
     <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo'],['mine','Link ou upload meu']]
       .map(([v, l]) => `<button class="chip ${setFilter === v ? 'on' : ''}" data-filter="${v}">${l}</button>`).join('')}
       <select id="set-type"><option value="">Tipo: todos</option>${types.map(t => `<option ${t === setType ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -348,6 +399,11 @@ $('#search').addEventListener('input', e => e.target.value.trim() ? searchView(e
 document.addEventListener('click', async e => {
   const close = e.target.closest('[data-close]'); if (close) { $('#modal').hidden = true; return; }
   if (e.target.id === 'modal') { $('#modal').hidden = true; return; }
+  if (e.target.closest('[data-removebg]')) {
+    await idb('delete', 'bg-video').catch(() => {});
+    localStorage.removeItem('soh-bg-video');
+    await applyBgVideo(); openSettings(setQuery); return;
+  }
   const filter = e.target.closest('[data-filter]');
   if (filter) { setFilter = filter.dataset.filter; openSettings(setQuery); return; }
   const rateOpen = e.target.closest('[data-rateopen]');
@@ -375,6 +431,23 @@ document.addEventListener('click', async e => {
   if (e.target.closest('[data-home]')) { home(); return; }
   if (e.target.closest('[data-playall]')) { const pool = currentList.filter(hasSource); if (pool.length) playTrack(pool[0], currentList); else openSettings(); return; }
   if (e.target.closest('[data-shuffleall]')) { const pool = currentList.filter(hasSource); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList); } else openSettings(); return; }
+  const flip = e.target.closest('[data-flip]');
+  if (flip) {
+    const single = [...singles, ...promos].find(x => x.id === flip.dataset.flip);
+    const wasPlaying = currentId && shownTrack(single).id === currentId && !audio.paused;
+    singleSides[single.id] = singleSides[single.id] === 'B' ? 'A' : 'B';
+    const cardEl = flip.closest('[data-single]');
+    const tmp = document.createElement('div'); tmp.innerHTML = singleCard(single);
+    const fresh = tmp.firstElementChild;
+    fresh.querySelector('.cover-wrap').classList.add('anim-flip');
+    cardEl.replaceWith(fresh); hydrateCovers(fresh);
+    const shown = shownTrack(single);
+    if (wasPlaying && hasSource(shown)) {
+      const list = singles.includes(single) ? singles : promos;
+      playTrack(shown, rowQueue(list));
+    }
+    return;
+  }
   const open = e.target.closest('[data-open]');
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
@@ -382,7 +455,16 @@ document.addEventListener('click', async e => {
     else if (kind === 'comp') detail(name, 'Coletânea', compTracks(name));
     else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list);
     else if (kind === 'composer') detail(name, 'Compositor', composers.find(p => p.name === name).list);
-    else if (kind === 'track') { playTrack(tracks.find(x => x.id === name)); }
+    else if (kind === 'track') {
+      const cardEl = open.closest('[data-single]');
+      if (cardEl) {
+        const single = [...singles, ...promos].find(x => x.id === cardEl.dataset.single);
+        const list = singles.includes(single) ? singles : promos;
+        const shown = shownTrack(single);
+        if (currentId === shown.id && audio.src) { audio.paused ? audio.play() : audio.pause(); return; }
+        playTrack(shown, rowQueue(list));
+      } else playTrack(tracks.find(x => x.id === name));
+    }
     return;
   }
   const chip = e.target.closest('[data-version-chip]');
@@ -417,6 +499,12 @@ document.addEventListener('change', async e => {
     await idb('put', 'audio:' + audioFile.dataset.audiofile, audioFile.files[0]);
     uploads.add(audioFile.dataset.audiofile); save('soh-uploads', [...uploads]);
     renderSettings(); return;
+  }
+  const bgFile = e.target.closest('[data-bgfile]');
+  if (bgFile && bgFile.files[0]) {
+    await idb('put', 'bg-video', bgFile.files[0]);
+    localStorage.setItem('soh-bg-video', '1');
+    await applyBgVideo(); openSettings(setQuery); return;
   }
   const coverFile = e.target.closest('[data-coverfile]');
   if (coverFile && coverFile.files[0]) {
@@ -476,5 +564,19 @@ document.addEventListener('mouseover', e => {
 });
 document.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('[data-preview]')) stopPreview(); });
 
-const bgVideo = $('#bg-video'); if (bgVideo) { bgVideo.addEventListener('loadedmetadata', () => { try { bgVideo.currentTime = 32; } catch {} }, { once: true }); }
+const bgVideo = $('#bg-video');
+let bgObjectURL = null;
+async function applyBgVideo() {
+  if (!bgVideo) return;
+  if (bgObjectURL) { URL.revokeObjectURL(bgObjectURL); bgObjectURL = null; }
+  if (localStorage.getItem('soh-bg-video') === '1') {
+    const blob = await idb('get', 'bg-video').catch(() => null);
+    if (blob) { bgObjectURL = URL.createObjectURL(blob); bgVideo.src = bgObjectURL; bgVideo.removeAttribute('poster'); bgVideo.play().catch(() => {}); return; }
+  }
+  bgVideo.removeAttribute('src');
+  bgVideo.innerHTML = '<source src="assets/home-background.mp4" type="video/mp4">';
+  bgVideo.poster = 'assets/home-background-poster.jpg';
+  bgVideo.load(); bgVideo.play().catch(() => {});
+}
+if (bgVideo) { bgVideo.addEventListener('loadedmetadata', () => { if (!bgObjectURL) { try { bgVideo.currentTime = 32; } catch {} } }, { once: true }); applyBgVideo(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').hidden = true; });

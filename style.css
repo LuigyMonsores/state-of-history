@@ -131,3 +131,52 @@ body.recents-hidden main{margin-left:46px}
 .tracks th{text-align:left;color:#b3b3b3;font-weight:600;padding:8px 10px;border-bottom:1px solid #2a2a2a}
 .hero{background:#121212}
 @media(max-width:760px){main{margin:8px}.card{flex-basis:144px}#go-home{display:none}#recents{display:none}}
+
+/* janelas separadas: topo, recentes, conteúdo e player sem sobreposição */
+html,body{height:100%}
+body{display:grid;height:100dvh;padding:0;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"header header" "recents main" "player player";overflow:hidden}
+header{grid-area:header;position:relative;z-index:5}
+#recents{grid-area:recents;position:relative;top:auto;bottom:auto;left:auto;height:auto;margin:0 0 8px 8px;overflow:hidden}
+main{grid-area:main;position:relative;overflow-y:auto;overflow-x:hidden;margin:0 8px 8px;padding:0;scrollbar-width:thin}
+#view{position:relative;z-index:1;padding:8px 22px 30px}
+.player{grid-area:player;position:relative;left:auto;right:auto;bottom:auto}
+#bg-video{position:absolute;inset:0;width:100%;height:100%;z-index:0;border-radius:12px}
+#bg-veil{position:absolute;inset:0;z-index:0;border-radius:12px;pointer-events:none}
+body.recents-hidden main{margin-left:8px}
+@media(max-width:760px){body{grid-template-columns:minmax(0,1fr);grid-template-areas:"header" "main" "player"}#recents{display:none}main{margin:0 8px 8px}#view{padding:8px 14px 24px}}
+
+/* todos os cartões do mesmo tamanho quadrado, álbuns igual singles */
+.card{flex:0 0 176px;width:176px}
+.albums-grid{display:flex;gap:14px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none;cursor:grab}
+.albums-grid::-webkit-scrollbar{display:none}
+.albums-grid .card{flex:0 0 176px;width:176px}
+.card .cover{width:152px;height:152px;aspect-ratio:1}
+@media(max-width:760px){.card,.albums-grid .card{flex-basis:144px;width:144px}.card .cover{width:120px;height:120px}}
+
+/* animações de hover como no app */
+.card{transition:background .18s ease,transform .18s ease,box-shadow .18s ease}
+.card:hover,.card:focus-visible{background:rgba(255,255,255,.09);transform:translateY(-3px);outline:none}
+.card .cover-wrap{overflow:hidden;border-radius:3px}
+.card .cover{transition:transform .25s ease,filter .25s ease}
+.card:hover .cover,.card:focus-visible .cover{transform:scale(1.03);filter:brightness(1.06)}
+.card .name{transition:color .18s ease}
+.playbtn{transition:opacity .18s ease,transform .18s ease;transform:translateY(6px) scale(.92)}
+.card:hover .playbtn,.card:focus-visible .playbtn{opacity:1;transform:none}
+.chip,.btn,button{transition:background .15s ease,color .15s ease,opacity .15s ease,transform .15s ease}
+.chip:hover{transform:translateY(-1px)}
+.version-card{transition:background .18s ease,transform .18s ease}
+.version-card:hover{transform:translateY(-3px)}
+#recents .recent{transition:transform .15s ease}
+#recents .recent:hover{transform:scale(1.06)}
+@media(prefers-reduced-motion:reduce){.card,.card .cover,.playbtn,.chip,.version-card,#recents .recent{transition:none}.card:hover,.card:focus-visible,.version-card:hover{transform:none}.card:hover .cover{transform:none}}
+
+/* lado A/B dos singles */
+.card .name-row{display:flex;align-items:flex-start;gap:8px}
+.card .name-row .name{flex:1}
+.ab-btn{flex:0 0 28px;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.4);color:rgba(255,255,255,.85);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:6px;transition:background .15s,color .15s,transform .15s}
+.ab-btn:hover{transform:scale(1.1)}
+.ab-btn.on{background:#fff;color:#000;border-color:#fff}
+.card.dim{opacity:.6}
+@keyframes flip-in{from{transform:rotateY(88deg)}to{transform:rotateY(0)}}
+.anim-flip{animation:flip-in .34s ease}
+@media(prefers-reduced-motion:reduce){.anim-flip{animation:none}}

@@ -10,8 +10,6 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<video id="bg-video" autoplay muted loop playsinline poster="assets/home-background-poster.jpg" aria-hidden="true"><source src="assets/home-background.mp4" type="video/mp4"></video>
-<div id="bg-veil" aria-hidden="true"></div>
 <header>
   <button id="go-home" title="Início" aria-label="Início">⌂</button>
   <input id="search" type="search" placeholder="O que você quer ouvir?" aria-label="Buscar">
@@ -19,7 +17,7 @@
   <button id="open-settings" title="Configurações — suas faixas e capas" aria-label="Configurações">⚙</button>
 </header>
 <aside id="recents" aria-label="Últimos ouvidos"></aside>
-<main id="view"></main>
+<main><video id="bg-video" autoplay muted loop playsinline poster="assets/home-background-poster.jpg" aria-hidden="true"><source src="assets/home-background.mp4" type="video/mp4"></video><div id="bg-veil" aria-hidden="true"></div><div id="view"></div></main>
 <footer class="player empty" id="player">
   <div class="now"><div id="now-cover" class="cover small"></div><div><div id="now-title">Nada tocando</div><div id="now-album" class="muted">Adicione suas faixas na engrenagem ⚙</div></div></div>
   <div class="controls">
