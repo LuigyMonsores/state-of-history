@@ -126,6 +126,29 @@ const producers = people('producers'), composers = people('composers');
 /* ---------- listagens ---------- */
 const albumTracks = name => tracks.filter(t => split(t.album).some(a => a === name || a.startsWith(name + ':') || a.startsWith(name + ' ')) || t.era === name);
 const compTracks = name => tracks.filter(t => split(t.compilations).includes(name));
+/* tracklists oficiais das coletâneas (data/compilations.js), na ordem
+   dos discos: resolve p/ a faixa da coleção pelo id; sem id, a faixa
+   oficial aparece esmaecida, sem substituto */
+const COMP_DATA = window.COMPILATIONS || {};
+function compilationDiscs(name) {
+  return (COMP_DATA[name] || []).map(d => ({ section: d.section, list: d.tracks.map(([id, title, artist]) => {
+    const found = id ? byId(id) : null;
+    return found ? { ...found, title, artist: artist || found.artist }
+      : { id: 'comp:' + name + ':' + title, title, artist: artist || 'Michael Jackson', album: name, type: '', releaseYear: '', kinds: [], placeholder: true };
+  }) }));
+}
+const compilationTracks = name => COMP_DATA[name] ? compilationDiscs(name).flatMap(d => d.list) : compTracks(name);
+function compDetail(name) {
+  if (name === 'King of Pop' && KOP.length) { kopPicker(); return; }
+  document.body.classList.remove('on-home');
+  const discs = COMP_DATA[name] ? compilationDiscs(name) : [{ section: '', list: compTracks(name) }];
+  const list = discs.flatMap(d => d.list);
+  currentList = list;
+  setView(heroHTML(name, 'Coletânea', list, '', 'compilation')
+    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section)}`).join('')
+    + '</div>');
+  hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
+}
 const byId = id => tracks.find(t => t.id === id);
 const SINGLES = [['OTW1',1979],['OTW2',1979],['OTW5',1980],['OTW7',1980],['OTW6',1980],['THR3',1982],['THR6',1983],['THR5',1983],['THR1',1983],['THR7',1983],['THR8',1983],['THR4',1983],['BAD8',1987],['BAD1',1987],['BAD2',1987],['BAD7',1988],['BAD9',1988],['BAD6',1988],['BAD10',1988],['BAD11',1989],['BAD4',1989],['DAN8',1991],['DAN5',1992],['DAN3',1992],['DAN1',1992],['DAN9',1992],['DAN7',1992],['DAN10',1993],['DAN11',1993],['DAN13',1993],['HIS1',1995],['HIS10',1995],['HIS9',1995],['HIS5',1995],['HIS2',1996],['HIS3',1996],['BOTDF1',1997],['HIS13',1997],['BOTDF4',1997],['INV6',2001],['INV13',2001],['NO1',2003],['THR18',2008],['THR25403',2008],['SR1',2010],['MIC1',2010],['MIC3',2011],['MIC2',2011],['MIC6',2011],['XSC1',2014],['XSC4',2014]];
 const PROMOS = [['ET1',1982],['BAD3',1989],['TUC5',1992],['HIS4',1995],['BOTDF5',1997],['HIS15',1997],['INV8',2001],['INV7',2001],['INV1',2002],['TUC2',2004],['TII5',2009],['BAD16',2012],['BAD255',2012],['XSC2',2014],['XSC3',2014],['XSC5',2014],['PRM1',2017],['PRM2',2017],['PRM3',2018]];
@@ -251,7 +274,7 @@ function trackRows(list, header = true) {
     <tr class="${hasSource(t) ? '' : 'dim'}${currentId === t.id ? ' playing' : ''}" data-track="${t.id}">
       <td class="num"><span class="n">${currentId === t.id ? '<span class="row-eq"><i></i><i></i><i></i></span>' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
       <td class="t-main"><strong>${qual(t.title)}</strong><div class="muted">${esc(t.artist)}${hasSource(t) ? '' : ' · ainda não está na coleção'}</div></td>
-      <td class="t-side">${hasSource(t) ? '<span class="src-badge">Na coleção</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur">${fmtDur(t.id)}</span>${stars(t)}<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button></td>
+      <td class="t-side">${hasSource(t) ? '<span class="src-badge">Na coleção</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur">${fmtDur(t.id)}</span>${t.placeholder ? '' : stars(t) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}</td>
     </tr>`).join('')}</tbody></table>`;
 }
 const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 'Billie Jean', 'Bad': 'Smooth Criminal',
@@ -330,11 +353,10 @@ function setView(html, dir = 'forward') {
 function home() {
   document.body.classList.add('on-home');
   setView(`
-    <div class="artist-pill">Michael Jackson</div>
     <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('')}</div>
     <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
     <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
-    <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compTracks(c.name)[0]; return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
+    <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compilationTracks(c.name).find(t => !t.placeholder); return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
     <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id, 'guest', null, !hasSource(t))).join('')}</div>
     <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true, '', 'producer'); }).join('')}</div>
     <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true, '', 'composer'); }).join('')}</div>`, 'back');
@@ -482,9 +504,8 @@ const presenceChips = (kind, names) => names.map(name =>
   `<button class="person-chip presence-chip" data-presence="${kind}:${esc(name)}" title="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}" aria-label="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}">${coverHTML(name, 'small', presenceCoverCat(kind, name))}${esc(name)}</button>`).join(' ');
 function openPresence(kind, name) {
   if (kind === 'compilation' || compilations.some(c => c.name === name)) {
-    if (name === 'King of Pop' && KOP.length) { kopPicker(); return; }
     $('#modal').hidden = true;
-    detail(name, 'Coletânea', compTracks(name), 'compilation');
+    compDetail(name);
     return;
   }
   $('#modal').hidden = true;
@@ -947,7 +968,7 @@ document.addEventListener('click', async e => {
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
     if (kind === 'album') versionPicker(name);
-    else if (kind === 'comp') { if (name === 'King of Pop' && KOP.length) kopPicker(); else detail(name, 'Coletânea', compTracks(name), 'compilation'); }
+    else if (kind === 'comp') compDetail(name);
     else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list, 'producer');
     else if (kind === 'composer') detail(name, 'Compositor', composers.find(p => p.name === name).list, 'composer');
     else if (kind === 'track') {
@@ -986,7 +1007,8 @@ document.addEventListener('click', async e => {
   const recent = e.target.closest('[data-recent]');
   if (recent) { playTrack(tracks.find(t => t.id === recent.dataset.recent)); return; }
   const row = e.target.closest('[data-track]');
-  if (row) playTrack(tracks.find(t => t.id === row.dataset.track));
+  if (row) { const t = tracks.find(t => t.id === row.dataset.track) || currentList.find(t => t.id === row.dataset.track);
+    if (t && t.placeholder) openSettings(t.title); else if (t) playTrack(t); }
 });
 document.addEventListener('change', async e => {
   const link = e.target.closest('[data-link]');
