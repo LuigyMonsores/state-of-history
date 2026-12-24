@@ -523,3 +523,17 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
 .row .card,.albums-grid .card{align-self:flex-start;height:auto}
 .versions{align-items:start}
 .version-card{align-self:start;height:auto}
+
+/* barras de rolagem quase invisíveis no site todo: fileiras horizontais
+   e King of Pop já não mostram barra; onde a rolagem vertical precisa
+   existir (janela principal dos álbuns, janelas e configurações), ela
+   fica fininha, com trilho transparente e polegar bem transparente,
+   só ganhando um pouco de presença ao passar o mouse — nada de barra
+   branca. color-scheme escuro evita a barra nativa clara do navegador */
+:root{color-scheme:dark}
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.08) transparent}
+*::-webkit-scrollbar{width:6px;height:6px;background:transparent}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:999px}
+*::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22)}
+*::-webkit-scrollbar-corner{background:transparent}
