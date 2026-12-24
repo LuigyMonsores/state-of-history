@@ -444,3 +444,10 @@ body.recents-hidden main{margin-left:4px}
 .card .cover-wrap:has(>.cover.round){overflow:visible;border-radius:50%}
 .card .cover.round{box-shadow:0 10px 24px rgba(0,0,0,.45)}
 .row:has(.cover.round){padding-top:6px;padding-bottom:16px}
+
+/* seletor de versões: fechar é só um X pequeno no canto superior direito, como no app */
+.sheet.picker-sheet{position:relative}
+.picker-sheet h2{padding:0 40px}
+.picker-sheet .picker-close{position:absolute;top:12px;right:12px;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center}
+.picker-sheet .picker-close:hover{background:rgba(255,255,255,.2);opacity:1}
+@media(max-width:760px){.picker-sheet .picker-close{top:8px;right:8px}}

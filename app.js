@@ -159,16 +159,33 @@ const ALBUM_COLORS = {
   'Michael': '#e8b84b',                 /* dourado da coroa */
   'Xscape': '#b9c7d6',                  /* prateado */
 };
+/* Anos das edições, iguais aos da tela de seleção do app;
+   Unreleased Extras não tem ano, então mostra a contagem. */
+const EDITION_YEARS = {
+  'Off the Wall': 1979, 'Off the Wall: Special Edition': 2001,
+  'Thriller': 1982, 'Thriller: Special Edition (2001)': 2001, 'Thriller 25': 2008, 'Thriller 40': 2022,
+  'Bad': 1987, 'Bad: Special Edition': 2001, 'Bad 25': 2012,
+  'Dangerous': 1991, "Dangerous: Collector's Edition Australiana": 1993,
+  'HIStory': 1995, 'Blood on the Dance Floor': 1997, 'Invincible': 2001,
+  'Michael': 2010, 'Michael (2022)': 2022, 'Xscape': 2014, 'Xscape Deluxe': 2014,
+};
+/* Nome da versão no seletor, igual ao app: o original é "Original",
+   edição com dois-pontos perde o prefixo ("Special Edition"), e nome
+   sem dois-pontos fica inteiro ("Thriller 25", "Bad 25", "Xscape Deluxe"). */
+const pickerLabel = (albumName, v) => v === albumName ? 'Original'
+  : v.endsWith(': Unreleased') ? 'Unreleased Extras'
+  : v.startsWith(albumName + ': ') ? v.slice(albumName.length + 2).replace(/ \(\d{4}\)$/, '')
+  : v;
 function versionPicker(albumName) {
   const versions = (EDITIONS[albumName] || [albumName]).filter(v => editionTracks(v).length);
   if (versions.length < 2) { albumDetail(albumName); return; }
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet picker-sheet"><button class="chip picker-close" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet picker-sheet"><button class="picker-close" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Qual versão de <span class="album-colored" style="color:${ALBUM_COLORS[albumName] || '#fff'}">${esc(albumName)}</span>?</h2>
-    <div class="versions" style="--n:${versions.length}">${versions.map(v => { const list = editionTracks(v);
-      return `<button class="version-card" data-version="${esc(v)}">${coverHTML(v === 'Michael (2022)' ? 'Michael' : v, '', v === albumName || v === 'Michael (2022)' ? 'album' : 'edition')}
-      <div class="name">${esc(v === albumName ? 'Original' : versionLabel(v).replace(albumName + ': ', '').replace(albumName + ' ', ''))}</div>
-      <div class="sub muted">${list.length} músicas</div></button>`; }).join('')}</div></div>`;
+    <div class="versions" style="--n:${versions.length}">${versions.map(v => { const list = editionTracks(v); const year = EDITION_YEARS[v];
+      return `<button class="version-card" data-version="${esc(v)}" aria-label="Abrir ${esc(pickerLabel(albumName, v))}${year ? ` (${year})` : ''}">${coverHTML(v === 'Michael (2022)' ? 'Michael' : v, '', v === albumName || v === 'Michael (2022)' ? 'album' : 'edition')}
+      <div class="name">${esc(pickerLabel(albumName, v))}</div>
+      <div class="sub muted">${year || `${list.length} ${list.length === 1 ? 'música' : 'músicas'}`}</div></button>`; }).join('')}</div></div>`;
   modal.hidden = false; hydrateCovers(modal);
 }
 
@@ -177,10 +194,10 @@ const KOP = window.KING_OF_POP || [];
 const kopCount = v => v.discs.reduce((n, d) => n + d.tracks.length, 0);
 function kopPicker() {
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet picker-sheet kop-sheet"><button class="chip picker-close" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet picker-sheet kop-sheet"><button class="picker-close" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Qual versão de <span class="album-colored" style="color:#f0c75e">King of Pop</span>?</h2>
     <div class="versions kop-versions">${KOP.map(v => `<button class="version-card" data-kop="${esc(v.label)}">${coverHTML(v.name, '', 'kingofpop')}
-      <div class="name">${esc(v.label)}</div><div class="sub muted">${kopCount(v)} músicas</div></button>`).join('')}</div></div>`;
+      <div class="name">${esc(v.label)}</div><div class="sub muted">2008 · ${kopCount(v)} músicas</div></button>`).join('')}</div></div>`;
   modal.hidden = false; hydrateCovers(modal);
 }
 function kopResolve(entry) {
@@ -354,7 +371,7 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
   currentList = list;
   const chips = versions.map(v => {
     const excl = editionTracks(v).filter(t => !list.some(x => x.id === t.id));
-    const short = v === baseAlbum + ': Unreleased' ? 'Unreleased Extras' : versionLabel(v).replace(baseAlbum + ': ', '').replace(baseAlbum + ' ', '');
+    const short = pickerLabel(baseAlbum, v);
     return excl.length ? `<button class="chip version-chip" data-version-chip="${esc(v)}">${esc(short)}</button>` : '';
   }).join('');
   setView(heroHTML(versionName, 'Álbum', list, chips, versionName === baseAlbum ? 'album' : 'edition') + trackRows(list) + '<div id="version-blocks"></div></div>');
@@ -375,7 +392,7 @@ function renderVersionBlocks() {
   $('#version-blocks').innerHTML = blocks.map(b => {
     const groups = {};
     for (const t of b.excl) { const g = /demo/i.test(t.type + t.title) ? 'Demos' : /snippet/i.test(t.type + t.title) ? 'Snippets' : /remix|mix/i.test(t.type + t.title) ? 'Remixes' : 'Conteúdo bônus'; (groups[g] ||= []).push(t); }
-    const short = b.v.endsWith(': Unreleased') ? 'Unreleased Extras' : versionLabel(b.v).replace(albumState.baseAlbum + ': ', '').replace(albumState.baseAlbum + ' ', '');
+    const short = pickerLabel(albumState.baseAlbum, b.v);
     return `<div class="version-block"><div class="version-block-head">${coverHTML(b.v, '', b.v === albumState.baseAlbum ? 'album' : 'edition')}<div class="vb-text"><h3>${esc(short)}</h3><div class="muted">${b.excl.length} ${b.excl.length === 1 ? 'música exclusiva' : 'músicas exclusivas'} desta versão</div></div><button class="vb-play" data-playblock="${esc(b.v)}" title="Tocar músicas exclusivas" aria-label="Tocar músicas exclusivas">${ICON.play}</button></div>
     ${Object.entries(groups).map(([g, list]) => `<h4 class="track-section">${g}</h4>${trackRows(list, false)}`).join('')}</div>`;
   }).join('');
