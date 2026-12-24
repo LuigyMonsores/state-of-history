@@ -471,3 +471,21 @@ body.recents-hidden main{margin-left:4px}
 .presence-chip .cover{border-radius:4px}
 .presence-chip:hover{background:#32324a}
 .presence-chip:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+/* videoclipes: lista completa p/ upar um por faixa + sincronia em
+   tempo real do fundo com a música tocando */
+.sync-row{margin:14px 0 4px}
+.sync-toggle{font-size:15px;padding:10px 18px}
+.video-group{margin:22px 0 4px;font-size:17px}
+.video-row.dim{opacity:.62}
+.video-thumb.placeholder{display:flex;align-items:center;justify-content:center;color:#8a8aa3}
+.video-thumb.placeholder .icon{width:30px;height:30px}
+.video-actions{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.video-row code{background:#262637;border-radius:5px;padding:1px 6px;font-size:.92em;white-space:nowrap}
+.offset-input{width:76px;margin-left:6px;padding:4px 8px;border-radius:8px;border:1px solid #33334a;background:#101018;color:#fff}
+#video-search{margin-left:8px;padding:8px 14px;border-radius:999px;border:1px solid #33334a;background:#101018;color:#fff}
+/* clipe sincronizado aparece atrás da janela também fora da home */
+body.sync-clip #bg-video{display:block;object-position:center;transform:scale(1.05)}
+body.sync-clip:not(.on-home) #bg-veil{background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(18,18,18,.66) 34%,rgba(18,18,18,.92) 64%,#121212 86%)}
+body.sync-clip .album-page{background:transparent}
+@media(max-width:760px){.video-actions{align-items:flex-start;flex-direction:row}}
