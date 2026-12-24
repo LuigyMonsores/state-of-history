@@ -203,7 +203,9 @@ const SINGLES = [['OTW1',1979],['OTW2',1979],['OTW5',1980],['OTW7',1980],['OTW6'
 const PROMOS = [['ET1',1982],['BAD3',1989],['TUC5',1992],['HIS4',1995],['BOTDF5',1997],['HIS15',1997],['INV8',2001],['INV7',2001],['INV1',2002],['TUC2',2004],['TII5',2009],['BAD16',2012],['BAD255',2012],['XSC2',2014],['XSC3',2014],['XSC5',2014],['PRM1',2017],['PRM2',2017],['PRM3',2018]];
 const singles = SINGLES.map(([id, year]) => ({ ...byId(id), singleYear: year })).filter(t => t.id);
 const promos = PROMOS.map(([id, year]) => ({ ...byId(id), singleYear: year })).filter(t => t.id);
-const guests = tracks.filter(t => t.kinds.includes('participation'));
+/* participações em ordem cronológica pelo ano de lançamento */
+const guests = tracks.filter(t => t.kinds.includes('participation'))
+  .sort((a, b) => (+a.releaseYear || 9999) - (+b.releaseYear || 9999));
 const EDITIONS = {
   'Off the Wall': ['Off the Wall', 'Off the Wall: Special Edition', 'Off the Wall: Unreleased'],
   'Thriller': ['Thriller', 'Thriller: Special Edition (2001)', 'Thriller 25', 'Thriller 40', 'Thriller: Unreleased'],
