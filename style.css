@@ -537,3 +537,29 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
 *::-webkit-scrollbar-thumb{background:rgba(255,255,255,.08);border-radius:999px}
 *::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.22)}
 *::-webkit-scrollbar-corner{background:transparent}
+
+/* configurações e informações combinando com o site: janela preta
+   meio translúcida (antes azulada), elementos internos em cinza neutro */
+.sheet{background:rgba(10,10,10,.84);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.08);box-shadow:0 24px 70px rgba(0,0,0,.55);color:#fff}
+.sheet.picker-sheet{background:rgba(10,10,10,.72)}
+.sheet .muted,.sheet .sync-state,.sheet .batch-result ul{color:#b3b3b3}
+.sheet input[type=text],.sheet input[type=search],.sheet select,.sheet .offset-input,.sheet #video-search{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#fff}
+.sheet .chip{border-color:rgba(255,255,255,.2)}
+.sheet .chip.on{background:#fff;color:#000;border-color:#fff}
+.sheet .btn.ghost,.sheet label.file,.sheet .person-chip{background:rgba(255,255,255,.1);color:#fff}
+.sheet .notice,.sheet .bulk-box{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:#e5e5e5}
+.sheet .bulk-box code,.sheet .video-row code{background:rgba(255,255,255,.1)}
+.sheet .batch-result{border-top-color:rgba(255,255,255,.1)}
+.sheet .batch-result summary{color:#e5e5e5}
+.sheet .set-tabs{border-bottom-color:rgba(255,255,255,.1)}
+.sheet .set-tab{border-color:rgba(255,255,255,.2)}
+.sheet .set-tab.on{background:#fff;color:#000;border-color:#fff}
+.sheet .set-row,.sheet .photo-row,.sheet .video-row{border-bottom-color:rgba(255,255,255,.08)}
+.sheet .presence-chip:hover{background:rgba(255,255,255,.16)}
+.sheet .switch{background:#3f3f3f}
+.sheet .switch.on{background:#e30613}
+.sheet .video-thumb{background:#101010}
+.sheet .video-thumb.placeholder{color:#a7a7a7}
+.sheet .stars-bg{color:#3a3a3a}
+.sheet .rating-stars button{color:#555}
+.sheet .rating-stars button.on{color:#fff}
