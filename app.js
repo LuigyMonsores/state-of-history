@@ -347,26 +347,59 @@ function info(t) {
   modal.hidden = false; hydrateCovers(modal);
 }
 
-/* ---------- configurações ---------- */
-let setFilter = 'all', setType = '', setQuery = '';
-function openSettings(prefill = '') {
-  setQuery = prefill;
-  const types = [...new Set(tracks.map(t => t.type).filter(Boolean))].sort();
+/* ---------- configurações: Faixas | Videoclipes | Fotos ---------- */
+let setFilter = 'all', setType = '', setQuery = '', setTab = 'tracks';
+let photoQuery = '', photoCat = 'all';
+
+/* clipes de fundo enviados pela pessoa (vários, em rotação) */
+let bgClips = JSON.parse(localStorage.getItem('soh-bg-videos') || '[]');
+if (!bgClips.length && localStorage.getItem('soh-bg-video') === '1') {
+  bgClips = [{ id: 'legacy', name: 'Clipe que você enviou' }];
+  save('soh-bg-videos', bgClips);
+}
+const bgBlobKey = id => id === 'legacy' ? 'bg-video' : 'bg-video:' + id;
+const saveBgClips = () => {
+  save('soh-bg-videos', bgClips);
+  if (bgClips.length) localStorage.setItem('soh-bg-video', '1');
+  else localStorage.removeItem('soh-bg-video');
+};
+
+function openSettings(prefill = '', tab = 'tracks') {
+  if (prefill) setQuery = prefill;
+  setTab = tab;
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet settings-sheet"><button class="chip" data-close>✕ Fechar</button>
     <h2>Configurações — sua coleção</h2>
-    <p class="notice">Cole o link do arquivo no <strong>seu</strong> Google Drive (compartilhado como “qualquer pessoa com o link”) ou de um áudio direto, ou upe o arquivo. Tudo fica guardado só neste navegador — nada é enviado para servidor nenhum.</p>
-    <h3>Clipe de fundo</h3>
-    <p class="muted">Vídeo que fica atrás passando, desfocado e mudo, só na tela inicial. Fica guardado só neste navegador.</p>
-    <p><label class="file">Upar clipe<input type="file" accept="video/*" data-bgfile></label>
-    ${localStorage.getItem('soh-bg-video') === '1' ? '<button class="btn ghost" data-removebg>Remover e voltar ao padrão</button>' : ''}</p>
-    <h3>Suas faixas</h3>
+    <p class="muted">Tudo que você upar fica guardado só neste navegador — nada é enviado para servidor nenhum.</p>
+    <div class="set-tabs" role="tablist">
+      <button class="set-tab ${setTab === 'tracks' ? 'on' : ''}" data-settab="tracks" role="tab" aria-selected="${setTab === 'tracks'}">🎵 Faixas</button>
+      <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">🎬 Videoclipes</button>
+      <button class="set-tab ${setTab === 'photos' ? 'on' : ''}" data-settab="photos" role="tab" aria-selected="${setTab === 'photos'}">🖼️ Fotos</button>
+    </div>
+    <div id="set-body"></div></div>`;
+  modal.hidden = false;
+  renderSettingsTab();
+}
+function renderSettingsTab() {
+  document.querySelectorAll('[data-settab]').forEach(b => {
+    b.classList.toggle('on', b.dataset.settab === setTab);
+    b.setAttribute('aria-selected', b.dataset.settab === setTab);
+  });
+  if (setTab === 'videos') renderVideoSettings();
+  else if (setTab === 'photos') renderPhotoSettings();
+  else renderTrackSettings();
+}
+
+/* --- aba Faixas --- */
+function renderTrackSettings() {
+  const types = [...new Set(tracks.map(t => t.type).filter(Boolean))].sort();
+  $('#set-body').innerHTML = `
+    <p class="notice">Aqui vão os <strong>áudios</strong>: cole o link do arquivo no <strong>seu</strong> Google Drive (compartilhado como “qualquer pessoa com o link”) ou de um áudio direto, ou upe o arquivo de cada faixa.</p>
     <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo'],['mine','Link ou upload meu']]
       .map(([v, l]) => `<button class="chip ${setFilter === v ? 'on' : ''}" data-filter="${v}">${l}</button>`).join('')}
       <select id="set-type"><option value="">Tipo: todos</option>${types.map(t => `<option ${t === setType ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <input type="search" id="set-search" placeholder="Buscar faixa…" value="${esc(setQuery)}"></p>
-    <div id="set-list"></div></div>`;
-  modal.hidden = false;
+    <div id="set-list"></div>`;
   renderSettings();
   $('#set-search').oninput = e => { setQuery = e.target.value; renderSettings(); };
   $('#set-type').onchange = e => { setType = e.target.value; renderSettings(); };
@@ -386,6 +419,75 @@ function renderSettings() {
       ${hasSource(t) ? `<button class="btn ghost" data-remove="${t.id}">Remover</button>` : '<span></span>'}
     </div>`).join('') + (list.length > 300 ? '<p class="muted">Mostrando 300 — refine a busca.</p>' : '');
 }
+
+/* --- aba Videoclipes --- */
+function renderVideoSettings() {
+  $('#set-body').innerHTML = `
+    <p class="notice">Aqui vão os <strong>videoclipes de fundo</strong>: os vídeos que ficam atrás passando, desfocados e mudos, só na tela inicial. Pode upar vários — eles passam um depois do outro, em rotação.</p>
+    <p><label class="file">Upar videoclipe(s)<input type="file" accept="video/*" multiple data-bgfile></label>
+    ${bgClips.length ? '<button class="btn ghost" data-removebg>Remover todos e voltar ao padrão</button>' : ''}</p>
+    <div class="video-row">
+      <video class="video-thumb" src="assets/home-background.mp4" poster="assets/home-background-poster.jpg" muted loop playsinline preload="metadata"></video>
+      <div><strong>Clipe padrão do projeto</strong><div class="muted">${bgClips.length ? 'não está em uso — os seus clipes estão passando' : 'em uso agora, atrás da tela inicial'}</div></div>
+      <span></span>
+    </div>
+    ${bgClips.map((c, i) => `
+    <div class="video-row">
+      <video class="video-thumb" data-bgpreview="${esc(c.id)}" muted loop playsinline preload="metadata"></video>
+      <div><strong>${esc(c.name)}</strong><div class="muted">seu clipe ${i + 1} de ${bgClips.length} · passando atrás da tela inicial</div></div>
+      <button class="btn ghost" data-removeclip="${esc(c.id)}">Remover</button>
+    </div>`).join('')}
+    ${bgClips.length ? '' : '<p class="muted">Nenhum clipe seu ainda — upe um ou vários vídeos acima.</p>'}`;
+  document.querySelectorAll('[data-bgpreview]').forEach(async v => {
+    const blob = await idb('get', bgBlobKey(v.dataset.bgpreview)).catch(() => null);
+    if (blob) { v.src = URL.createObjectURL(blob); }
+  });
+}
+
+/* --- aba Fotos --- */
+function photoItems() {
+  const editions = Object.entries(EDITIONS).flatMap(([base, list]) => list.filter(v => v !== base));
+  return [
+    ['albums', 'Álbuns', albums.map(a => a.name)],
+    ['editions', 'Edições e extras', editions],
+    ['singles', 'Singles', singles.map(t => t.title)],
+    ['promos', 'Singles promocionais', promos.map(t => t.title)],
+    ['compilations', 'Coletâneas', compilations.map(c => c.name)],
+    ['guests', 'Participações', guests.map(t => t.title)],
+    ['producers', 'Produtores', producers.map(p => p.name)],
+    ['composers', 'Compositores', composers.map(p => p.name)],
+  ].map(([cat, label, names]) => ({
+    cat, label,
+    items: [...new Set(names)].map(name => ({ cat, label, name, round: cat === 'producers' || cat === 'composers' })),
+  }));
+}
+function renderPhotoSettings() {
+  const cats = photoItems();
+  $('#set-body').innerHTML = `
+    <p class="notice">Aqui vão as <strong>fotos e capas</strong>: álbuns, edições, singles, singles promocionais, coletâneas, participações, produtores e compositores. Ache o item, clique em <strong>Upar foto</strong> ou <strong>Trocar foto</strong> e escolha a imagem — ela passa a valer no lugar da foto do projeto. <strong>Remover</strong> volta à foto do projeto.</p>
+    <p><button class="chip ${photoCat === 'all' ? 'on' : ''}" data-photocat="all">Todas</button>${cats.map(c =>
+      `<button class="chip ${photoCat === c.cat ? 'on' : ''}" data-photocat="${c.cat}">${c.label} (${c.items.length})</button>`).join('')}
+      <input type="search" id="photo-search" placeholder="Buscar foto…" value="${esc(photoQuery)}"></p>
+    <div id="photo-list"></div>`;
+  renderPhotoList();
+  $('#photo-search').oninput = e => { photoQuery = e.target.value; renderPhotoList(); };
+}
+function renderPhotoList() {
+  const q = photoQuery.toLowerCase();
+  const list = photoItems()
+    .filter(c => photoCat === 'all' || c.cat === photoCat)
+    .flatMap(c => c.items)
+    .filter(i => !q || i.name.toLowerCase().includes(q) || i.label.toLowerCase().includes(q));
+  $('#photo-list').innerHTML = `<p class="muted">${list.length} fotos</p>` + list.slice(0, 240).map(i => `
+    <div class="photo-row">
+      ${coverHTML(i.name, (i.round ? 'round ' : '') + 'photo-thumb')}
+      <div><strong>${qual(i.name)}</strong><div class="muted">${i.label} · ${covers.has(i.name) ? 'foto sua' : BUNDLED_COVERS[i.name] ? 'foto do projeto' : 'sem foto'}</div></div>
+      <label class="file">${covers.has(i.name) ? 'Trocar foto' : 'Upar foto'}<input type="file" accept="image/*" data-coverfile="${esc(i.name)}"></label>
+      ${covers.has(i.name) ? `<button class="btn ghost" data-removecover="${esc(i.name)}">Remover</button>` : '<span></span>'}
+    </div>`).join('') + (list.length > 240 ? '<p class="muted">Mostrando 240 — refine a busca ou escolha uma categoria.</p>' : '');
+  hydrateCovers($('#photo-list'));
+}
+
 $('#open-settings').onclick = () => openSettings();
 $('#go-home').onclick = () => { $('#search').value = ''; home(); };
 $('#open-info').onclick = () => { const modal = $('#modal');
@@ -399,13 +501,31 @@ $('#search').addEventListener('input', e => e.target.value.trim() ? searchView(e
 document.addEventListener('click', async e => {
   const close = e.target.closest('[data-close]'); if (close) { $('#modal').hidden = true; return; }
   if (e.target.id === 'modal') { $('#modal').hidden = true; return; }
+  const settab = e.target.closest('[data-settab]');
+  if (settab) { setTab = settab.dataset.settab; renderSettingsTab(); return; }
+  const photocat = e.target.closest('[data-photocat]');
+  if (photocat) { photoCat = photocat.dataset.photocat; renderPhotoSettings(); return; }
+  const removeClip = e.target.closest('[data-removeclip]');
+  if (removeClip) {
+    const id = removeClip.dataset.removeclip;
+    await idb('delete', bgBlobKey(id)).catch(() => {});
+    bgClips = bgClips.filter(c => c.id !== id); saveBgClips();
+    await applyBgVideo(); renderVideoSettings(); return;
+  }
   if (e.target.closest('[data-removebg]')) {
-    await idb('delete', 'bg-video').catch(() => {});
-    localStorage.removeItem('soh-bg-video');
-    await applyBgVideo(); openSettings(setQuery); return;
+    for (const c of bgClips) await idb('delete', bgBlobKey(c.id)).catch(() => {});
+    bgClips = []; saveBgClips();
+    await applyBgVideo(); renderVideoSettings(); return;
+  }
+  const removeCover = e.target.closest('[data-removecover]');
+  if (removeCover) {
+    const name = removeCover.dataset.removecover;
+    await idb('delete', 'cover:' + name).catch(() => {});
+    covers.delete(name); save('soh-covers', [...covers]); coverURLs.delete(name);
+    hydrateCovers(); renderPhotoList(); return;
   }
   const filter = e.target.closest('[data-filter]');
-  if (filter) { setFilter = filter.dataset.filter; openSettings(setQuery); return; }
+  if (filter) { setFilter = filter.dataset.filter; renderTrackSettings(); return; }
   const rateOpen = e.target.closest('[data-rateopen]');
   if (rateOpen) { ratingWindow(tracks.find(t => t.id === rateOpen.dataset.rateopen)); return; }
   const rate = e.target.closest('[data-rate]');
@@ -501,17 +621,21 @@ document.addEventListener('change', async e => {
     renderSettings(); return;
   }
   const bgFile = e.target.closest('[data-bgfile]');
-  if (bgFile && bgFile.files[0]) {
-    await idb('put', 'bg-video', bgFile.files[0]);
-    localStorage.setItem('soh-bg-video', '1');
-    await applyBgVideo(); openSettings(setQuery); return;
+  if (bgFile && bgFile.files.length) {
+    for (const file of bgFile.files) {
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      await idb('put', bgBlobKey(id), file);
+      bgClips.push({ id, name: file.name });
+    }
+    saveBgClips();
+    await applyBgVideo(); renderVideoSettings(); return;
   }
   const coverFile = e.target.closest('[data-coverfile]');
   if (coverFile && coverFile.files[0]) {
     const name = coverFile.dataset.coverfile;
     await idb('put', 'cover:' + name, coverFile.files[0]);
     covers.add(name); save('soh-covers', [...covers]); coverURLs.delete(name);
-    hydrateCovers(); return;
+    hydrateCovers(); if ($('#photo-list')) renderPhotoList(); return;
   }
 });
 renderRecents();
@@ -565,18 +689,32 @@ document.addEventListener('mouseover', e => {
 document.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('[data-preview]')) stopPreview(); });
 
 const bgVideo = $('#bg-video');
-let bgObjectURL = null;
-async function applyBgVideo() {
+let bgObjectURL = null, bgIndex = 0;
+async function applyBgVideo(index = 0) {
   if (!bgVideo) return;
   if (bgObjectURL) { URL.revokeObjectURL(bgObjectURL); bgObjectURL = null; }
-  if (localStorage.getItem('soh-bg-video') === '1') {
-    const blob = await idb('get', 'bg-video').catch(() => null);
-    if (blob) { bgObjectURL = URL.createObjectURL(blob); bgVideo.src = bgObjectURL; bgVideo.removeAttribute('poster'); bgVideo.play().catch(() => {}); return; }
+  if (bgClips.length) {
+    bgIndex = ((index % bgClips.length) + bgClips.length) % bgClips.length;
+    const blob = await idb('get', bgBlobKey(bgClips[bgIndex].id)).catch(() => null);
+    if (blob) {
+      bgObjectURL = URL.createObjectURL(blob);
+      bgVideo.innerHTML = '';
+      bgVideo.src = bgObjectURL;
+      bgVideo.removeAttribute('poster');
+      bgVideo.loop = bgClips.length === 1;
+      bgVideo.play().catch(() => {});
+      return;
+    }
   }
+  bgVideo.loop = true;
   bgVideo.removeAttribute('src');
   bgVideo.innerHTML = '<source src="assets/home-background.mp4" type="video/mp4">';
   bgVideo.poster = 'assets/home-background-poster.jpg';
   bgVideo.load(); bgVideo.play().catch(() => {});
 }
-if (bgVideo) { bgVideo.addEventListener('loadedmetadata', () => { if (!bgObjectURL) { try { bgVideo.currentTime = 32; } catch {} } }, { once: true }); applyBgVideo(); }
+if (bgVideo) {
+  bgVideo.addEventListener('ended', () => { if (bgClips.length > 1) applyBgVideo(bgIndex + 1); });
+  bgVideo.addEventListener('loadedmetadata', () => { if (!bgObjectURL) { try { bgVideo.currentTime = 32; } catch {} } }, { once: true });
+  applyBgVideo();
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').hidden = true; });

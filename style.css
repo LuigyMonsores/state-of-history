@@ -186,3 +186,15 @@ body.recents-hidden main{margin-left:8px}
 .row .card .cover-wrap,.albums-grid .card .cover-wrap{width:152px!important;height:152px!important;min-width:152px!important;max-width:152px!important;min-height:152px!important;max-height:152px!important;overflow:hidden}
 .row .card .cover,.albums-grid .card .cover{width:152px!important;height:152px!important;min-width:152px!important;max-width:152px!important;min-height:152px!important;max-height:152px!important;aspect-ratio:1/1!important;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;padding:0!important}
 @media(max-width:760px){.row .card,.albums-grid .card{flex-basis:144px!important;width:144px!important;min-width:144px!important;max-width:144px!important}.row .card .cover-wrap,.albums-grid .card .cover-wrap,.row .card .cover,.albums-grid .card .cover{width:120px!important;height:120px!important;min-width:120px!important;max-width:120px!important;min-height:120px!important;max-height:120px!important}}
+
+/* configurações em três abas: Faixas | Videoclipes | Fotos */
+.sheet.settings-sheet{max-width:1040px}
+.set-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 14px;border-bottom:1px solid #2a2a3a;padding-bottom:12px}
+.set-tab{border:1px solid #3a3a52;border-radius:999px;padding:10px 20px;font-weight:700;font-size:16px;transition:background .15s,color .15s,transform .15s}
+.set-tab:hover{transform:translateY(-1px)}
+.set-tab.on{background:#fff;color:#000;border-color:#fff}
+.photo-row{display:grid;grid-template-columns:64px 1fr auto auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid #232333}
+.photo-row .cover.photo-thumb{width:64px;height:64px;flex:0 0 64px;padding:4px;font-size:10px;background-size:cover!important}
+.video-row{display:grid;grid-template-columns:160px 1fr auto;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid #232333}
+.video-thumb{width:160px;height:90px;object-fit:cover;border-radius:8px;background:#101018}
+@media(max-width:760px){.photo-row{grid-template-columns:56px 1fr}.photo-row .cover.photo-thumb{width:56px;height:56px;flex-basis:56px}.video-row{grid-template-columns:1fr}.video-thumb{width:100%;height:auto;aspect-ratio:16/9}.set-tab{padding:9px 14px;font-size:15px}}
