@@ -438,3 +438,9 @@ body.recents-hidden main{margin-left:4px}
 .batch-result{margin-top:10px;border-top:1px solid #262637;padding-top:8px}
 .batch-result summary{cursor:pointer;color:#d8d8e6;padding:4px 0}
 .batch-result ul{margin:4px 0 10px;padding-left:20px;color:#b9b9cc;line-height:1.55;word-break:break-word}
+
+/* produtores/compositores: a sombra circular não pode ser recortada pelo
+   invólucro quadrado da capa; só os cartões redondos liberam o overflow */
+.card .cover-wrap:has(>.cover.round){overflow:visible;border-radius:50%}
+.card .cover.round{box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.row:has(.cover.round){padding-top:6px;padding-bottom:16px}
