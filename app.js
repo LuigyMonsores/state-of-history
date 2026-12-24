@@ -240,9 +240,9 @@ function trackRows(list, header = true) {
 const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 'Billie Jean', 'Bad': 'Smooth Criminal',
   'Dangerous': 'Remember the Time', 'HIStory': "They Don't Care About Us", 'Blood on the Dance Floor': 'Blood on the Dance Floor',
   'Invincible': 'You Rock My World', 'Michael': 'Hold My Hand', 'Xscape': 'Chicago' };
-function card(name, sub, action, round=false, previewId='', cat='album') {
+function card(name, sub, action, round=false, previewId='', cat='album', cover=null) {
   return `<div class="card" role="button" tabindex="0" data-open="${esc(action)}"${previewId ? ` data-preview="${previewId}"` : ''}>
-    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '', cat)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
+    <div class="cover-wrap">${coverHTML(cover ? cover[0] : name, round ? 'round' : '', cover ? cover[1] : cat)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
     <div class="name">${qual(name)}</div><div class="sub">${esc(sub)}</div></div>`;
 }
 
@@ -304,7 +304,7 @@ function home() {
   document.body.classList.add('on-home');
   setView(`
     <div class="artist-pill">Michael Jackson</div>
-    <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album'); }).join('')}</div>
+    <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('')}</div>
     <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
     <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
     <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compTracks(c.name)[0]; return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
