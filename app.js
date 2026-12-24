@@ -46,13 +46,49 @@ const uploads = new Set(JSON.parse(localStorage.getItem('soh-uploads') || '[]'))
 const durations = JSON.parse(localStorage.getItem('soh-durations') || '{}'); // trackId -> segundos do arquivo da pessoa
 const covers = new Set(JSON.parse(localStorage.getItem('soh-covers') || '[]'));
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+/* foto guardada por categoria + nome: single e álbum de mesmo nome
+   (Off the Wall, Thriller, Bad, HIStory, Blood on the Dance Floor…)
+   são fotos independentes, e o mesmo vale p/ coletânea, participação
+   e pessoa (produtor × compositor). Chave antiga era só o nome: ela
+   continua valendo como reserva até a pessoa trocar/remover uma das
+   fotos daquele nome, quando é copiada p/ as outras categorias. */
+const coverKey = (cat, name) => cat + ':' + name;
+const splitCoverKey = key => { const i = key.indexOf(':'); return [key.slice(0, i), key.slice(i + 1)]; };
+const BUNDLED_BY_CAT = {
+  'single:Off the Wall': 'assets/singles/off-the-wall.jpg',
+  'single:Thriller': 'assets/singles/thriller.jpg',
+  'single:Bad': 'assets/singles/bad.jpg',
+  'single:HIStory': 'assets/singles/history.jpg',
+  'single:Blood on the Dance Floor': 'assets/singles/blood-on-the-dance-floor.jpg',
+  'single:Scream': 'assets/singles/scream.jpg',
+  'promo:This Is It': 'assets/singles/this-is-it.jpg',
+};
+const bundledCover = key => BUNDLED_BY_CAT[key] || BUNDLED_COVERS[splitCoverKey(key)[1]] || null;
+const hasUserCover = key => covers.has(key) || covers.has(splitCoverKey(key)[1]);
 const coverURLs = new Map();
-async function coverURL(name) {
-  if (coverURLs.has(name)) return coverURLs.get(name);
-  if (!covers.has(name)) return BUNDLED_COVERS[name] || null;
+async function coverURL(key) {
+  if (coverURLs.has(key)) return coverURLs.get(key);
+  const name = splitCoverKey(key)[1];
+  if (!hasUserCover(key)) return bundledCover(key);
+  const blob = await idb('get', 'cover:' + (covers.has(key) ? key : name)).catch(() => null);
+  const url = blob ? URL.createObjectURL(blob) : bundledCover(key);
+  coverURLs.set(key, url); return url;
+}
+/* ao trocar/remover a foto de um nome com foto antiga (só pelo nome),
+   copia a antiga p/ as outras categorias daquele nome e apaga a antiga:
+   assim a troca vale só p/ a categoria mexida. */
+async function materializeLegacyCover(name, exceptKey) {
+  if (!covers.has(name)) return;
   const blob = await idb('get', 'cover:' + name).catch(() => null);
-  const url = blob ? URL.createObjectURL(blob) : (BUNDLED_COVERS[name] || null);
-  coverURLs.set(name, url); return url;
+  if (blob) for (const c of photoItems()) for (const i of c.items) {
+    const key = coverKey(i.cat, i.name);
+    if (i.name === name && key !== exceptKey && !covers.has(key)) {
+      await idb('put', 'cover:' + key, blob).catch(() => {});
+      covers.add(key); coverURLs.delete(key);
+    }
+  }
+  await idb('delete', 'cover:' + name).catch(() => {});
+  covers.delete(name); coverURLs.forEach((u, k) => { if (splitCoverKey(k)[1] === name) coverURLs.delete(k); });
 }
 const hasSource = t => Boolean(links[t.id] || uploads.has(t.id));
 
@@ -60,15 +96,16 @@ const hasSource = t => Boolean(links[t.id] || uploads.has(t.id));
 const PALETTES = [['#7c2d12','#f59e0b'],['#111827','#e5e7eb'],['#7f1d1d','#ef4444'],['#713f12','#facc15'],
   ['#450a0a','#b91c1c'],['#3b0764','#a855f7'],['#082f49','#38bdf8'],['#052e16','#22c55e'],
   ['#500724','#ec4899'],['#1e3a8a','#60a5fa'],['#134e4a','#2dd4bf'],['#581c87','#f472b6']];
-function coverHTML(name, cls='') {
+function coverHTML(name, cls='', cat='album') {
   let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
   const [a, b] = PALETTES[Math.abs(h) % PALETTES.length];
-  return `<div class="cover ${cls}" data-cover="${esc(name)}" style="background-image:linear-gradient(140deg,${a},${b})"><span>${esc(name)}</span></div>`;
+  return `<div class="cover ${cls}" data-cover="${esc(coverKey(cat, name))}" data-cover-name="${esc(name)}" style="background-image:linear-gradient(140deg,${a},${b})"><span>${esc(name)}</span></div>`;
 }
 async function hydrateCovers(root=document) {
   for (const el of root.querySelectorAll('[data-cover]')) {
     const url = await coverURL(el.dataset.cover);
     if (url) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = el.classList.contains('hero-bg') ? 'cover' : 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
+    else if (!el.classList.contains('hero-bg')) { const name = el.dataset.coverName || splitCoverKey(el.dataset.cover)[1]; let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; const [a, b] = PALETTES[Math.abs(h) % PALETTES.length]; el.style.backgroundImage = `linear-gradient(140deg,${a},${b})`; el.innerHTML = `<span>${esc(name)}</span>`; }
   }
 }
 const qual = title => esc(title).replace(/(\([^)]*(?:demo|intro|mix|remix|edit|live|instrumental|version|snippet|feat|with|duet)[^)]*\)|\[[^\]]*\]|\|[^|]+| (?:Long Version|Extended Version|Single Version|Radio Edit))$/i,
@@ -129,7 +166,7 @@ function versionPicker(albumName) {
   modal.innerHTML = `<div class="sheet picker-sheet"><button class="chip picker-close" data-close>✕ Fechar</button>
     <h2>Qual versão de <span class="album-colored" style="color:${ALBUM_COLORS[albumName] || '#fff'}">${esc(albumName)}</span>?</h2>
     <div class="versions" style="--n:${versions.length}">${versions.map(v => { const list = editionTracks(v);
-      return `<button class="version-card" data-version="${esc(v)}">${coverHTML(v === 'Michael (2022)' ? 'Michael' : v)}
+      return `<button class="version-card" data-version="${esc(v)}">${coverHTML(v === 'Michael (2022)' ? 'Michael' : v, '', v === albumName || v === 'Michael (2022)' ? 'album' : 'edition')}
       <div class="name">${esc(v === albumName ? 'Original' : versionLabel(v).replace(albumName + ': ', '').replace(albumName + ' ', ''))}</div>
       <div class="sub muted">${list.length} músicas</div></button>`; }).join('')}</div></div>`;
   modal.hidden = false; hydrateCovers(modal);
@@ -142,7 +179,7 @@ function kopPicker() {
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet picker-sheet kop-sheet"><button class="chip picker-close" data-close>✕ Fechar</button>
     <h2>Qual versão de <span class="album-colored" style="color:#f0c75e">King of Pop</span>?</h2>
-    <div class="versions kop-versions">${KOP.map(v => `<button class="version-card" data-kop="${esc(v.label)}">${coverHTML(v.name)}
+    <div class="versions kop-versions">${KOP.map(v => `<button class="version-card" data-kop="${esc(v.label)}">${coverHTML(v.name, '', 'kingofpop')}
       <div class="name">${esc(v.label)}</div><div class="sub muted">${kopCount(v)} músicas</div></button>`).join('')}</div></div>`;
   modal.hidden = false; hydrateCovers(modal);
 }
@@ -161,7 +198,7 @@ function kopDetail(label) {
   const discs = v.discs.map(d => ({ section: d.section, list: d.tracks.map(kopResolve) }));
   const list = discs.flatMap(d => d.list);
   currentList = list;
-  setView(heroHTML(v.name, 'Coletânea', list)
+  setView(heroHTML(v.name, 'Coletânea', list, '', 'kingofpop')
     + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section)}`).join('')
     + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
@@ -174,7 +211,7 @@ function renderRecents() {
   const list = ids.map(id => tracks.find(t => t.id === id)).filter(Boolean);
   $('#recents').innerHTML = `<button class="toggle" data-recents-toggle aria-expanded="${!hidden}" title="${hidden ? 'Mostrar' : 'Esconder'} últimos ouvidos">‹</button>
     <div class="clock" title="Últimos ouvidos">${ICON.clock}</div>` +
-    list.map(t => `<button class="recent" data-recent="${t.id}" aria-label="${esc(t.title)}">${coverHTML(split(t.album)[0] || t.title)}<span class="balloon">${esc(t.title)}</span></button>`).join('');
+    list.map(t => `<button class="recent" data-recent="${t.id}" aria-label="${esc(t.title)}">${coverHTML(split(t.album)[0] || t.title, '', 'album')}<span class="balloon">${esc(t.title)}</span></button>`).join('');
   hydrateCovers($('#recents'));
 }
 
@@ -203,9 +240,9 @@ function trackRows(list, header = true) {
 const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 'Billie Jean', 'Bad': 'Smooth Criminal',
   'Dangerous': 'Remember the Time', 'HIStory': "They Don't Care About Us", 'Blood on the Dance Floor': 'Blood on the Dance Floor',
   'Invincible': 'You Rock My World', 'Michael': 'Hold My Hand', 'Xscape': 'Chicago' };
-function card(name, sub, action, round=false, previewId='') {
+function card(name, sub, action, round=false, previewId='', cat='album') {
   return `<div class="card" role="button" tabindex="0" data-open="${esc(action)}"${previewId ? ` data-preview="${previewId}"` : ''}>
-    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '')}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
+    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '', cat)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
     <div class="name">${qual(name)}</div><div class="sub">${esc(sub)}</div></div>`;
 }
 
@@ -242,13 +279,13 @@ function shownTrack(t) {
   }
   return t;
 }
-function singleCard(t) {
+function singleCard(t, cat='single') {
   const side = singleSides[t.id] || 'A';
   const shown = shownTrack(t);
   const dim = !hasSource(shown);
   const sub = dim && side === 'B' ? 'Sem faixa na coleção' : `${t.singleYear} · ${split(shown.album)[0] || ''}`;
   return `<div class="card${dim ? ' dim' : ''}" role="button" tabindex="0" data-single="${t.id}" data-open="track:${shown.id}" data-preview="${shown.id}">
-    <div class="cover-wrap">${coverHTML(t.title)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
+    <div class="cover-wrap">${coverHTML(t.title, '', cat)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
     <div class="name-row"><div class="name">${qual(shown.title)}</div>${B_SIDES[t.id] ? `<button class="ab-btn${side === 'B' ? ' on' : ''}" data-flip="${t.id}" aria-pressed="${side === 'B'}" title="Lado ${side}" aria-label="${side === 'A' ? 'Virar ' + esc(t.title) + ' para o lado B' : 'Voltar ' + esc(t.title) + ' para o lado A'}">${side}</button>` : ''}</div>
     <div class="sub">${esc(sub)}</div></div>`;
 }
@@ -267,33 +304,33 @@ function home() {
   document.body.classList.add('on-home');
   setView(`
     <div class="artist-pill">Michael Jackson</div>
-    <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : ''); }).join('')}</div>
-    <h2>Singles</h2><div class="row">${singles.map(singleCard).join('')}</div>
-    <h2>Singles promocionais</h2><div class="row">${promos.map(singleCard).join('')}</div>
-    <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compTracks(c.name)[0]; return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : ''); }).join('')}</div>
-    <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id)).join('')}</div>
-    <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true); }).join('')}</div>
-    <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true); }).join('')}</div>`, 'back');
+    <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album'); }).join('')}</div>
+    <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
+    <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
+    <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compTracks(c.name)[0]; return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
+    <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id, 'guest')).join('')}</div>
+    <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true, '', 'producer'); }).join('')}</div>
+    <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true, '', 'composer'); }).join('')}</div>`, 'back');
   hydrateCovers(); fitRows();
 }
 
 const yearOf = name => name.startsWith('King of Pop —') ? 2008 : (albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
-function heroHTML(name, kind, list, chips = '') {
+function heroHTML(name, kind, list, chips = '', cat = 'album') {
   const year = yearOf(name);
   const playable = list.filter(hasSource).length;
-  return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(name)}"></div><div class="hero-veil"></div>
+  return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(coverKey(cat, name))}"></div><div class="hero-veil"></div>
     <button class="back-btn" data-home>‹ Voltar</button>
-    <div class="hero-row">${coverHTML(name)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
+    <div class="hero-row">${coverHTML(name, '', cat)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
     <div class="hero-meta"><strong>Michael Jackson</strong>${year ? ' · ' + year : ''} · ${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div></div></div>
     <div class="album-actions"><button class="big-play" data-playall title="Tocar" aria-label="Tocar">${ICON.play}</button>
     <button class="album-shuffle${shuffleOn ? ' on' : ''}" data-shuffleall title="Aleatório do álbum" aria-label="Aleatório">${ICON.shuffle}</button>
     ${chips}<span class="tocaveis">${playable}/${list.length} tocáveis</span></div>`;
 }
 
-function detail(name, sub, list) {
+function detail(name, sub, list, cat = 'album') {
   document.body.classList.remove('on-home');
   currentList = list;
-  setView(heroHTML(name, sub, list) + trackRows(list) + '</div>');
+  setView(heroHTML(name, sub, list, '', cat) + trackRows(list) + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 const versionLabel = v => v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v;
@@ -310,7 +347,7 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
     const short = v === baseAlbum + ': Unreleased' ? 'Unreleased Extras' : versionLabel(v).replace(baseAlbum + ': ', '').replace(baseAlbum + ' ', '');
     return excl.length ? `<button class="chip version-chip" data-version-chip="${esc(v)}">${esc(short)}</button>` : '';
   }).join('');
-  setView(heroHTML(versionName, 'Álbum', list, chips) + trackRows(list) + '<div id="version-blocks"></div></div>');
+  setView(heroHTML(versionName, 'Álbum', list, chips, versionName === baseAlbum ? 'album' : 'edition') + trackRows(list) + '<div id="version-blocks"></div></div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 function renderVersionBlocks() {
@@ -329,7 +366,7 @@ function renderVersionBlocks() {
     const groups = {};
     for (const t of b.excl) { const g = /demo/i.test(t.type + t.title) ? 'Demos' : /snippet/i.test(t.type + t.title) ? 'Snippets' : /remix|mix/i.test(t.type + t.title) ? 'Remixes' : 'Conteúdo bônus'; (groups[g] ||= []).push(t); }
     const short = b.v.endsWith(': Unreleased') ? 'Unreleased Extras' : versionLabel(b.v).replace(albumState.baseAlbum + ': ', '').replace(albumState.baseAlbum + ' ', '');
-    return `<div class="version-block"><div class="version-block-head">${coverHTML(b.v)}<div class="vb-text"><h3>${esc(short)}</h3><div class="muted">${b.excl.length} ${b.excl.length === 1 ? 'música exclusiva' : 'músicas exclusivas'} desta versão</div></div><button class="vb-play" data-playblock="${esc(b.v)}" title="Tocar músicas exclusivas" aria-label="Tocar músicas exclusivas">${ICON.play}</button></div>
+    return `<div class="version-block"><div class="version-block-head">${coverHTML(b.v, '', b.v === albumState.baseAlbum ? 'album' : 'edition')}<div class="vb-text"><h3>${esc(short)}</h3><div class="muted">${b.excl.length} ${b.excl.length === 1 ? 'música exclusiva' : 'músicas exclusivas'} desta versão</div></div><button class="vb-play" data-playblock="${esc(b.v)}" title="Tocar músicas exclusivas" aria-label="Tocar músicas exclusivas">${ICON.play}</button></div>
     ${Object.entries(groups).map(([g, list]) => `<h4 class="track-section">${g}</h4>${trackRows(list, false)}`).join('')}</div>`;
   }).join('');
   hydrateCovers($('#version-blocks'));
@@ -344,9 +381,9 @@ function searchView(q) {
   const peopleHit = [...producers.map(p => ({ ...p, kind: 'producer' })), ...composers.map(p => ({ ...p, kind: 'composer' }))]
     .filter(p => p.name.toLowerCase().includes(needle));
   $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button><h2>Resultados para “${esc(q)}” (${list.length})</h2><label class="muted"><input type="checkbox" id="only-playable"> Só tocáveis</label>
-    ${alb.length ? `<div class="row">${alb.map(a => card(a.name, a.year, 'album:' + a.name)).join('')}</div>` : ''}
-    ${comp.length ? `<div class="row">${comp.map(c => card(c.name, c.year, 'comp:' + c.name)).join('')}</div>` : ''}
-    ${peopleHit.length ? `<div class="row">${peopleHit.map(p => card(p.name, `${p.list.length} faixas`, p.kind + ':' + p.name, true)).join('')}</div>` : ''}
+    ${alb.length ? `<div class="row">${alb.map(a => card(a.name, a.year, 'album:' + a.name, false, '', 'album')).join('')}</div>` : ''}
+    ${comp.length ? `<div class="row">${comp.map(c => card(c.name, c.year, 'comp:' + c.name, false, '', 'compilation')).join('')}</div>` : ''}
+    ${peopleHit.length ? `<div class="row">${peopleHit.map(p => card(p.name, `${p.list.length} faixas`, p.kind + ':' + p.name, true, '', p.kind)).join('')}</div>` : ''}
     ${trackRows(list)}`;
   hydrateCovers(); fitRows();
   const only = $('#only-playable');
@@ -377,7 +414,7 @@ async function load(t) {
   currentId = t.id; $('#player').classList.remove('empty'); stopPreview();
   $('#now-title').textContent = t.title;
   $('#now-album').textContent = split(t.album)[0] || t.era || '';
-  const nc = $('#now-cover'); nc.outerHTML = coverHTML(split(t.album)[0] || t.title, 'small').replace('class="cover', 'id="now-cover" class="cover');
+  const nc = $('#now-cover'); nc.outerHTML = coverHTML(split(t.album)[0] || t.title, 'small', 'album').replace('class="cover', 'id="now-cover" class="cover');
   hydrateCovers($('.player'));
   audio.play().catch(() => {});
   const recents = JSON.parse(localStorage.getItem('soh-recents') || '[]').filter(id => id !== t.id);
@@ -415,8 +452,8 @@ function info(t) {
     <p class="muted">${esc(t.artist)}${t.type ? ' · ' + esc(t.type) : ''}${t.productionYear ? ' · produzido em ' + esc(t.productionYear) : ''}${t.releaseYear ? ' · lançado em ' + esc(t.releaseYear) : ''}</p>
     ${split(t.album).length ? `<h3>Presente no álbum</h3><p>${split(t.album).map(esc).join('<br>')}</p>` : ''}
     ${split(t.compilations).length ? `<h3>Presente na coletânea</h3><p>${split(t.compilations).map(esc).join('<br>')}</p>` : ''}
-    ${t.producers ? `<h3>Produção</h3><p>${split(t.producers).map(n => `<button class="person-chip" data-person="producer:${esc(n)}">${coverHTML(n, 'round small')}${esc(n)}</button>`).join(' ')}</p>` : ''}
-    ${t.composers ? `<h3>Composição</h3><p>${split(t.composers).map(n => `<button class="person-chip" data-person="composer:${esc(n)}">${coverHTML(n, 'round small')}${esc(n)}</button>`).join(' ')}</p>` : ''}
+    ${t.producers ? `<h3>Produção</h3><p>${split(t.producers).map(n => `<button class="person-chip" data-person="producer:${esc(n)}">${coverHTML(n, 'round small', 'producer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
+    ${t.composers ? `<h3>Composição</h3><p>${split(t.composers).map(n => `<button class="person-chip" data-person="composer:${esc(n)}">${coverHTML(n, 'round small', 'composer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${(() => { const base = t.title.replace(/\s*\([^)]*\)\s*$/, ''); const others = tracks.filter(x => x.id !== t.id && x.title.replace(/\s*\([^)]*\)\s*$/, '') === base); return others.length ? `<h3>Outras versões</h3><p>${others.map(x => `<button class="chip" data-otherversion="${x.id}">${qual(x.title)}</button>`).join(' ')}</p>` : ''; })()}
     <p>${hasSource(t) ? '<button class="btn" data-playinfo="' + t.id + '">' + ICON.playSmall + ' Tocar</button>' : 'Ainda não está na sua coleção — adicione na engrenagem de configurações.'}</p></div>`;
   modal.hidden = false; hydrateCovers(modal);
@@ -531,18 +568,18 @@ function renderVideoSettings() {
 function photoItems() {
   const editions = Object.entries(EDITIONS).flatMap(([base, list]) => list.filter(v => v !== base));
   return [
-    ['albums', 'Álbuns', albums.map(a => a.name)],
-    ['editions', 'Edições e extras', editions],
-    ['singles', 'Singles', singles.map(t => t.title)],
-    ['promos', 'Singles promocionais', promos.map(t => t.title)],
-    ['compilations', 'Coletâneas', compilations.map(c => c.name)],
+    ['album', 'Álbuns', albums.map(a => a.name)],
+    ['edition', 'Edições e extras', editions],
+    ['single', 'Singles', singles.map(t => t.title)],
+    ['promo', 'Singles promocionais', promos.map(t => t.title)],
+    ['compilation', 'Coletâneas', compilations.map(c => c.name)],
     ['kingofpop', 'King of Pop (países)', KOP.map(v => v.name)],
-    ['guests', 'Participações', guests.map(t => t.title)],
-    ['producers', 'Produtores', producers.map(p => p.name)],
-    ['composers', 'Compositores', composers.map(p => p.name)],
+    ['guest', 'Participações', guests.map(t => t.title)],
+    ['producer', 'Produtores', producers.map(p => p.name)],
+    ['composer', 'Compositores', composers.map(p => p.name)],
   ].map(([cat, label, names]) => ({
     cat, label,
-    items: [...new Set(names)].map(name => ({ cat, label, name, round: cat === 'producers' || cat === 'composers' })),
+    items: [...new Set(names)].map(name => ({ cat, label, name, round: cat === 'producer' || cat === 'composer' })),
   }));
 }
 function renderPhotoSettings() {
@@ -562,13 +599,13 @@ function renderPhotoList() {
     .filter(c => photoCat === 'all' || c.cat === photoCat)
     .flatMap(c => c.items)
     .filter(i => !q || i.name.toLowerCase().includes(q) || i.label.toLowerCase().includes(q));
-  $('#photo-list').innerHTML = `<p class="muted">${list.length} fotos</p>` + list.slice(0, 240).map(i => `
+  $('#photo-list').innerHTML = `<p class="muted">${list.length} fotos</p>` + list.slice(0, 240).map(i => { const key = coverKey(i.cat, i.name); return `
     <div class="photo-row">
-      ${coverHTML(i.name, (i.round ? 'round ' : '') + 'photo-thumb')}
-      <div><strong>${qual(i.name)}</strong><div class="muted">${i.label} · ${covers.has(i.name) ? 'foto sua' : BUNDLED_COVERS[i.name] ? 'foto do projeto' : 'sem foto'}</div></div>
-      <label class="file">${covers.has(i.name) ? 'Trocar foto' : 'Upar foto'}<input type="file" accept="image/*" data-coverfile="${esc(i.name)}"></label>
-      ${covers.has(i.name) ? `<button class="btn ghost" data-removecover="${esc(i.name)}">Remover</button>` : '<span></span>'}
-    </div>`).join('') + (list.length > 240 ? '<p class="muted">Mostrando 240 — refine a busca ou escolha uma categoria.</p>' : '');
+      ${coverHTML(i.name, (i.round ? 'round ' : '') + 'photo-thumb', i.cat)}
+      <div><strong>${qual(i.name)}</strong><div class="muted">${i.label} · ${hasUserCover(key) ? 'foto sua' : bundledCover(key) ? 'foto do projeto' : 'sem foto'}</div></div>
+      <label class="file">${hasUserCover(key) ? 'Trocar foto' : 'Upar foto'}<input type="file" accept="image/*" data-coverfile="${esc(key)}"></label>
+      ${hasUserCover(key) ? `<button class="btn ghost" data-removecover="${esc(key)}">Remover</button>` : '<span></span>'}
+    </div>`; }).join('') + (list.length > 240 ? '<p class="muted">Mostrando 240 — refine a busca ou escolha uma categoria.</p>' : '');
   hydrateCovers($('#photo-list'));
 }
 
@@ -603,9 +640,10 @@ document.addEventListener('click', async e => {
   }
   const removeCover = e.target.closest('[data-removecover]');
   if (removeCover) {
-    const name = removeCover.dataset.removecover;
-    await idb('delete', 'cover:' + name).catch(() => {});
-    covers.delete(name); save('soh-covers', [...covers]); coverURLs.delete(name);
+    const key = removeCover.dataset.removecover;
+    await materializeLegacyCover(splitCoverKey(key)[1], key);
+    await idb('delete', 'cover:' + key).catch(() => {});
+    covers.delete(key); save('soh-covers', [...covers]); coverURLs.delete(key);
     hydrateCovers(); renderPhotoList(); return;
   }
   const filter = e.target.closest('[data-filter]');
@@ -617,7 +655,7 @@ document.addEventListener('click', async e => {
   const person = e.target.closest('[data-person]');
   if (person) { const [kind, ...rest] = person.dataset.person.split(':'); const name = rest.join(':');
     $('#modal').hidden = true;
-    detail(name, kind === 'producer' ? 'Produtor' : 'Compositor', (kind === 'producer' ? producers : composers).find(p => p.name === name).list); return; }
+    detail(name, kind === 'producer' ? 'Produtor' : 'Compositor', (kind === 'producer' ? producers : composers).find(p => p.name === name).list, kind); return; }
   const other = e.target.closest('[data-otherversion]');
   if (other) { $('#modal').hidden = true; playTrack(tracks.find(t => t.id === other.dataset.otherversion)); return; }
   const infoBtn = e.target.closest('[data-info]');
@@ -641,7 +679,7 @@ document.addEventListener('click', async e => {
     const wasPlaying = currentId && shownTrack(single).id === currentId && !audio.paused;
     singleSides[single.id] = singleSides[single.id] === 'B' ? 'A' : 'B';
     const cardEl = flip.closest('[data-single]');
-    const tmp = document.createElement('div'); tmp.innerHTML = singleCard(single);
+    const tmp = document.createElement('div'); tmp.innerHTML = singleCard(single, singles.includes(single) ? 'single' : 'promo');
     const fresh = tmp.firstElementChild;
     fresh.querySelector('.cover-wrap').classList.add('anim-flip');
     cardEl.replaceWith(fresh); hydrateCovers(fresh);
@@ -656,9 +694,9 @@ document.addEventListener('click', async e => {
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
     if (kind === 'album') versionPicker(name);
-    else if (kind === 'comp') { if (name === 'King of Pop' && KOP.length) kopPicker(); else detail(name, 'Coletânea', compTracks(name)); }
-    else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list);
-    else if (kind === 'composer') detail(name, 'Compositor', composers.find(p => p.name === name).list);
+    else if (kind === 'comp') { if (name === 'King of Pop' && KOP.length) kopPicker(); else detail(name, 'Coletânea', compTracks(name), 'compilation'); }
+    else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list, 'producer');
+    else if (kind === 'composer') detail(name, 'Compositor', composers.find(p => p.name === name).list, 'composer');
     else if (kind === 'track') {
       const cardEl = open.closest('[data-single]');
       if (cardEl) {
@@ -722,9 +760,10 @@ document.addEventListener('change', async e => {
   }
   const coverFile = e.target.closest('[data-coverfile]');
   if (coverFile && coverFile.files[0]) {
-    const name = coverFile.dataset.coverfile;
-    await idb('put', 'cover:' + name, coverFile.files[0]);
-    covers.add(name); save('soh-covers', [...covers]); coverURLs.delete(name);
+    const key = coverFile.dataset.coverfile;
+    await materializeLegacyCover(splitCoverKey(key)[1], key);
+    await idb('put', 'cover:' + key, coverFile.files[0]);
+    covers.add(key); save('soh-covers', [...covers]); coverURLs.delete(key);
     hydrateCovers(); if ($('#photo-list')) renderPhotoList(); return;
   }
 });
