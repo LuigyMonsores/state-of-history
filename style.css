@@ -435,7 +435,8 @@ body.recents-hidden main{margin-left:4px}
    rolável com todas visíveis. A especificidade precisa vencer as regras
    do seletor de álbuns (.sheet.picker-sheet / .picker-sheet .versions),
    que são fileira única sem rolagem e cortavam as 39 variantes. */
-.sheet.picker-sheet.kop-sheet{width:min(1060px,96vw);max-width:96vw;max-height:88dvh;overflow-y:auto;overflow-x:hidden}
+.sheet.picker-sheet.kop-sheet{width:min(1060px,96vw);max-width:96vw;max-height:88dvh;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none}
+.sheet.picker-sheet.kop-sheet::-webkit-scrollbar{display:none;width:0;height:0}
 .picker-sheet .versions.kop-versions{display:grid;grid-template-columns:repeat(auto-fill,176px);justify-content:center;gap:14px}
 .picker-sheet .kop-versions .version-card{width:176px;min-width:176px;max-width:176px}
 .picker-sheet .kop-versions .version-card .cover{width:152px;height:152px;max-width:152px}
@@ -461,3 +462,10 @@ body.recents-hidden main{margin-left:4px}
 .picker-sheet .picker-close{position:absolute;top:12px;right:12px;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center}
 .picker-sheet .picker-close:hover{background:rgba(255,255,255,.2);opacity:1}
 @media(max-width:760px){.picker-sheet .picker-close{top:8px;right:8px}}
+
+/* "Presente no álbum/coletânea" no i da música: atalho clicável com
+   a capinha, no mesmo padrão dos produtores/compositores */
+.presence-chip{cursor:pointer;text-align:left}
+.presence-chip .cover{border-radius:4px}
+.presence-chip:hover{background:#32324a}
+.presence-chip:focus-visible{outline:2px solid #fff;outline-offset:2px}

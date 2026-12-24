@@ -472,13 +472,33 @@ $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.val
 $('#volume').oninput = e => { audio.volume = e.target.value / 100; e.target.style.background = `linear-gradient(90deg,#fff ${e.target.value}%,#3a3a4a ${e.target.value}%)`; };
 
 /* ---------- informações ---------- */
+/* "Presente no álbum/coletânea" também é atalho, como produtores,
+   compositores e outras versões: clicar leva direto à página daquele
+   álbum, edição ou coletânea. Álbum de outro artista (participação)
+   abre a página dele com as faixas da coleção que estão nele. */
+const presenceCoverCat = (kind, name) => kind === 'compilation' || compilations.some(c => c.name === name) ? 'compilation'
+  : Object.entries(EDITIONS).some(([base, list]) => list.includes(name) && name !== base) ? 'edition' : 'album';
+const presenceChips = (kind, names) => names.map(name =>
+  `<button class="person-chip presence-chip" data-presence="${kind}:${esc(name)}" title="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}" aria-label="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}">${coverHTML(name, 'small', presenceCoverCat(kind, name))}${esc(name)}</button>`).join(' ');
+function openPresence(kind, name) {
+  if (kind === 'compilation' || compilations.some(c => c.name === name)) {
+    if (name === 'King of Pop' && KOP.length) { kopPicker(); return; }
+    $('#modal').hidden = true;
+    detail(name, 'Coletânea', compTracks(name), 'compilation');
+    return;
+  }
+  $('#modal').hidden = true;
+  const base = baseAlbumOf(name);
+  if ((EDITIONS[base] || []).includes(name)) albumDetail(base, name);
+  else detail(name, 'Álbum', tracks.filter(t => split(t.album).includes(name)), 'album');
+}
 function info(t) {
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
     <h2>${qual(t.title)}</h2>
     <p class="muted">${esc(t.artist)}${t.type ? ' · ' + esc(t.type) : ''}${t.productionYear ? ' · produzido em ' + esc(t.productionYear) : ''}${t.releaseYear ? ' · lançado em ' + esc(t.releaseYear) : ''}</p>
-    ${split(t.album).length ? `<h3>Presente no álbum</h3><p>${split(t.album).map(esc).join('<br>')}</p>` : ''}
-    ${split(t.compilations).length ? `<h3>Presente na coletânea</h3><p>${split(t.compilations).map(esc).join('<br>')}</p>` : ''}
+    ${split(t.album).length ? `<h3>Presente no álbum</h3><p>${presenceChips('album', split(t.album))}</p>` : ''}
+    ${split(t.compilations).length ? `<h3>Presente na coletânea</h3><p>${presenceChips('compilation', split(t.compilations))}</p>` : ''}
     ${t.producers ? `<h3>Produção</h3><p>${split(t.producers).map(n => `<button class="person-chip" data-person="producer:${esc(n)}">${coverHTML(n, 'round small', 'producer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${t.composers ? `<h3>Composição</h3><p>${split(t.composers).map(n => `<button class="person-chip" data-person="composer:${esc(n)}">${coverHTML(n, 'round small', 'composer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${(() => { const base = t.title.replace(/\s*\([^)]*\)\s*$/, ''); const others = tracks.filter(x => x.id !== t.id && x.title.replace(/\s*\([^)]*\)\s*$/, '') === base); return others.length ? `<h3>Outras versões</h3><p>${others.map(x => `<button class="chip" data-otherversion="${x.id}">${qual(x.title)}</button>`).join(' ')}</p>` : ''; })()}
@@ -883,6 +903,8 @@ document.addEventListener('click', async e => {
   if (rateOpen) { ratingWindow(tracks.find(t => t.id === rateOpen.dataset.rateopen)); return; }
   const rate = e.target.closest('[data-rate]');
   if (rate) { const [id, v] = rate.dataset.rate.split(':'); ratings[id] = ratings[id] === +v ? 0 : +v; save('soh-ratings', ratings); ratingWindow(tracks.find(t => t.id === id)); return; }
+  const presence = e.target.closest('[data-presence]');
+  if (presence) { const [kind, ...rest] = presence.dataset.presence.split(':'); openPresence(kind, rest.join(':')); return; }
   const person = e.target.closest('[data-person]');
   if (person) { const [kind, ...rest] = person.dataset.person.split(':'); const name = rest.join(':');
     $('#modal').hidden = true;
