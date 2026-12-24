@@ -423,3 +423,8 @@ body.recents-hidden main{margin-left:4px}
 .vb-play .icon{width:22px;height:22px;margin-left:2px}
 @media(max-width:900px){.hero h1{font-size:48px}.hero .cover{width:208px;height:208px;flex-basis:208px}}
 @media(max-width:760px){.album-page{margin:-8px -14px -24px}.hero{padding:16px 16px 24px}.hero-row{flex-direction:column;align-items:center;text-align:center}.hero .cover{width:176px;height:176px;flex-basis:176px}.hero h1{font-size:36px}.album-actions{padding:16px}.tracks-head{padding:0 16px 8px}.album-page .tracks td{padding:10px 16px}.src-badge,.t-dur,.tracks-head .th-clock{display:none}.version-block-head{padding:24px 16px 8px}.version-block-head .cover{width:64px;height:64px;flex-basis:64px}.track-section{padding:20px 16px 4px}.tocaveis{display:none}}
+
+/* King of Pop: seletor das 39 variantes por país */
+.kop-sheet{max-width:min(1060px,96vw);max-height:88dvh;overflow-y:auto}
+.kop-versions{display:grid;grid-template-columns:repeat(auto-fill,176px);justify-content:center;gap:14px}
+@media(max-width:760px){.kop-versions{grid-template-columns:repeat(auto-fill,144px)}}

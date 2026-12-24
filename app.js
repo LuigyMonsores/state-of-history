@@ -134,6 +134,39 @@ function versionPicker(albumName) {
       <div class="sub muted">${list.length} músicas</div></button>`; }).join('')}</div></div>`;
   modal.hidden = false; hydrateCovers(modal);
 }
+
+/* King of Pop: 39 variantes por país, igual ao app */
+const KOP = window.KING_OF_POP || [];
+const kopCount = v => v.discs.reduce((n, d) => n + d.tracks.length, 0);
+function kopPicker() {
+  const modal = $('#modal');
+  modal.innerHTML = `<div class="sheet picker-sheet kop-sheet"><button class="chip picker-close" data-close>✕ Fechar</button>
+    <h2>Qual versão de <span class="album-colored" style="color:#f0c75e">King of Pop</span>?</h2>
+    <div class="versions kop-versions">${KOP.map(v => `<button class="version-card" data-kop="${esc(v.label)}">${coverHTML(v.name)}
+      <div class="name">${esc(v.label)}</div><div class="sub muted">${kopCount(v)} músicas</div></button>`).join('')}</div></div>`;
+  modal.hidden = false; hydrateCovers(modal);
+}
+function kopResolve(entry) {
+  const title = typeof entry === 'string' ? entry : entry.title;
+  const names = (typeof entry === 'object' && entry.match) || [title];
+  const norm = x => x.toLowerCase().replace(/[’']/g, "'").trim();
+  const found = tracks.find(t => names.some(n => norm(t.title) === norm(n)))
+    || tracks.find(t => names.some(n => norm(t.title).startsWith(norm(n) + ' (')));
+  if (found) return found;
+  return { id: 'kop:' + title, title, artist: (typeof entry === 'object' && entry.artist) || 'Michael Jackson', album: 'King of Pop', type: '', releaseYear: '2008', kinds: [] };
+}
+function kopDetail(label) {
+  const v = KOP.find(x => x.label === label); if (!v) return;
+  document.body.classList.remove('on-home');
+  const discs = v.discs.map(d => ({ section: d.section, list: d.tracks.map(kopResolve) }));
+  const list = discs.flatMap(d => d.list);
+  currentList = list;
+  setView(heroHTML(v.name, 'Coletânea', list)
+    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section)}`).join('')
+    + '</div>');
+  hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
+}
+
 function renderRecents() {
   const ids = JSON.parse(localStorage.getItem('soh-recents') || '[]');
   const hidden = localStorage.getItem('soh-recents-hidden') === '1';
@@ -244,7 +277,7 @@ function home() {
   hydrateCovers(); fitRows();
 }
 
-const yearOf = name => (albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
+const yearOf = name => name.startsWith('King of Pop —') ? 2008 : (albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
 function heroHTML(name, kind, list, chips = '') {
   const year = yearOf(name);
   const playable = list.filter(hasSource).length;
@@ -503,6 +536,7 @@ function photoItems() {
     ['singles', 'Singles', singles.map(t => t.title)],
     ['promos', 'Singles promocionais', promos.map(t => t.title)],
     ['compilations', 'Coletâneas', compilations.map(c => c.name)],
+    ['kingofpop', 'King of Pop (países)', KOP.map(v => v.name)],
     ['guests', 'Participações', guests.map(t => t.title)],
     ['producers', 'Produtores', producers.map(p => p.name)],
     ['composers', 'Compositores', composers.map(p => p.name)],
@@ -622,7 +656,7 @@ document.addEventListener('click', async e => {
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
     if (kind === 'album') versionPicker(name);
-    else if (kind === 'comp') detail(name, 'Coletânea', compTracks(name));
+    else if (kind === 'comp') { if (name === 'King of Pop' && KOP.length) kopPicker(); else detail(name, 'Coletânea', compTracks(name)); }
     else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list);
     else if (kind === 'composer') detail(name, 'Compositor', composers.find(p => p.name === name).list);
     else if (kind === 'track') {
@@ -646,6 +680,8 @@ document.addEventListener('click', async e => {
   }
   const playBlock = e.target.closest('[data-playblock]');
   if (playBlock && albumState) { const excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); const pool = excl.filter(hasSource); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
+  const kop = e.target.closest('[data-kop]');
+  if (kop) { $('#modal').hidden = true; kopDetail(kop.dataset.kop); return; }
   const version = e.target.closest('[data-version]');
   if (version) { $('#modal').hidden = true; albumDetail(baseAlbumOf(version.dataset.version), version.dataset.version); return; }
   const recToggle = e.target.closest('[data-recents-toggle]');
