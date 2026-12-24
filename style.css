@@ -503,3 +503,15 @@ body.sync-clip .album-page{background:transparent}
 #recents .recent .cover{width:42px;height:42px}
 #recents .recent .balloon{left:50px}
 #recents .clock .icon{width:18px;height:18px}
+
+/* fundo da página do álbum sem deslocamento nem vazamento: a janela do
+   conteúdo reserva o espaço da barra de rolagem (largura estável entre
+   home e álbum), o fundo cobre só a área útil (sem a faixa da barra),
+   os cantos direitos ficam retos encostados na barra e o véu fora da
+   home tem a mesma cor da página, sem faixa preta vazando na borda */
+main{scrollbar-gutter:stable}
+#bg-wrap{border-radius:12px 0 0 12px}
+body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
+.album-page{border-radius:12px 0 0 12px}
+.hero-bg{inset:-48px;transform:none;background-position:center;background-repeat:no-repeat}
+@media(max-width:760px){#bg-wrap,.album-page{border-radius:12px}}

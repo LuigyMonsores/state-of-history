@@ -348,6 +348,7 @@ function setView(html, dir = 'forward') {
   view.classList.remove('view-enter', 'view-enter-back');
   void view.offsetWidth; /* reinicia a animação */
   view.classList.add(dir === 'back' ? 'view-enter-back' : 'view-enter');
+  requestAnimationFrame(() => fitBackground()); /* barra de rolagem pode surgir/sumir na troca de página */
 }
 
 function home() {
@@ -1220,7 +1221,9 @@ function fitBackground() {
   ['#bg-wrap'].forEach(sel => {
     const el = $(sel); if (!el) return;
     el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
-    el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
+    /* área útil, sem a faixa da barra de rolagem: o fundo termina
+       exatamente onde o conteúdo termina, sem vazar deslocado */
+    el.style.width = main.clientWidth + 'px'; el.style.height = main.clientHeight + 'px';
   });
 }
 let fitQueued = false;
