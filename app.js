@@ -240,8 +240,7 @@ function detail(name, sub, list) {
   $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
     <div class="hero"><div class="hero-bg" data-cover="${esc(name)}"></div>${coverHTML(name)}<div><div class="muted">${esc(sub)}</div><h1>${esc(name)}</h1>
     <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
-    <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button>
-    <label class="file">Adicionar capa<input type="file" accept="image/*" data-coverfile="${esc(name)}"></label></p></div></div>
+    <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button></p></div></div>
     ${trackRows(list)}`;
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
@@ -261,8 +260,7 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
   $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
     <div class="hero"><div class="hero-bg" data-cover="${esc(versionName)}"></div>${coverHTML(versionName)}<div><div class="muted">Álbum</div><h1>${esc(versionLabel(versionName))}</h1>
     <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
-    <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button>
-    <label class="file">Adicionar capa<input type="file" accept="image/*" data-coverfile="${esc(versionName)}"></label></p></div></div>
+    <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button></p></div></div>
     ${chips ? `<div class="version-chips">${chips}</div>` : ''}
     ${trackRows(list)}
     <div id="version-blocks"></div>`;
