@@ -356,3 +356,9 @@ main{background:#121212}
 .row .card{scroll-snap-align:none}
 .row::after{content:"";flex:0 0 10px}
 #search{max-width:420px;padding:8px 16px;font-size:14px}
+
+/* janela principal colada na barra de recentes aberta: a regra antiga
+   body:not(.recents-hidden) main{margin-left:64px} tinha especificidade maior
+   e afastava a janela principal quando os recentes apareciam. */
+body:not(.recents-hidden) main{margin-left:4px}
+body.recents-hidden main{margin-left:4px}
