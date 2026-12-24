@@ -515,3 +515,11 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
 .album-page{border-radius:12px 0 0 12px}
 .hero-bg{inset:-48px;transform:none;background-position:center;background-repeat:no-repeat}
 @media(max-width:760px){#bg-wrap,.album-page{border-radius:12px}}
+
+/* contorno clareado do hover só até onde tem informação: os cartões não
+   esticam até a altura do título mais longo da fileira, então o fundo
+   termina logo abaixo da capa + nome + ano, sem descer pelo branco */
+.row,.albums-grid{align-items:flex-start}
+.row .card,.albums-grid .card{align-self:flex-start;height:auto}
+.versions{align-items:start}
+.version-card{align-self:start;height:auto}
