@@ -446,10 +446,19 @@ function searchView(q) {
 /* ---------- player ---------- */
 const audio = $('#audio');
 let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = 0, objectURL = null, currentId = null;
+/* Link do Drive: extrai o ID do arquivo (não de pasta) e monta o
+   download direto. O endereço antigo (drive.google.com/uc) devolve a
+   página de confirmação antivírus em arquivo grande; o
+   drive.usercontent com confirm=t entrega o arquivo. Mesmo assim o
+   Google pode bloquear a reprodução embutida em outro site (403) —
+   por isso o aviso nas configurações e a mensagem de erro no player:
+   upar o arquivo é o jeito garantido. */
 function driveURL(url) {
-  const m = String(url).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=)([\w-]+)/);
-  return m ? `https://drive.google.com/uc?export=download&id=${m[1]}` : url;
+  const m = String(url || '').match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?[^#]*\bid=|uc\?[^#]*\bid=)([\w-]+)/)
+    || String(url || '').match(/drive\.usercontent\.google\.com\/download\?[^#]*\bid=([\w-]+)/);
+  return m ? `https://drive.usercontent.google.com/download?id=${m[1]}&export=download&confirm=t` : url;
 }
+const isDriveLink = url => /(?:drive|docs)\.google\.com\/|drive\.usercontent\.google\.com\//.test(String(url || ''));
 async function playTrack(t, list) {
   if (!hasSource(t)) { openSettings(t.title); return; }
   queue = (list || currentList).filter(hasSource);
@@ -478,6 +487,15 @@ audio.addEventListener('loadedmetadata', () => { if (currentId && isFinite(audio
 audio.addEventListener('timeupdate', () => {
   $('#cur').textContent = fmt(audio.currentTime); $('#dur').textContent = fmt(audio.duration);
   if (audio.duration) { const v = audio.currentTime / audio.duration * 100; $('#seek').value = v; $('#seek').style.background = `linear-gradient(90deg,#fff ${v}%,#3a3a4a ${v}%)`; }
+});
+audio.addEventListener('error', () => {
+  if (!currentId || !audio.src) return;
+  const link = links[currentId];
+  $('#now-album').textContent = link && !objectURL
+    ? (isDriveLink(link)
+      ? 'Não consegui tocar este link do Drive — confira se é o arquivo (não a pasta) e se está como “qualquer pessoa com o link”. O Google pode bloquear link do Drive em outro site; upar o arquivo na engrenagem é o jeito garantido.'
+      : 'Não consegui tocar este link — confira se ele aponta direto para um áudio que o navegador toca (MP3, M4A, OGG, WAV, FLAC).')
+    : 'Não consegui tocar este arquivo neste navegador.';
 });
 audio.addEventListener('play', () => { $('#play').innerHTML = ICON.pause; document.querySelectorAll('tr[data-track]').forEach(r => r.classList.toggle('playing', r.dataset.track === currentId)); });
 audio.addEventListener('pause', () => $('#play').innerHTML = ICON.play);
@@ -655,7 +673,7 @@ function renderSettingsTab() {
 function renderTrackSettings() {
   const types = [...new Set(tracks.map(t => t.type).filter(Boolean))].sort();
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão os <strong>áudios</strong>: cole o link do arquivo no <strong>seu</strong> Google Drive (compartilhado como “qualquer pessoa com o link”) ou de um áudio direto, ou upe o arquivo de cada faixa.</p>
+    <p class="notice">Aqui vão os <strong>áudios</strong>: upe o arquivo de cada faixa (o jeito garantido), cole um link direto de áudio, ou cole o link do <strong>arquivo</strong> no seu Google Drive — não da pasta — compartilhado como “qualquer pessoa com o link”. Sendo sincero: o Google pode bloquear link do Drive tocando em outro site, então essa opção nem sempre funciona; se não tocar, upe o arquivo.</p>
     ${bulkBoxHTML('tracks')}
     <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo'],['mine','Link ou upload meu']]
       .map(([v, l]) => `<button class="chip ${setFilter === v ? 'on' : ''}" data-filter="${v}">${l}</button>`).join('')}
