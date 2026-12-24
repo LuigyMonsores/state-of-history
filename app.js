@@ -127,7 +127,7 @@ function versionPicker(albumName) {
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet picker-sheet"><button class="chip picker-close" data-close>✕ Fechar</button>
     <h2>Qual versão de <span class="album-colored" style="color:${ALBUM_COLORS[albumName] || '#fff'}">${esc(albumName)}</span>?</h2>
-    <div class="versions">${versions.map(v => { const list = editionTracks(v);
+    <div class="versions" style="--n:${versions.length}">${versions.map(v => { const list = editionTracks(v);
       return `<button class="version-card" data-version="${esc(v)}">${coverHTML(v === 'Michael (2022)' ? 'Michael' : v)}
       <div class="name">${esc(v === albumName ? 'Original' : versionLabel(v).replace(albumName + ': ', '').replace(albumName + ' ', ''))}</div>
       <div class="sub muted">${list.length} músicas</div></button>`; }).join('')}</div></div>`;
