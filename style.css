@@ -244,3 +244,19 @@ body.recents-hidden main{margin-left:8px}
 .tracks .tri .icon{display:inline-block;vertical-align:middle}
 [data-info]{display:inline-flex;color:#a7a7b8}
 [data-info]:hover{color:#fff}
+
+
+/* entrada suave do seletor de variantes e das janelas */
+@keyframes modal-in{from{opacity:0}to{opacity:1}}
+@keyframes sheet-in{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes rise-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#modal{animation:modal-in .18s ease both}
+#modal .sheet{animation:sheet-in .24s cubic-bezier(.2,.8,.25,1) both;transform-origin:center 60%}
+.version-card{animation:rise-in .3s ease both}
+.version-card:nth-child(2){animation-delay:.04s}
+.version-card:nth-child(3){animation-delay:.08s}
+.version-card:nth-child(4){animation-delay:.12s}
+.version-card:nth-child(5){animation-delay:.16s}
+.version-card:nth-child(6){animation-delay:.2s}
+#view{animation:modal-in .18s ease both}
+@media(prefers-reduced-motion:reduce){#modal,#modal .sheet,.version-card,#view{animation:none}}
