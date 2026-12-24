@@ -223,7 +223,7 @@ body.recents-hidden main{margin-left:8px}
 .player .controls .play:hover{color:#000;transform:scale(1.05)}
 .player .controls .play .icon{margin-left:2px}
 .player .controls button.on{color:#ff4d2e}
-.player .progress{width:100%;max-width:640px;margin:0 auto}
+.player .progress{width:100%;max-width:640px;margin:6px auto 0}
 .player .progress span{width:36px;text-align:center;font-size:11px;font-weight:700;color:#a7a7a7}
 #volume-wrap{display:flex;align-items:center;gap:8px;justify-self:end;color:#a7a7b8}
 #volume{width:80px}
