@@ -563,3 +563,20 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
 .sheet .stars-bg{color:#3a3a3a}
 .sheet .rating-stars button{color:#555}
 .sheet .rating-stars button.on{color:#fff}
+
+/* Álbuns todos de uma vez numa linha só, igual ao aplicativo: a fileira
+   não rola nem arrasta para o lado; os 10 cartões dividem a largura da
+   janela e encolhem proporcionalmente (capa quadrada acompanha), sem
+   passar do tamanho normal de 176px em tela larga */
+.albums-grid.row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:14px;overflow:visible;cursor:default;container-type:inline-size}
+.albums-grid.row::after{display:none}
+.albums-grid.row .card{flex:none!important;width:100%!important;min-width:0!important;max-width:176px!important;padding:clamp(4px,.75cqw,12px)}
+.albums-grid.row .card .cover-wrap{width:100%!important;height:auto!important;min-width:0!important;max-width:152px!important;min-height:0!important;max-height:none!important;aspect-ratio:1/1}
+.albums-grid.row .card .cover{width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;aspect-ratio:1/1!important}
+.albums-grid.row .card .name{font-size:clamp(10px,1.05cqw,16px)}
+.albums-grid.row .card .sub{font-size:clamp(9px,.85cqw,13px)}
+@media(max-width:760px){.albums-grid.row{gap:6px}}
+/* título Álbuns continua alinhado à borda esquerda da primeira capa,
+   acompanhando o respiro proporcional do cartão */
+#view{container-type:inline-size}
+#view>h2:first-child{margin-left:clamp(4px,.75cqw,12px)}
