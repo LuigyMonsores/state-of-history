@@ -311,3 +311,21 @@ body.recents-hidden #recents .recent{display:block;opacity:0;transform:translate
 #view.view-enter .tracks tbody tr:nth-child(n+9){animation-delay:.16s}
 .version-block{animation:rise-in .32s cubic-bezier(.2,.8,.25,1) both}
 @media(prefers-reduced-motion:reduce){#recents,#recents .toggle,#recents .clock,#recents .recent,body.recents-hidden #recents .clock,body.recents-hidden #recents .recent{transition:none}#view.view-enter,#view.view-enter-back,#view.view-enter .hero,#view.view-enter-back .hero,#view.view-enter .version-chips,#view.view-enter .tracks tbody tr,.version-block{animation:none}}
+
+/* equalizador da prévia sobre a capa do álbum, como no app; janela colada nos recentes */
+.card .cover-wrap{position:relative}
+.eq-pill{position:absolute;left:8px;bottom:8px;z-index:2;display:flex;align-items:flex-end;gap:2.5px;height:28px;padding:7px 9px;border-radius:999px;background:rgba(0,0,0,.75);opacity:0;transform:translateY(4px) scale(.92);transition:opacity .18s ease,transform .18s ease;pointer-events:none}
+.eq-pill i{display:block;width:3px;border-radius:2px;background:#f87171;height:5px}
+.card.previewing .eq-pill{opacity:1;transform:none}
+.card.previewing .eq-pill i{animation:eq-bounce .7s ease-in-out infinite alternate}
+.card.previewing .eq-pill i:nth-child(2){animation-delay:.18s}
+.card.previewing .eq-pill i:nth-child(3){animation-delay:.36s}
+.card.previewing .eq-pill i:nth-child(4){animation-delay:.1s}
+@keyframes eq-bounce{from{height:4px}to{height:14px}}
+#preview-pill{position:fixed;left:auto;right:auto;top:auto;bottom:auto;transform:none;z-index:8}
+#recents{margin:0 0 4px 4px}
+main{margin:0 4px 4px 4px}
+body.recents-hidden #recents{width:28px}
+body.recents-hidden main{margin-left:4px}
+@media(max-width:760px){main{margin:0 4px 4px}}
+@media(prefers-reduced-motion:reduce){.eq-pill{transition:none}.card.previewing .eq-pill i{animation:none;height:10px}}

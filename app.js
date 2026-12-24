@@ -172,7 +172,7 @@ const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 
   'Invincible': 'You Rock My World', 'Michael': 'Hold My Hand', 'Xscape': 'Chicago' };
 function card(name, sub, action, round=false, previewId='') {
   return `<div class="card" role="button" tabindex="0" data-open="${esc(action)}"${previewId ? ` data-preview="${previewId}"` : ''}>
-    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '')}<span class="playbtn">${ICON.play}</span></div>
+    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '')}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
     <div class="name">${qual(name)}</div><div class="sub">${esc(sub)}</div></div>`;
 }
 
@@ -215,7 +215,7 @@ function singleCard(t) {
   const dim = !hasSource(shown);
   const sub = dim && side === 'B' ? 'Sem faixa na coleção' : `${t.singleYear} · ${split(shown.album)[0] || ''}`;
   return `<div class="card${dim ? ' dim' : ''}" role="button" tabindex="0" data-single="${t.id}" data-open="track:${shown.id}" data-preview="${shown.id}">
-    <div class="cover-wrap">${coverHTML(t.title)}<span class="playbtn">${ICON.play}</span></div>
+    <div class="cover-wrap">${coverHTML(t.title)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
     <div class="name-row"><div class="name">${qual(shown.title)}</div>${B_SIDES[t.id] ? `<button class="ab-btn${side === 'B' ? ' on' : ''}" data-flip="${t.id}" aria-pressed="${side === 'B'}" title="Lado ${side}" aria-label="${side === 'A' ? 'Virar ' + esc(t.title) + ' para o lado B' : 'Voltar ' + esc(t.title) + ' para o lado A'}">${side}</button>` : ''}</div>
     <div class="sub">${esc(sub)}</div></div>`;
 }
@@ -716,11 +716,11 @@ document.addEventListener('wheel', e => {
 }, { passive: false });
 
 /* prévia do refrão no hover (só com fonte da própria pessoa e nada tocando) */
-const previewAudio = $('#preview'); let previewTimer = null;
-function stopPreview() { clearTimeout(previewTimer); previewAudio.pause(); previewAudio.removeAttribute('src'); $('#preview-pill').hidden = true; }
+const previewAudio = $('#preview'); let previewTimer = null, previewCard = null;
+function stopPreview() { clearTimeout(previewTimer); previewAudio.pause(); previewAudio.removeAttribute('src'); $('#preview-pill').hidden = true; if (previewCard) previewCard.classList.remove('previewing'); previewCard = null; }
 document.addEventListener('mouseover', e => {
   const card = e.target.closest && e.target.closest('[data-preview]');
-  if (!card || !audio.paused) return;
+  if (!card || card === previewCard || !audio.paused) return;
   const t = tracks.find(x => x.id === card.dataset.preview);
   if (!t || !hasSource(t)) return;
   clearTimeout(previewTimer);
@@ -730,10 +730,10 @@ document.addEventListener('mouseover', e => {
     if (!previewAudio.src) previewAudio.src = driveURL(links[t.id]);
     const STARTS = { "Don't Stop 'Til You Get Enough": 69, 'Billie Jean': 82, 'Smooth Criminal': 47, 'Remember the Time': 50, "They Don't Care About Us": 63, 'Blood on the Dance Floor': 85, 'You Rock My World': 111, 'Hold My Hand': 49, 'Chicago': 20 };
     previewAudio.onloadedmetadata = () => { previewAudio.currentTime = Math.min(STARTS[t.title] || 45, Math.max(0, previewAudio.duration - 21)); };
-    previewAudio.volume = 0; previewAudio.play().then(() => { $('#preview-pill').hidden = false; const fade = setInterval(() => { previewAudio.volume = Math.min(0.85, previewAudio.volume + 0.08); if (previewAudio.volume >= 0.85) clearInterval(fade); }, 120); setTimeout(stopPreview, 20000); }).catch(() => { $('#preview-pill').textContent = 'Clique para ativar a prévia'; $('#preview-pill').hidden = false; });
+    previewAudio.volume = 0; previewAudio.play().then(() => { previewCard = card; card.classList.add('previewing'); $('#preview-pill').hidden = true; const fade = setInterval(() => { previewAudio.volume = Math.min(0.85, previewAudio.volume + 0.08); if (previewAudio.volume >= 0.85) clearInterval(fade); }, 120); setTimeout(stopPreview, 20000); }).catch(() => { const pill = $('#preview-pill'); const r = card.querySelector('.cover-wrap').getBoundingClientRect(); pill.textContent = 'Clique para ativar a prévia'; pill.style.left = (r.left + 8) + 'px'; pill.style.top = (r.bottom - 40) + 'px'; pill.hidden = false; });
   }, 450);
 });
-document.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('[data-preview]')) stopPreview(); });
+document.addEventListener('mouseout', e => { const card = e.target.closest && e.target.closest('[data-preview]'); if (card && !(e.relatedTarget && card.contains(e.relatedTarget))) stopPreview(); });
 
 const bgVideo = $('#bg-video');
 let bgObjectURL = null, bgIndex = 0;
