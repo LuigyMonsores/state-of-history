@@ -688,22 +688,13 @@ document.addEventListener('change', async e => {
 renderRecents();
 /* largura das fileiras ajustada a cartões inteiros: nada cortado na borda direita */
 function fitRows() {
-  const view = $('#view'); if (!view) return;
-  const cs = getComputedStyle(view);
-  const avail = view.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  const cardW = window.innerWidth <= 760 ? 144 : 176, gap = 14, step = cardW + gap;
-  const n = Math.max(1, Math.floor((avail + gap) / step));
-  document.querySelectorAll('#view .row').forEach(row => {
-    const count = row.querySelectorAll(':scope > .card').length;
-    const fit = Math.min(count, n);
-    row.style.width = (fit * step - gap) + 'px';
-  });
+  document.querySelectorAll('#view .row').forEach(row => { row.style.width = ''; });
 }
 /* fundo (clipe + gradiente) fixo na janela do conteúdo, sem vazar ao rolar */
 function fitBackground() {
   const main = document.querySelector('main'); if (!main) return;
   const r = main.getBoundingClientRect();
-  ['#bg-video', '#bg-veil'].forEach(sel => {
+  ['#bg-wrap'].forEach(sel => {
     const el = $(sel); if (!el) return;
     el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
     el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
@@ -716,21 +707,41 @@ if (window.ResizeObserver) new ResizeObserver(queueFitRows).observe(document.que
 
 home(); fitBackground();
 
-/* rolagem lateral das fileiras: arrastar e roda do mouse */
-let dragRow = null, dragX = 0, dragScroll = 0, dragged = false;
+/* rolagem lateral das fileiras: arrastar pro lado com deslize suave (inércia) e roda do mouse, igual ao app */
+let dragRow = null, dragX = 0, dragScroll = 0, dragged = false, dragVel = 0, dragLastX = 0, dragLastT = 0, glideRAF = 0;
+function glide(row, vel) {
+  cancelAnimationFrame(glideRAF);
+  const step = () => {
+    if (Math.abs(vel) < 0.02) return;
+    row.scrollLeft -= vel * 16;
+    vel *= 0.94;
+    glideRAF = requestAnimationFrame(step);
+  };
+  glideRAF = requestAnimationFrame(step);
+}
 document.addEventListener('pointerdown', e => {
   const row = e.target.closest('.row');
   if (!row || e.pointerType !== 'mouse') return;
+  cancelAnimationFrame(glideRAF);
   dragRow = row; dragX = e.clientX; dragScroll = row.scrollLeft; dragged = false;
+  dragVel = 0; dragLastX = e.clientX; dragLastT = performance.now();
 });
 document.addEventListener('pointermove', e => {
   if (!dragRow) return;
   const dx = e.clientX - dragX;
   if (Math.abs(dx) > 6) { dragged = true; dragRow.classList.add('dragging'); }
-  if (dragged) dragRow.scrollLeft = dragScroll - dx;
+  if (dragged) {
+    dragRow.scrollLeft = dragScroll - dx;
+    const now = performance.now(), dt = Math.max(1, now - dragLastT);
+    dragVel = (e.clientX - dragLastX) / dt;
+    dragLastX = e.clientX; dragLastT = now;
+  }
 });
 document.addEventListener('pointerup', () => {
-  if (dragRow) dragRow.classList.remove('dragging');
+  if (dragRow) {
+    dragRow.classList.remove('dragging');
+    if (dragged && Math.abs(dragVel) > 0.05) glide(dragRow, dragVel);
+  }
   dragRow = null;
   if (dragged) setTimeout(() => dragged = false, 0);
 });
@@ -740,7 +751,7 @@ document.addEventListener('click', e => {
 document.addEventListener('wheel', e => {
   const row = e.target.closest && e.target.closest('.row');
   if (!row || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-  if (row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); }
+  if (row.scrollWidth > row.clientWidth) { row.scrollBy({ left: e.deltaY, behavior: 'smooth' }); e.preventDefault(); }
 }, { passive: false });
 
 /* prévia do refrão no hover (só com fonte da própria pessoa e nada tocando) */

@@ -7,7 +7,7 @@
 <meta name="description" content="Projeto de fã: reprodutor da discografia de Michael Jackson com o conteúdo que cada pessoa coloca.">
 <link rel="icon" href="assets/icon.webp">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261223-fundo-fixo">
+<link rel="stylesheet" href="style.css?v=20261223-deslize-lateral">
 </head>
 <body>
 <header>
@@ -17,7 +17,7 @@
   <button id="open-settings" title="Configurações — faixas, videoclipes e fotos" aria-label="Configurações"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></button>
 </header>
 <aside id="recents" aria-label="Últimos ouvidos"></aside>
-<main><video id="bg-video" autoplay muted loop playsinline poster="assets/home-background-poster.jpg" aria-hidden="true"><source src="assets/home-background.mp4" type="video/mp4"></video><div id="bg-veil" aria-hidden="true"></div><div id="view"></div></main>
+<main><div id="bg-wrap" aria-hidden="true"><video id="bg-video" autoplay muted loop playsinline poster="assets/home-background-poster.jpg" aria-hidden="true"><source src="assets/home-background.mp4" type="video/mp4"></video><div id="bg-veil" aria-hidden="true"></div></div><div id="view"></div></main>
 <footer class="player empty" id="player">
   <div class="now"><div id="now-cover" class="cover small"></div><div><div id="now-title">Nada tocando</div><div id="now-album" class="muted">Adicione suas faixas na engrenagem de configurações</div></div></div>
   <div class="controls">
@@ -36,6 +36,6 @@
 <div id="preview-pill" hidden>▂▄▆</div>
 <script src="data/catalog.js"></script>
 <script src="data/covers.js"></script>
-<script src="app.js?v=20261223-fundo-fixo"></script>
+<script src="app.js?v=20261223-deslize-lateral"></script>
 </body>
 </html>
