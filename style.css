@@ -111,7 +111,6 @@ body:not(.on-home) #bg-veil{background:#000}
 header{background:rgba(0,0,0,.9)}
 #go-home{width:36px;height:36px;border-radius:50%;background:#1f1f1f;font-size:18px}
 #search{background:#1f1f1f;border-color:transparent}
-.artist-pill{display:inline-block;background:#fff;color:#000;font-weight:700;border-radius:999px;padding:7px 16px;margin:14px 0 4px}
 .albums-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
 @media(min-width:640px){.albums-grid{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1280px){.albums-grid{grid-template-columns:repeat(10,1fr)}}
@@ -335,6 +334,9 @@ body.recents-hidden main{margin-left:4px}
 /* títulos das seções perfeitamente alinhados com a borda esquerda da primeira capa:
    o cartão tem 12px de padding, então o título avança os mesmos 12px */
 #view>h2{margin-left:12px}
+/* sem a pílula "Michael Jackson" por enquanto: Álbuns abre a home,
+   com respiro menor no topo */
+#view>h2:first-child{margin-top:14px}
 
 
 /* fileiras sem cartão cortado na borda direita: largura ajustada a cartões inteiros
