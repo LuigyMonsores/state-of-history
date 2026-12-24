@@ -284,3 +284,5 @@ body.recents-hidden main{margin-left:8px}
 .picker-sheet .version-card{flex:0 0 auto;width:min(176px,calc((96vw - 48px - (var(--n,3) - 1) * 14px) / var(--n,3)));min-width:0;max-width:176px}
 .picker-sheet .version-card .cover{width:100%;height:auto;min-width:0;max-width:152px;min-height:0;max-height:none;aspect-ratio:1/1}
 @media(max-width:760px){.picker-sheet .version-card{width:min(144px,calc((96vw - 24px - (var(--n,3) - 1) * 10px) / var(--n,3)));max-width:144px}.picker-sheet .versions{gap:10px}.picker-sheet .version-card .cover{max-width:120px}}
+.blur-row{display:flex;align-items:center;gap:14px;margin:16px 0}
+.blur-row input[type=range]{flex:1;max-width:420px;accent-color:#fff}

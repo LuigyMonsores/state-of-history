@@ -385,6 +385,8 @@ if (!bgClips.length && localStorage.getItem('soh-bg-video') === '1') {
   bgClips = [{ id: 'legacy', name: 'Clipe que você enviou' }];
   save('soh-bg-videos', bgClips);
 }
+let bgBlur = Math.min(40, Math.max(0, parseInt(localStorage.getItem('soh-bg-blur') ?? '18', 10) || 0));
+const applyBgBlur = () => { const v = $('#bg-video'); if (v) v.style.filter = `blur(${bgBlur}px) brightness(.55)`; };
 const bgBlobKey = id => id === 'legacy' ? 'bg-video' : 'bg-video:' + id;
 const saveBgClips = () => {
   save('soh-bg-videos', bgClips);
@@ -452,6 +454,9 @@ function renderSettings() {
 function renderVideoSettings() {
   $('#set-body').innerHTML = `
     <p class="notice">Aqui vão os <strong>videoclipes de fundo</strong>: os vídeos que ficam atrás passando, desfocados e mudos, só na tela inicial. Pode upar vários — eles passam um depois do outro, em rotação.</p>
+    <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
+    <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
+    <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
     <p><label class="file">Upar videoclipe(s)<input type="file" accept="video/*" multiple data-bgfile></label>
     ${bgClips.length ? '<button class="btn ghost" data-removebg>Remover todos e voltar ao padrão</button>' : ''}</p>
     <div class="video-row">
@@ -466,6 +471,9 @@ function renderVideoSettings() {
       <button class="btn ghost" data-removeclip="${esc(c.id)}">Remover</button>
     </div>`).join('')}
     ${bgClips.length ? '' : '<p class="muted">Nenhum clipe seu ainda — upe um ou vários vídeos acima.</p>'}`;
+  const blurInput = $('#bg-blur');
+  if (blurInput) blurInput.oninput = e => { bgBlur = parseInt(e.target.value, 10) || 0; localStorage.setItem('soh-bg-blur', String(bgBlur)); $('#bg-blur-val').textContent = bgBlur + 'px'; applyBgBlur(); document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`); };
+  document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`);
   document.querySelectorAll('[data-bgpreview]').forEach(async v => {
     const blob = await idb('get', bgBlobKey(v.dataset.bgpreview)).catch(() => null);
     if (blob) { v.src = URL.createObjectURL(blob); }
@@ -743,6 +751,7 @@ async function applyBgVideo(index = 0) {
 if (bgVideo) {
   bgVideo.addEventListener('ended', () => { if (bgClips.length > 1) applyBgVideo(bgIndex + 1); });
   bgVideo.addEventListener('loadedmetadata', () => { if (!bgObjectURL) { try { bgVideo.currentTime = 32; } catch {} } }, { once: true });
+  applyBgBlur();
   applyBgVideo();
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').hidden = true; });
