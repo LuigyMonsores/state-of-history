@@ -426,10 +426,15 @@ body.recents-hidden main{margin-left:4px}
 @media(max-width:900px){.hero h1{font-size:48px}.hero .cover{width:208px;height:208px;flex-basis:208px}}
 @media(max-width:760px){.album-page{margin:-8px -14px -24px}.hero{padding:16px 16px 24px}.hero-row{flex-direction:column;align-items:center;text-align:center}.hero .cover{width:176px;height:176px;flex-basis:176px}.hero h1{font-size:36px}.album-actions{padding:16px}.tracks-head{padding:0 16px 8px}.album-page .tracks td{padding:10px 16px}.src-badge,.t-dur,.tracks-head .th-clock{display:none}.version-block-head{padding:24px 16px 8px}.version-block-head .cover{width:64px;height:64px;flex-basis:64px}.track-section{padding:20px 16px 4px}.tocaveis{display:none}}
 
-/* King of Pop: seletor das 39 variantes por país */
-.kop-sheet{max-width:min(1060px,96vw);max-height:88dvh;overflow-y:auto}
-.kop-versions{display:grid;grid-template-columns:repeat(auto-fill,176px);justify-content:center;gap:14px}
-@media(max-width:760px){.kop-versions{grid-template-columns:repeat(auto-fill,144px)}}
+/* King of Pop: seletor das 39 variantes por país, igual ao app — grade
+   rolável com todas visíveis. A especificidade precisa vencer as regras
+   do seletor de álbuns (.sheet.picker-sheet / .picker-sheet .versions),
+   que são fileira única sem rolagem e cortavam as 39 variantes. */
+.sheet.picker-sheet.kop-sheet{width:min(1060px,96vw);max-width:96vw;max-height:88dvh;overflow-y:auto;overflow-x:hidden}
+.picker-sheet .versions.kop-versions{display:grid;grid-template-columns:repeat(auto-fill,176px);justify-content:center;gap:14px}
+.picker-sheet .kop-versions .version-card{width:176px;min-width:176px;max-width:176px}
+.picker-sheet .kop-versions .version-card .cover{width:152px;height:152px;max-width:152px}
+@media(max-width:760px){.picker-sheet .versions.kop-versions{grid-template-columns:repeat(auto-fill,144px)}.picker-sheet .kop-versions .version-card{width:144px;min-width:144px;max-width:144px}.picker-sheet .kop-versions .version-card .cover{width:120px;height:120px;max-width:120px}}
 
 /* upload em lote pelo nome do arquivo */
 .bulk-box{background:#171724;border:1px solid #262637;border-radius:12px;padding:14px 16px;margin:14px 0}
