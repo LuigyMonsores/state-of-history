@@ -51,10 +51,10 @@ function coverHTML(name, cls='') {
 async function hydrateCovers(root=document) {
   for (const el of root.querySelectorAll('[data-cover]')) {
     const url = await coverURL(el.dataset.cover);
-    if (url) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
+    if (url) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = el.classList.contains('hero-bg') ? 'cover' : 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
   }
 }
-const qual = title => esc(title).replace(/(\([^)]*(?:demo|intro|mix|remix|edit|live|instrumental|version|snippet)[^)]*\)|\|[^|]+)$/i,
+const qual = title => esc(title).replace(/(\([^)]*(?:demo|intro|mix|remix|edit|live|instrumental|version|snippet|feat|with|duet)[^)]*\)|\[[^\]]*\]|\|[^|]+| (?:Long Version|Extended Version|Single Version|Radio Edit))$/i,
   m => `<span class="qual">${m}</span>`);
 
 /* ---------- pessoas ---------- */
@@ -72,8 +72,11 @@ const producers = people('producers'), composers = people('composers');
 /* ---------- listagens ---------- */
 const albumTracks = name => tracks.filter(t => split(t.album).some(a => a === name || a.startsWith(name + ':') || a.startsWith(name + ' ')) || t.era === name);
 const compTracks = name => tracks.filter(t => split(t.compilations).includes(name));
-const singles = tracks.filter(t => t.kinds.includes('single'));
-const promos = tracks.filter(t => t.kinds.includes('promo'));
+const byId = id => tracks.find(t => t.id === id);
+const SINGLES = [['OTW1',1979],['OTW2',1979],['OTW5',1980],['OTW7',1980],['OTW6',1980],['THR3',1982],['THR6',1983],['THR5',1983],['THR1',1983],['THR7',1983],['THR8',1983],['THR4',1983],['BAD8',1987],['BAD1',1987],['BAD2',1987],['BAD7',1988],['BAD9',1988],['BAD6',1988],['BAD10',1988],['BAD11',1989],['BAD4',1989],['DAN8',1991],['DAN5',1992],['DAN3',1992],['DAN1',1992],['DAN9',1992],['DAN7',1992],['DAN10',1993],['DAN11',1993],['DAN13',1993],['HIS1',1995],['HIS10',1995],['HIS9',1995],['HIS5',1995],['HIS2',1996],['HIS3',1996],['BOTDF1',1997],['HIS13',1997],['BOTDF4',1997],['INV6',2001],['INV13',2001],['NO1',2003],['THR18',2008],['THR25403',2008],['SR1',2010],['MIC1',2010],['MIC3',2011],['MIC2',2011],['MIC6',2011],['XSC1',2014],['XSC4',2014]];
+const PROMOS = [['ET1',1982],['BAD3',1989],['TUC5',1992],['HIS4',1995],['BOTDF5',1997],['HIS15',1997],['INV8',2001],['INV7',2001],['INV1',2002],['TUC2',2004],['TII5',2009],['BAD16',2012],['BAD255',2012],['XSC2',2014],['XSC3',2014],['XSC5',2014],['PRM1',2017],['PRM2',2017],['PRM3',2018]];
+const singles = SINGLES.map(([id, year]) => ({ ...byId(id), singleYear: year })).filter(t => t.id);
+const promos = PROMOS.map(([id, year]) => ({ ...byId(id), singleYear: year })).filter(t => t.id);
 const guests = tracks.filter(t => t.kinds.includes('participation'));
 const EDITIONS = {
   'Off the Wall': ['Off the Wall', 'Off the Wall: Special Edition', 'Off the Wall: Unreleased'],
@@ -85,13 +88,14 @@ const EDITIONS = {
   'Invincible': ['Invincible', 'Invincible: Unreleased'],
   'Michael': ['Michael', 'Michael: Unreleased'],
   'Xscape': ['Xscape', 'Xscape Deluxe', 'Xscape: Unreleased'],
+  'MJ11': ['MJ11'],
 };
 const editionTracks = name => name === 'Michael (2022)'
   ? tracks.filter(t => split(t.album).includes('Michael') && !['Keep Your Head Up','Monster','Breaking News'].some(x => t.title.startsWith(x)))
   : tracks.filter(t => split(t.album).includes(name));
 function versionPicker(albumName) {
   const versions = (EDITIONS[albumName] || [albumName]).filter(v => editionTracks(v).length);
-  if (versions.length < 2) { detail(albumName, 'Álbum', albumTracks(albumName)); return; }
+  if (versions.length < 2) { albumDetail(albumName); return; }
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
     <h2>Qual versão de ${esc(albumName)}?</h2>
@@ -114,54 +118,112 @@ function renderRecents() {
 
 function stars(t) {
   const r = ratings[t.id] || 0;
-  return `<span class="stars">${[1,2,3,4,5].map(i =>
-    `<button data-rate="${t.id}:${i}" class="${r >= i ? 'on' : ''}" title="Sua nota">★</button>`).join('')}</span>`;
+  return `<button class="stars" data-rateopen="${t.id}" title="Sua nota"><span class="stars-bg">★★★★★</span><span class="stars-fg" style="width:${r / 5 * 100}%">★★★★★</span></button>`;
+}
+function ratingWindow(t) {
+  const r = ratings[t.id] || 0;
+  const modal = $('#modal');
+  modal.innerHTML = `<div class="sheet rating-sheet"><button class="chip" data-close>✕ Fechar</button>
+    <h2>Sua nota</h2><p>${qual(t.title)}</p>
+    <div class="rating-stars">${[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v =>
+      `<button data-rate="${t.id}:${v}" class="${r >= v ? 'on' : ''}" title="${String(v).replace('.', ',')}">${Number.isInteger(v) ? '★' : '☆'}</button>`).join('')}</div></div>`;
+  modal.hidden = false;
 }
 function trackRows(list) {
   return `<table class="tracks"><tbody>${list.map((t, i) => `
-    <tr class="${hasSource(t) ? '' : 'dim'}" data-track="${t.id}">
-      <td class="num">${i + 1}</td>
+    <tr class="${hasSource(t) ? '' : 'dim'}${currentId === t.id ? ' playing' : ''}" data-track="${t.id}">
+      <td class="num"><span class="n">${currentId === t.id ? '▂▄▆' : i + 1}</span><span class="tri">▶</span></td>
       <td><strong>${qual(t.title)}</strong><div class="muted">${esc(t.artist)}${t.type ? ' · ' + esc(t.type) : ''}${hasSource(t) ? '' : ' · ainda não está na sua coleção'}</div></td>
-      <td class="muted">${esc(t.releaseYear)}</td>
+      <td class="muted">${hasSource(t) ? '<span class="badge" title="Na sua coleção">●</span> ' : ''}${esc(t.releaseYear)}</td>
       <td>${stars(t)}</td>
       <td><button data-info="${t.id}" title="Informações">ⓘ</button></td>
     </tr>`).join('')}</tbody></table>`;
 }
-function card(name, sub, action, round=false) {
-  return `<button class="card" data-open="${esc(action)}">${coverHTML(name, round ? 'round' : '')}
-    <div class="name">${esc(name)}</div><div class="sub">${esc(sub)}</div></button>`;
+const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 'Billie Jean', 'Bad': 'Smooth Criminal',
+  'Dangerous': 'Remember the Time', 'HIStory': "They Don't Care About Us", 'Blood on the Dance Floor': 'Blood on the Dance Floor',
+  'Invincible': 'You Rock My World', 'Michael': 'Hold My Hand', 'Xscape': 'Chicago' };
+function card(name, sub, action, round=false, previewId='') {
+  return `<div class="card" role="button" tabindex="0" data-open="${esc(action)}"${previewId ? ` data-preview="${previewId}"` : ''}>
+    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '')}<span class="playbtn">▶</span></div>
+    <div class="name">${qual(name)}</div><div class="sub">${esc(sub)}</div></div>`;
 }
 function home() {
   $('#view').innerHTML = `
-    <h2>Álbuns</h2><div class="row">${albums.map(a => card(a.name, a.year, 'album:' + a.name)).join('')}</div>
-    <h2>Singles</h2><div class="row">${singles.map(t => card(t.title, `${t.releaseYear} · ${split(t.album)[0] || ''}`, 'track:' + t.id)).join('')}</div>
-    <h2>Singles promocionais</h2><div class="row">${promos.map(t => card(t.title, `${t.releaseYear} · ${split(t.album)[0] || ''}`, 'track:' + t.id)).join('')}</div>
-    <h2>Coletâneas</h2><div class="row">${compilations.map(c => card(c.name, c.year, 'comp:' + c.name)).join('')}</div>
-    <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id)).join('')}</div>
-    <h2>Produtores</h2><div class="row">${producers.map(p => card(p.name, `${p.list.length} faixas`, 'producer:' + p.name, true)).join('')}</div>
-    <h2>Compositores</h2><div class="row">${composers.map(p => card(p.name, `${p.list.length} faixas`, 'composer:' + p.name, true)).join('')}</div>`;
+    <h2>Álbuns</h2><div class="row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : ''); }).join('')}</div>
+    <h2>Singles</h2><div class="row">${singles.map(t => card(t.title, `${t.singleYear} · ${split(t.album)[0] || ''}`, 'track:' + t.id, false, t.id)).join('')}</div>
+    <h2>Singles promocionais</h2><div class="row">${promos.map(t => card(t.title, `${t.singleYear} · ${split(t.album)[0] || ''}`, 'track:' + t.id, false, t.id)).join('')}</div>
+    <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compTracks(c.name)[0]; return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : ''); }).join('')}</div>
+    <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id)).join('')}</div>
+    <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true); }).join('')}</div>
+    <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true); }).join('')}</div>`;
   hydrateCovers();
 }
 function detail(name, sub, list) {
   currentList = list;
   $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
-    <div class="hero">${coverHTML(name)}<div><div class="muted">${esc(sub)}</div><h1>${esc(name)}</h1>
+    <div class="hero"><div class="hero-bg" data-cover="${esc(name)}"></div>${coverHTML(name)}<div><div class="muted">${esc(sub)}</div><h1>${esc(name)}</h1>
     <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
-    <p><button class="btn" data-playall>▶ Tocar</button>
+    <p><button class="btn" data-playall>▶ Tocar</button> <button class="chip" data-shuffleall title="Aleatório">⇄</button>
     <label class="file">Adicionar capa<input type="file" accept="image/*" data-coverfile="${esc(name)}"></label></p></div></div>
     ${trackRows(list)}`;
   hydrateCovers(); window.scrollTo(0, 0);
+}
+const versionLabel = v => v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v;
+const baseAlbumOf = v => Object.keys(EDITIONS).find(a => EDITIONS[a].includes(v)) || v;
+let albumState = null;
+function albumDetail(baseAlbum, versionName = baseAlbum) {
+  const list = editionTracks(versionName).length ? editionTracks(versionName) : albumTracks(baseAlbum);
+  const versions = (EDITIONS[baseAlbum] || [baseAlbum]).filter(v => v !== versionName && editionTracks(v).length);
+  albumState = { baseAlbum, versionName, list, active: new Set() };
+  currentList = list;
+  const chips = versions.map(v => {
+    const excl = editionTracks(v).filter(t => !list.some(x => x.id === t.id));
+    return excl.length ? `<button class="chip" data-version-chip="${esc(v)}">${esc(versionLabel(v))}</button>` : '';
+  }).join('');
+  $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
+    <div class="hero"><div class="hero-bg" data-cover="${esc(versionName)}"></div>${coverHTML(versionName)}<div><div class="muted">Álbum</div><h1>${esc(versionLabel(versionName))}</h1>
+    <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
+    <p><button class="btn" data-playall>▶ Tocar</button> <button class="chip" data-shuffleall title="Aleatório">⇄</button>
+    <label class="file">Adicionar capa<input type="file" accept="image/*" data-coverfile="${esc(versionName)}"></label></p></div></div>
+    ${chips ? `<div class="version-chips">${chips}</div>` : ''}
+    ${trackRows(list)}
+    <div id="version-blocks"></div>`;
+  hydrateCovers(); window.scrollTo(0, 0);
+}
+function renderVersionBlocks() {
+  if (!albumState) return;
+  const { list, active } = albumState;
+  const seen = new Set(list.map(t => t.id));
+  const blocks = [];
+  for (const v of (EDITIONS[albumState.baseAlbum] || [])) {
+    if (!active.has(v)) continue;
+    const excl = editionTracks(v).filter(t => !seen.has(t.id));
+    excl.forEach(t => seen.add(t.id));
+    if (excl.length) blocks.push({ v, excl });
+  }
+  currentList = [...list, ...blocks.flatMap(b => b.excl)];
+  $('#version-blocks').innerHTML = blocks.map(b =>
+    `<div class="version-block"><h3>${esc(versionLabel(b.v))}</h3>${trackRows(b.excl)}</div>`).join('');
 }
 function searchView(q) {
   const needle = q.toLowerCase();
   const list = tracks.filter(t => [t.title, t.album, t.producers, t.composers, t.artist].join(' ').toLowerCase().includes(needle));
   currentList = list;
-  $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button><h2>Resultados para “${esc(q)}” (${list.length})</h2>${trackRows(list)}`;
+  const alb = albums.filter(a => a.name.toLowerCase().includes(needle));
+  const comp = compilations.filter(c => c.name.toLowerCase().includes(needle));
+  const peopleHit = [...producers.map(p => ({ ...p, kind: 'producer' })), ...composers.map(p => ({ ...p, kind: 'composer' }))]
+    .filter(p => p.name.toLowerCase().includes(needle));
+  $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button><h2>Resultados para “${esc(q)}” (${list.length})</h2>
+    ${alb.length ? `<div class="row">${alb.map(a => card(a.name, a.year, 'album:' + a.name)).join('')}</div>` : ''}
+    ${comp.length ? `<div class="row">${comp.map(c => card(c.name, c.year, 'comp:' + c.name)).join('')}</div>` : ''}
+    ${peopleHit.length ? `<div class="row">${peopleHit.map(p => card(p.name, `${p.list.length} faixas`, p.kind + ':' + p.name, true)).join('')}</div>` : ''}
+    ${trackRows(list)}`;
+  hydrateCovers();
 }
 
 /* ---------- player ---------- */
 const audio = $('#audio');
-let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = false, objectURL = null;
+let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = false, objectURL = null, currentId = null;
 function driveURL(url) {
   const m = String(url).match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=)([\w-]+)/);
   return m ? `https://drive.google.com/uc?export=download&id=${m[1]}` : url;
@@ -179,6 +241,7 @@ async function load(t) {
     if (blob) { objectURL = URL.createObjectURL(blob); audio.src = objectURL; }
   }
   if (!objectURL) audio.src = driveURL(links[t.id]);
+  currentId = t.id; $('#player').classList.remove('empty'); stopPreview();
   $('#now-title').textContent = t.title;
   $('#now-album').textContent = split(t.album)[0] || t.era || '';
   const nc = $('#now-cover'); nc.outerHTML = coverHTML(split(t.album)[0] || t.title, 'small').replace('class="cover', 'id="now-cover" class="cover');
@@ -190,9 +253,9 @@ async function load(t) {
 const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
 audio.addEventListener('timeupdate', () => {
   $('#cur').textContent = fmt(audio.currentTime); $('#dur').textContent = fmt(audio.duration);
-  if (audio.duration) $('#seek').value = audio.currentTime / audio.duration * 100;
+  if (audio.duration) { const v = audio.currentTime / audio.duration * 100; $('#seek').value = v; $('#seek').style.background = `linear-gradient(90deg,#fff ${v}%,#3a3a4a ${v}%)`; }
 });
-audio.addEventListener('play', () => $('#play').textContent = '⏸');
+audio.addEventListener('play', () => { $('#play').textContent = '⏸'; document.querySelectorAll('tr[data-track]').forEach(r => r.classList.toggle('playing', r.dataset.track === currentId)); });
 audio.addEventListener('pause', () => $('#play').textContent = '▶');
 audio.addEventListener('ended', () => { if (repeatOn) { audio.currentTime = 0; audio.play(); } else step(1); });
 function step(d) {
@@ -208,7 +271,7 @@ $('#next').onclick = () => step(1); $('#prev').onclick = () => step(-1);
 $('#shuffle').onclick = e => { shuffleOn = !shuffleOn; e.currentTarget.classList.toggle('on', shuffleOn); };
 $('#repeat').onclick = e => { repeatOn = !repeatOn; e.currentTarget.classList.toggle('on', repeatOn); };
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
-$('#volume').oninput = e => audio.volume = e.target.value / 100;
+$('#volume').oninput = e => { audio.volume = e.target.value / 100; e.target.style.background = `linear-gradient(90deg,#fff ${e.target.value}%,#3a3a4a ${e.target.value}%)`; };
 
 /* ---------- informações ---------- */
 function info(t) {
@@ -218,10 +281,11 @@ function info(t) {
     <p class="muted">${esc(t.artist)}${t.type ? ' · ' + esc(t.type) : ''}${t.productionYear ? ' · produzido em ' + esc(t.productionYear) : ''}${t.releaseYear ? ' · lançado em ' + esc(t.releaseYear) : ''}</p>
     ${split(t.album).length ? `<h3>Presente no álbum</h3><p>${split(t.album).map(esc).join('<br>')}</p>` : ''}
     ${split(t.compilations).length ? `<h3>Presente na coletânea</h3><p>${split(t.compilations).map(esc).join('<br>')}</p>` : ''}
-    ${t.producers ? `<h3>Produção</h3><p>${esc(t.producers)}</p>` : ''}
-    ${t.composers ? `<h3>Composição</h3><p>${esc(t.composers)}</p>` : ''}
+    ${t.producers ? `<h3>Produção</h3><p>${split(t.producers).map(n => `<button class="person-chip" data-person="producer:${esc(n)}">${coverHTML(n, 'round small')}${esc(n)}</button>`).join(' ')}</p>` : ''}
+    ${t.composers ? `<h3>Composição</h3><p>${split(t.composers).map(n => `<button class="person-chip" data-person="composer:${esc(n)}">${coverHTML(n, 'round small')}${esc(n)}</button>`).join(' ')}</p>` : ''}
+    ${(() => { const base = t.title.replace(/\s*\([^)]*\)\s*$/, ''); const others = tracks.filter(x => x.id !== t.id && x.title.replace(/\s*\([^)]*\)\s*$/, '') === base); return others.length ? `<h3>Outras versões</h3><p>${others.map(x => `<button class="chip" data-otherversion="${x.id}">${qual(x.title)}</button>`).join(' ')}</p>` : ''; })()}
     <p>${hasSource(t) ? '<button class="btn" data-playinfo="' + t.id + '">▶ Tocar</button>' : 'Ainda não está na sua coleção — adicione na engrenagem ⚙.'}</p></div>`;
-  modal.hidden = false;
+  modal.hidden = false; hydrateCovers(modal);
 }
 
 /* ---------- configurações ---------- */
@@ -259,6 +323,11 @@ function renderSettings() {
     </div>`).join('') + (list.length > 300 ? '<p class="muted">Mostrando 300 — refine a busca.</p>' : '');
 }
 $('#open-settings').onclick = () => openSettings();
+$('#open-info').onclick = () => { const modal = $('#modal');
+  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button><h2>Sobre a coleção</h2>
+  <p>${tracks.length} faixas · ${tracks.filter(hasSource).length} na sua coleção · ${albums.length} álbuns · ${singles.length} singles · ${promos.length} singles promocionais · ${compilations.length} coletâneas · ${guests.length} participações · ${producers.length} produtores · ${composers.length} compositores.</p>
+  <p class="muted">Projeto de fã, sem afiliação com o espólio. Nenhum áudio vem embutido: cada pessoa coloca as próprias faixas na engrenagem ⚙, guardadas só no navegador dela.</p></div>`;
+  modal.hidden = false; };
 $('#search').addEventListener('input', e => e.target.value.trim() ? searchView(e.target.value.trim()) : home());
 
 /* ---------- cliques ---------- */
@@ -267,8 +336,16 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'modal') { $('#modal').hidden = true; return; }
   const filter = e.target.closest('[data-filter]');
   if (filter) { setFilter = filter.dataset.filter; openSettings(setQuery); return; }
+  const rateOpen = e.target.closest('[data-rateopen]');
+  if (rateOpen) { ratingWindow(tracks.find(t => t.id === rateOpen.dataset.rateopen)); return; }
   const rate = e.target.closest('[data-rate]');
-  if (rate) { const [id, v] = rate.dataset.rate.split(':'); ratings[id] = ratings[id] === +v ? 0 : +v; save('soh-ratings', ratings); rate.parentElement.outerHTML = stars(tracks.find(t => t.id === id)); return; }
+  if (rate) { const [id, v] = rate.dataset.rate.split(':'); ratings[id] = ratings[id] === +v ? 0 : +v; save('soh-ratings', ratings); ratingWindow(tracks.find(t => t.id === id)); return; }
+  const person = e.target.closest('[data-person]');
+  if (person) { const [kind, ...rest] = person.dataset.person.split(':'); const name = rest.join(':');
+    $('#modal').hidden = true;
+    detail(name, kind === 'producer' ? 'Produtor' : 'Compositor', (kind === 'producer' ? producers : composers).find(p => p.name === name).list); return; }
+  const other = e.target.closest('[data-otherversion]');
+  if (other) { $('#modal').hidden = true; playTrack(tracks.find(t => t.id === other.dataset.otherversion)); return; }
   const infoBtn = e.target.closest('[data-info]');
   if (infoBtn) { info(tracks.find(t => t.id === infoBtn.dataset.info)); return; }
   const playInfo = e.target.closest('[data-playinfo]');
@@ -283,6 +360,7 @@ document.addEventListener('click', async e => {
   }
   if (e.target.closest('[data-home]')) { home(); return; }
   if (e.target.closest('[data-playall]')) { const pool = currentList.filter(hasSource); if (pool.length) playTrack(pool[0], currentList); else openSettings(); return; }
+  if (e.target.closest('[data-shuffleall]')) { const pool = currentList.filter(hasSource); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList); } else openSettings(); return; }
   const open = e.target.closest('[data-open]');
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
@@ -290,11 +368,18 @@ document.addEventListener('click', async e => {
     else if (kind === 'comp') detail(name, 'Coletânea', compTracks(name));
     else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list);
     else if (kind === 'composer') detail(name, 'Compositor', composers.find(p => p.name === name).list);
-    else if (kind === 'track') { const t = tracks.find(x => x.id === name); detail(t.title, t.artist, [t]); }
+    else if (kind === 'track') { playTrack(tracks.find(x => x.id === name)); }
     return;
   }
+  const chip = e.target.closest('[data-version-chip]');
+  if (chip && albumState) {
+    const v = chip.dataset.versionChip;
+    albumState.active.has(v) ? albumState.active.delete(v) : albumState.active.add(v);
+    chip.classList.toggle('on', albumState.active.has(v));
+    renderVersionBlocks(); return;
+  }
   const version = e.target.closest('[data-version]');
-  if (version) { $('#modal').hidden = true; detail(version.dataset.version, 'Álbum', editionTracks(version.dataset.version)); return; }
+  if (version) { $('#modal').hidden = true; albumDetail(baseAlbumOf(version.dataset.version), version.dataset.version); return; }
   if (e.target.closest('[data-recents-toggle]')) {
     localStorage.setItem('soh-recents-hidden', document.body.classList.contains('recents-hidden') ? '0' : '1');
     renderRecents(); return;
@@ -354,3 +439,22 @@ document.addEventListener('wheel', e => {
   if (!row || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
   if (row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); }
 }, { passive: false });
+
+/* prévia do refrão no hover (só com fonte da própria pessoa e nada tocando) */
+const previewAudio = $('#preview'); let previewTimer = null;
+function stopPreview() { clearTimeout(previewTimer); previewAudio.pause(); previewAudio.removeAttribute('src'); $('#preview-pill').hidden = true; }
+document.addEventListener('mouseover', e => {
+  const card = e.target.closest && e.target.closest('[data-preview]');
+  if (!card || !audio.paused) return;
+  const t = tracks.find(x => x.id === card.dataset.preview);
+  if (!t || !hasSource(t)) return;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    if (!audio.paused) return;
+    if (uploads.has(t.id)) { const blob = await idb('get', 'audio:' + t.id).catch(() => null); if (blob) previewAudio.src = URL.createObjectURL(blob); }
+    if (!previewAudio.src) previewAudio.src = driveURL(links[t.id]);
+    previewAudio.onloadedmetadata = () => { previewAudio.currentTime = Math.min(45, previewAudio.duration * 0.3 || 0); };
+    previewAudio.play().then(() => { $('#preview-pill').hidden = false; }).catch(() => {});
+  }, 450);
+});
+document.addEventListener('mouseout', e => { if (e.target.closest && e.target.closest('[data-preview]')) stopPreview(); });
