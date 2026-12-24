@@ -725,7 +725,7 @@ function renderVideoSettings() {
   };
   $('#set-body').innerHTML = `
     <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo; a sincronia é posição por posição desde o começo, então clipe com introdução longa (como <em>Thriller</em>) fica deslocado da parte cantada — ajuste no campo <strong>Deslocamento</strong> de cada clipe.</p>
-    <p class="sync-row"><button class="chip sync-toggle ${syncBg ? 'on' : ''}" data-syncbg aria-pressed="${syncBg}">Música em sincronia em tempo real com o fundo: ${syncBg ? 'ligado' : 'desligado'}</button></p>
+    <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
     <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
