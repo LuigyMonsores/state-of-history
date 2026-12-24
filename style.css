@@ -180,3 +180,9 @@ body.recents-hidden main{margin-left:8px}
 @keyframes flip-in{from{transform:rotateY(88deg)}to{transform:rotateY(0)}}
 .anim-flip{animation:flip-in .34s ease}
 @media(prefers-reduced-motion:reduce){.anim-flip{animation:none}}
+
+/* cartões de álbuns e singles: tamanho fixo idêntico, independente da imagem */
+.row .card,.albums-grid .card{flex:0 0 176px!important;width:176px!important;min-width:176px!important;max-width:176px!important}
+.row .card .cover-wrap,.albums-grid .card .cover-wrap{width:152px!important;height:152px!important;min-width:152px!important;max-width:152px!important;min-height:152px!important;max-height:152px!important;overflow:hidden}
+.row .card .cover,.albums-grid .card .cover{width:152px!important;height:152px!important;min-width:152px!important;max-width:152px!important;min-height:152px!important;max-height:152px!important;aspect-ratio:1/1!important;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;padding:0!important}
+@media(max-width:760px){.row .card,.albums-grid .card{flex-basis:144px!important;width:144px!important;min-width:144px!important;max-width:144px!important}.row .card .cover-wrap,.albums-grid .card .cover-wrap,.row .card .cover,.albums-grid .card .cover{width:120px!important;height:120px!important;min-width:120px!important;max-width:120px!important;min-height:120px!important;max-height:120px!important}}
