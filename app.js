@@ -585,13 +585,16 @@ function photoItems() {
 }
 
 /* ---------- upload em lote pelo nome do arquivo ----------
-   Padrão: nome separado por traços, sem acento, caixa baixa —
-   "off-the-wall.jpg", "dont-stop-til-you-get-enough.mp3".
-   Espaços, maiúsculas e acentos também são aceitos (normalizados).
+   Fotos e videoclipes: nome separado por traços, sem acento, caixa
+   baixa — "off-the-wall.jpg", "dont-stop-til-you-get-enough.mp4".
+   Faixas: nome separado por espaços, como os arquivos de áudio —
+   "Billie Jean.mp3", "Don't Stop 'Til You Get Enough.mp3"
+   (traços também são aceitos).
+   Maiúsculas e acentos são normalizados nos três casos.
    Nome repetido entre categorias (álbum × single) ou faixas de mesmo
    título NÃO é aplicado em silêncio: entra como ambíguo no resultado,
    com a instrução de renomear com prefixo (single-off-the-wall.jpg,
-   album-off-the-wall.jpg, thr6-billie-jean.mp3). */
+   album-off-the-wall.jpg, "THR6 Billie Jean.mp3"). */
 const batchResults = { tracks: '', videos: '', photos: '' };
 const slugify = s => String(s || '')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -599,14 +602,16 @@ const slugify = s => String(s || '')
   .replace(/&/g, ' e ')
   .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const fileSlug = name => slugify(String(name || '').replace(/\.[^.]+$/, ''));
-/* candidatos do nome: inteiro, sem número de faixa no começo ("01-…"),
-   sem "michael-jackson-" no começo */
+/* candidatos do nome: inteiro, sem número de faixa no começo
+   ("01 Billie Jean", "01-billie-jean"), sem "Michael Jackson" no
+   começo ou no fim ("Michael Jackson - Billie Jean",
+   "Billie Jean - Michael Jackson") */
 function slugCandidates(slug) {
   const out = [slug];
   const noNum = slug.replace(/^\d{1,2}-/, '');
   if (noNum !== slug) out.push(noNum);
   for (const c of [...out]) {
-    const noArtist = c.replace(/^michael-jackson-/, '');
+    const noArtist = c.replace(/^michael-jackson-/, '').replace(/-michael-jackson$/, '');
     if (noArtist !== c) out.push(noArtist);
   }
   return [...new Set(out)].filter(Boolean);
@@ -705,7 +710,7 @@ function bulkBoxHTML(kind) {
     },
     tracks: {
       label: 'Upar várias faixas de uma vez', accept: 'audio/*', attr: 'data-bulk-tracks',
-      help: `Selecione vários áudios de uma vez: cada um vai para a faixa do nome do arquivo, separado por traços — <code>billie-jean.mp3</code>, <code>dont-stop-til-you-get-enough.mp3</code>, <code>billie-jean-demo.mp3</code>. Número no começo pode ficar (<code>01-billie-jean.mp3</code>). Faixa com título repetido não é aplicada sozinha: renomeie com o ID ou o álbum na frente — <code>thr6-billie-jean.mp3</code>, <code>thriller-billie-jean.mp3</code>.`,
+      help: `Selecione vários áudios de uma vez: cada um vai para a faixa do nome do arquivo, separado por espaços — <code>Billie Jean.mp3</code>, <code>Don't Stop 'Til You Get Enough.mp3</code>, <code>Billie Jean (Demo).mp3</code>. Número no começo pode ficar (<code>01 Billie Jean.mp3</code>), e nome com traços também é aceito (<code>billie-jean.mp3</code>). Faixa com título repetido não é aplicada sozinha: renomeie com o ID ou o álbum na frente — <code>THR6 Billie Jean.mp3</code>, <code>Thriller Billie Jean.mp3</code>.`,
     },
     videos: {
       label: 'Upar vários videoclipes de uma vez', accept: 'video/*', attr: 'data-bulk-videos',
