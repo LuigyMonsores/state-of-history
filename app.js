@@ -699,12 +699,22 @@ function fitRows() {
     row.style.width = (fit * step - gap) + 'px';
   });
 }
+/* fundo (clipe + gradiente) fixo na janela do conteúdo, sem vazar ao rolar */
+function fitBackground() {
+  const main = document.querySelector('main'); if (!main) return;
+  const r = main.getBoundingClientRect();
+  ['#bg-video', '#bg-veil'].forEach(sel => {
+    const el = $(sel); if (!el) return;
+    el.style.left = r.left + 'px'; el.style.top = r.top + 'px';
+    el.style.width = r.width + 'px'; el.style.height = r.height + 'px';
+  });
+}
 let fitQueued = false;
-function queueFitRows() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitRows(); }); }
+function queueFitRows() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitRows(); fitBackground(); }); }
 window.addEventListener('resize', queueFitRows);
 if (window.ResizeObserver) new ResizeObserver(queueFitRows).observe(document.querySelector('main'));
 
-home();
+home(); fitBackground();
 
 /* rolagem lateral das fileiras: arrastar e roda do mouse */
 let dragRow = null, dragX = 0, dragScroll = 0, dragged = false;
