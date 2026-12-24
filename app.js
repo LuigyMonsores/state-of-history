@@ -109,12 +109,24 @@ const EDITIONS = {
 const editionTracks = name => name === 'Michael (2022)'
   ? tracks.filter(t => split(t.album).includes('Michael') && !['Keep Your Head Up','Monster','Breaking News'].some(x => t.title.startsWith(x)))
   : tracks.filter(t => split(t.album).includes(name));
+const ALBUM_COLORS = {
+  'Off the Wall': '#d9c29a',            /* bege dos tijolos */
+  'Thriller': '#e3b341',                /* dourado das letras */
+  'Bad': '#e30613',                     /* vermelho da letra do álbum */
+  'Dangerous': '#c9973f',               /* dourado envelhecido da estátua/capa */
+  'HIStory': '#c8ccd4',                 /* prateado da estátua */
+  'Blood on the Dance Floor': '#b3232a',/* vermelho sangue escuro */
+  'Invincible': '#9fb8d8',              /* azul prateado */
+  'MJ11': '#f2f2f2',                    /* branco da capa preta */
+  'Michael': '#e8b84b',                 /* dourado da coroa */
+  'Xscape': '#b9c7d6',                  /* prateado */
+};
 function versionPicker(albumName) {
   const versions = (EDITIONS[albumName] || [albumName]).filter(v => editionTracks(v).length);
   if (versions.length < 2) { albumDetail(albumName); return; }
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
-    <h2>Qual versão de ${esc(albumName)}?</h2>
+  modal.innerHTML = `<div class="sheet picker-sheet"><button class="chip picker-close" data-close>✕ Fechar</button>
+    <h2>Qual versão de <span class="album-colored" style="color:${ALBUM_COLORS[albumName] || '#fff'}">${esc(albumName)}</span>?</h2>
     <div class="versions">${versions.map(v => { const list = editionTracks(v);
       return `<button class="version-card" data-version="${esc(v)}">${coverHTML(v === 'Michael (2022)' ? 'Michael' : v)}
       <div class="name">${esc(v === albumName ? 'Original' : versionLabel(v).replace(albumName + ': ', '').replace(albumName + ' ', ''))}</div>

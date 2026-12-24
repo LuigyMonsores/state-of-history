@@ -267,3 +267,13 @@ body.recents-hidden main{margin-left:8px}
 .version-card{width:176px;min-width:176px;max-width:176px;padding:12px}
 .version-card .cover{width:152px;height:152px;min-width:152px;max-width:152px;min-height:152px;max-height:152px;aspect-ratio:1/1;margin:0 auto;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;padding:0!important}
 @media(max-width:760px){.versions{grid-template-columns:repeat(auto-fill,144px)}.version-card{width:144px;min-width:144px;max-width:144px}.version-card .cover{width:120px;height:120px;min-width:120px;max-width:120px;min-height:120px;max-height:120px}}
+
+
+/* seletor de variantes: janela do tamanho do conteúdo, sem espaço em branco, texto centralizado */
+.sheet.picker-sheet{width:fit-content;max-width:min(96vw,calc(5 * 176px + 4 * 14px + 48px));text-align:center;padding:20px 24px 24px}
+.picker-sheet h2{text-align:center;margin:6px 0 4px}
+.picker-sheet .picker-close{display:block;margin:0 auto}
+.picker-sheet .versions{margin-top:14px}
+.picker-sheet .version-card{text-align:center}
+.picker-sheet .version-card .name,.picker-sheet .version-card .sub{text-align:center}
+@media(max-width:760px){.sheet.picker-sheet{max-width:96vw;padding:16px 12px 18px}}
