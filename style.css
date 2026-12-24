@@ -260,3 +260,10 @@ body.recents-hidden main{margin-left:8px}
 .version-card:nth-child(6){animation-delay:.2s}
 #view{animation:modal-in .18s ease both}
 @media(prefers-reduced-motion:reduce){#modal,#modal .sheet,.version-card,#view{animation:none}}
+
+
+/* seletor de variantes: cartão/capa de tamanho fixo, igual em todo álbum */
+.versions{display:grid;grid-template-columns:repeat(auto-fill,176px);justify-content:center;gap:14px}
+.version-card{width:176px;min-width:176px;max-width:176px;padding:12px}
+.version-card .cover{width:152px;height:152px;min-width:152px;max-width:152px;min-height:152px;max-height:152px;aspect-ratio:1/1;margin:0 auto;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;padding:0!important}
+@media(max-width:760px){.versions{grid-template-columns:repeat(auto-fill,144px)}.version-card{width:144px;min-width:144px;max-width:144px}.version-card .cover{width:120px;height:120px;min-width:120px;max-width:120px;min-height:120px;max-height:120px}}
