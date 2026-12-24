@@ -509,6 +509,7 @@ function renderTrackSettings() {
   const types = [...new Set(tracks.map(t => t.type).filter(Boolean))].sort();
   $('#set-body').innerHTML = `
     <p class="notice">Aqui vão os <strong>áudios</strong>: cole o link do arquivo no <strong>seu</strong> Google Drive (compartilhado como “qualquer pessoa com o link”) ou de um áudio direto, ou upe o arquivo de cada faixa.</p>
+    ${bulkBoxHTML('tracks')}
     <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo'],['mine','Link ou upload meu']]
       .map(([v, l]) => `<button class="chip ${setFilter === v ? 'on' : ''}" data-filter="${v}">${l}</button>`).join('')}
       <select id="set-type"><option value="">Tipo: todos</option>${types.map(t => `<option ${t === setType ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -541,8 +542,8 @@ function renderVideoSettings() {
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
     <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
-    <p><label class="file">Upar videoclipe(s)<input type="file" accept="video/*" multiple data-bgfile></label>
-    ${bgClips.length ? '<button class="btn ghost" data-removebg>Remover todos e voltar ao padrão</button>' : ''}</p>
+    ${bulkBoxHTML('videos')}
+    <p>${bgClips.length ? '<button class="btn ghost" data-removebg>Remover todos e voltar ao padrão</button>' : ''}</p>
     <div class="video-row">
       <video class="video-thumb" src="assets/home-background.mp4" poster="assets/home-background-poster.jpg" muted loop playsinline preload="metadata"></video>
       <div><strong>Clipe padrão do projeto</strong><div class="muted">${bgClips.length ? 'não está em uso — os seus clipes estão passando' : 'em uso agora, atrás da tela inicial'}</div></div>
@@ -582,10 +583,208 @@ function photoItems() {
     items: [...new Set(names)].map(name => ({ cat, label, name, round: cat === 'producer' || cat === 'composer' })),
   }));
 }
+
+/* ---------- upload em lote pelo nome do arquivo ----------
+   Padrão: nome separado por traços, sem acento, caixa baixa —
+   "off-the-wall.jpg", "dont-stop-til-you-get-enough.mp3".
+   Espaços, maiúsculas e acentos também são aceitos (normalizados).
+   Nome repetido entre categorias (álbum × single) ou faixas de mesmo
+   título NÃO é aplicado em silêncio: entra como ambíguo no resultado,
+   com a instrução de renomear com prefixo (single-off-the-wall.jpg,
+   album-off-the-wall.jpg, thr6-billie-jean.mp3). */
+const batchResults = { tracks: '', videos: '', photos: '' };
+const slugify = s => String(s || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/['’`]/g, '')
+  .replace(/&/g, ' e ')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const fileSlug = name => slugify(String(name || '').replace(/\.[^.]+$/, ''));
+/* candidatos do nome: inteiro, sem número de faixa no começo ("01-…"),
+   sem "michael-jackson-" no começo */
+function slugCandidates(slug) {
+  const out = [slug];
+  const noNum = slug.replace(/^\d{1,2}-/, '');
+  if (noNum !== slug) out.push(noNum);
+  for (const c of [...out]) {
+    const noArtist = c.replace(/^michael-jackson-/, '');
+    if (noArtist !== c) out.push(noArtist);
+  }
+  return [...new Set(out)].filter(Boolean);
+}
+function aliasIndex(entries) {
+  /* entries: [{item, aliases, weak}] -> {strong, weak} Map slug -> [item,...].
+     Nome exato (strong) vence apelido (weak: arquivo do projeto, título
+     sem o qualificador): billie-jean.mp3 é a Billie Jean, não as versões. */
+  const build = pick => {
+    const map = new Map();
+    for (const e of entries) for (const a of pick(e) || []) {
+      if (!a) continue;
+      if (!map.has(a)) map.set(a, []);
+      if (!map.get(a).includes(e.item)) map.get(a).push(e.item);
+    }
+    return map;
+  };
+  return { strong: build(e => e.aliases), weak: build(e => e.weak) };
+}
+/* casa um arquivo: {status:'ok',item} | {status:'ambiguous',items} | {status:'unknown'} */
+function matchBySlug(index, slug, filter = null) {
+  for (const map of [index.strong, index.weak]) {
+    for (const cand of slugCandidates(slug)) {
+      let hits = map.get(cand);
+      if (filter && hits) hits = hits.filter(filter);
+      if (hits && hits.length === 1) return { status: 'ok', item: hits[0] };
+      if (hits && hits.length > 1) return { status: 'ambiguous', items: hits };
+    }
+  }
+  return { status: 'unknown' };
+}
+const CAT_PREFIXES = {
+  album: ['album', 'albuns'], edition: ['edicao', 'edition', 'edicoes'],
+  single: ['single', 'singles'], promo: ['promo', 'promocional', 'single-promocional'],
+  compilation: ['coletanea', 'compilation', 'coletaneas'],
+  kingofpop: ['king-of-pop', 'kop'], guest: ['participacao', 'guest', 'participacoes'],
+  producer: ['produtor', 'producer', 'produtores'], composer: ['compositor', 'composer', 'compositores'],
+};
+function photoAliasIndex() {
+  const entries = [];
+  for (const c of photoItems()) for (const i of c.items) {
+    const key = coverKey(i.cat, i.name);
+    const weak = [];
+    const bundled = bundledCover(key);
+    if (bundled) weak.push(fileSlug(bundled.split('/').pop()));
+    if (i.cat === 'kingofpop') weak.push(slugify(i.name.replace(/^King of Pop — /, '')));
+    entries.push({ item: i, aliases: [slugify(i.name)], weak });
+  }
+  return aliasIndex(entries);
+}
+function matchPhoto(slug) {
+  const index = photoAliasIndex();
+  for (const cand of slugCandidates(slug)) {
+    for (const [cat, prefixes] of Object.entries(CAT_PREFIXES)) {
+      for (const pre of prefixes) {
+        if (cand.startsWith(pre + '-')) {
+          const rest = cand.slice(pre.length + 1);
+          const m = matchBySlug(index, rest, i => i.cat === cat);
+          if (m.status !== 'unknown') return m;
+          /* king-of-pop-hungria: o nome já começa com king-of-pop */
+          if (cat === 'kingofpop') {
+            const full = matchBySlug(index, cand, i => i.cat === cat);
+            if (full.status !== 'unknown') return full;
+          }
+        }
+      }
+    }
+  }
+  return matchBySlug(index, slug);
+}
+function trackAliasIndex() {
+  return aliasIndex(tracks.map(t => {
+    const aliases = [slugify(t.title), slugify(t.id), slugify(t.id + '-' + t.title)];
+    const base = t.title.split('|')[0].replace(/\s*\([^)]*\)\s*$/, '');
+    const weak = base && base !== t.title ? [slugify(base)] : [];
+    for (const alb of split(t.album)) aliases.push(slugify(alb + '-' + t.title));
+    if (t.artist && t.artist !== 'Michael Jackson') aliases.push(slugify(t.artist + '-' + t.title));
+    return { item: t, aliases, weak };
+  }));
+}
+const matchTrack = slug => matchBySlug(trackAliasIndex(), slug);
+function batchResultHTML(kind, applied, ambiguous, unknown) {
+  const list = (title, rows) => rows.length
+    ? `<details ${rows.length <= 12 ? 'open' : ''}><summary>${title} (${rows.length})</summary><ul>${rows.map(r => `<li>${r}</li>`).join('')}</ul></details>` : '';
+  batchResults[kind] = `<div class="batch-result" role="status">
+    <p><strong>Resultado do lote:</strong> ${applied.length} aplicado(s) · ${ambiguous.length} ambíguo(s), não aplicado(s) · ${unknown.length} não reconhecido(s).</p>
+    ${list('Aplicados', applied)}${list('Ambíguos — renomeie com prefixo e upe de novo', ambiguous)}${list('Não reconhecidos', unknown)}
+  </div>`;
+  return batchResults[kind];
+}
+function bulkBoxHTML(kind) {
+  const conf = {
+    photos: {
+      label: 'Upar várias fotos de uma vez', accept: 'image/*', attr: 'data-bulk-photos',
+      help: `Selecione várias imagens de uma vez: cada uma vai para o item do nome do arquivo, separado por traços — <code>off-the-wall.jpg</code>, <code>dont-stop-til-you-get-enough.jpg</code>, <code>quincy-jones.jpg</code>, <code>king-of-pop-hungria.jpg</code>. Nome que existe em mais de uma categoria (álbum e single <em>Off the Wall</em>, <em>Thriller</em>, <em>Bad</em>…) não é aplicado sozinho: renomeie com a categoria na frente — <code>album-off-the-wall.jpg</code>, <code>single-off-the-wall.jpg</code>, <code>produtor-quincy-jones.jpg</code>.`,
+    },
+    tracks: {
+      label: 'Upar várias faixas de uma vez', accept: 'audio/*', attr: 'data-bulk-tracks',
+      help: `Selecione vários áudios de uma vez: cada um vai para a faixa do nome do arquivo, separado por traços — <code>billie-jean.mp3</code>, <code>dont-stop-til-you-get-enough.mp3</code>, <code>billie-jean-demo.mp3</code>. Número no começo pode ficar (<code>01-billie-jean.mp3</code>). Faixa com título repetido não é aplicada sozinha: renomeie com o ID ou o álbum na frente — <code>thr6-billie-jean.mp3</code>, <code>thriller-billie-jean.mp3</code>.`,
+    },
+    videos: {
+      label: 'Upar vários videoclipes de uma vez', accept: 'video/*', attr: 'data-bulk-videos',
+      help: `Selecione vários vídeos de uma vez: todos entram na rotação do fundo. Nomeie pelo clipe, separado por traços — <code>dont-stop-til-you-get-enough.mp4</code>, <code>billie-jean.mp4</code> — que o resultado mostra qual faixa foi reconhecida. Nome sem faixa correspondente entra do mesmo jeito, como clipe de fundo.`,
+    },
+  }[kind];
+  return `<div class="bulk-box">
+    <p><label class="file">${conf.label}<input type="file" accept="${conf.accept}" multiple ${conf.attr}></label></p>
+    <p class="muted">${conf.help}</p>
+    ${batchResults[kind]}
+  </div>`;
+}
+async function bulkPhotos(files) {
+  const applied = [], ambiguous = [], unknown = [], seen = new Set();
+  for (const file of files) {
+    const m = matchPhoto(fileSlug(file.name));
+    if (m.status === 'unknown') { unknown.push(esc(file.name)); continue; }
+    if (m.status === 'ambiguous') {
+      ambiguous.push(`${esc(file.name)} → pode ser ${m.items.map(i => esc(i.label) + ': ' + esc(i.name)).join(' ou ')}`);
+      continue;
+    }
+    const key = coverKey(m.item.cat, m.item.name);
+    if (seen.has(key)) { ambiguous.push(`${esc(file.name)} → repetido no lote para ${esc(m.item.label)}: ${esc(m.item.name)} (vale o primeiro)`); continue; }
+    seen.add(key);
+    await materializeLegacyCover(m.item.name, key);
+    await idb('put', 'cover:' + key, file);
+    covers.add(key); coverURLs.delete(key);
+    applied.push(`${esc(file.name)} → ${esc(m.item.label)}: ${esc(m.item.name)}`);
+  }
+  save('soh-covers', [...covers]);
+  batchResultHTML('photos', applied, ambiguous, unknown);
+  hydrateCovers(); renderPhotoSettings();
+}
+async function bulkTracks(files) {
+  const applied = [], ambiguous = [], unknown = [], seen = new Set();
+  for (const file of files) {
+    const m = matchTrack(fileSlug(file.name));
+    if (m.status === 'unknown') { unknown.push(esc(file.name)); continue; }
+    if (m.status === 'ambiguous') {
+      ambiguous.push(`${esc(file.name)} → pode ser ${m.items.map(t => esc(t.id) + ' ' + esc(t.title) + ' (' + esc(split(t.album)[0] || t.era) + ')').join(' ou ')}`);
+      continue;
+    }
+    if (seen.has(m.item.id)) { ambiguous.push(`${esc(file.name)} → repetido no lote para ${esc(m.item.id)} ${esc(m.item.title)} (vale o primeiro)`); continue; }
+    seen.add(m.item.id);
+    const replaced = hasSource(m.item);
+    await idb('put', 'audio:' + m.item.id, file);
+    uploads.add(m.item.id);
+    applied.push(`${esc(file.name)} → ${esc(m.item.id)} ${esc(m.item.title)}${replaced ? ' (substituiu a fonte anterior)' : ''}`);
+  }
+  save('soh-uploads', [...uploads]);
+  batchResultHTML('tracks', applied, ambiguous, unknown);
+  renderTrackSettings();
+}
+async function bulkVideos(files) {
+  const applied = [], ambiguous = [], unknown = [];
+  for (const file of files) {
+    if (bgClips.some(c => c.name.toLowerCase() === file.name.toLowerCase())) {
+      ambiguous.push(`${esc(file.name)} → já está na rotação, não duplicado`);
+      continue;
+    }
+    const slug = fileSlug(file.name).replace(/^(fundo|background|clipe|videoclipe)-/, '');
+    const m = matchTrack(slug);
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    await idb('put', bgBlobKey(id), file);
+    bgClips.push({ id, name: file.name, ...(m.status === 'ok' ? { trackId: m.item.id } : {}) });
+    if (m.status === 'ok') applied.push(`${esc(file.name)} → clipe de fundo (${esc(m.item.title)})`);
+    else if (m.status === 'ambiguous') { applied.push(`${esc(file.name)} → clipe de fundo`); ambiguous.push(`${esc(file.name)} → título repetido (${m.items.map(t => esc(t.id)).join(', ')}); entrou como fundo sem faixa ligada`); }
+    else unknown.push(`${esc(file.name)} → sem faixa correspondente; entrou como clipe de fundo mesmo assim`);
+  }
+  saveBgClips();
+  batchResultHTML('videos', applied, ambiguous, unknown);
+  await applyBgVideo(); renderVideoSettings();
+}
+
 function renderPhotoSettings() {
   const cats = photoItems();
   $('#set-body').innerHTML = `
     <p class="notice">Aqui vão as <strong>fotos e capas</strong>: álbuns, edições, singles, singles promocionais, coletâneas, participações, produtores e compositores. Ache o item, clique em <strong>Upar foto</strong> ou <strong>Trocar foto</strong> e escolha a imagem — ela passa a valer no lugar da foto do projeto. <strong>Remover</strong> volta à foto do projeto.</p>
+    ${bulkBoxHTML('photos')}
     <p><button class="chip ${photoCat === 'all' ? 'on' : ''}" data-photocat="all">Todas</button>${cats.map(c =>
       `<button class="chip ${photoCat === c.cat ? 'on' : ''}" data-photocat="${c.cat}">${c.label} (${c.items.length})</button>`).join('')}
       <input type="search" id="photo-search" placeholder="Buscar foto…" value="${esc(photoQuery)}"></p>
@@ -748,16 +947,12 @@ document.addEventListener('change', async e => {
     uploads.add(audioFile.dataset.audiofile); save('soh-uploads', [...uploads]);
     renderSettings(); return;
   }
-  const bgFile = e.target.closest('[data-bgfile]');
-  if (bgFile && bgFile.files.length) {
-    for (const file of bgFile.files) {
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      await idb('put', bgBlobKey(id), file);
-      bgClips.push({ id, name: file.name });
-    }
-    saveBgClips();
-    await applyBgVideo(); renderVideoSettings(); return;
-  }
+  const bulkVideo = e.target.closest('[data-bulk-videos]');
+  if (bulkVideo && bulkVideo.files.length) { await bulkVideos([...bulkVideo.files]); return; }
+  const bulkPhoto = e.target.closest('[data-bulk-photos]');
+  if (bulkPhoto && bulkPhoto.files.length) { await bulkPhotos([...bulkPhoto.files]); return; }
+  const bulkTrack = e.target.closest('[data-bulk-tracks]');
+  if (bulkTrack && bulkTrack.files.length) { await bulkTracks([...bulkTrack.files]); return; }
   const coverFile = e.target.closest('[data-coverfile]');
   if (coverFile && coverFile.files[0]) {
     const key = coverFile.dataset.coverfile;

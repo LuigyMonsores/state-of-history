@@ -430,3 +430,11 @@ body.recents-hidden main{margin-left:4px}
 .kop-sheet{max-width:min(1060px,96vw);max-height:88dvh;overflow-y:auto}
 .kop-versions{display:grid;grid-template-columns:repeat(auto-fill,176px);justify-content:center;gap:14px}
 @media(max-width:760px){.kop-versions{grid-template-columns:repeat(auto-fill,144px)}}
+
+/* upload em lote pelo nome do arquivo */
+.bulk-box{background:#171724;border:1px solid #262637;border-radius:12px;padding:14px 16px;margin:14px 0}
+.bulk-box p{margin:6px 0;line-height:1.55}
+.bulk-box code{background:#262637;border-radius:5px;padding:1px 6px;font-size:.92em;white-space:nowrap}
+.batch-result{margin-top:10px;border-top:1px solid #262637;padding-top:8px}
+.batch-result summary{cursor:pointer;color:#d8d8e6;padding:4px 0}
+.batch-result ul{margin:4px 0 10px;padding-left:20px;color:#b9b9cc;line-height:1.55;word-break:break-word}
