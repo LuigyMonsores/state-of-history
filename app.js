@@ -364,14 +364,14 @@ function home() {
   hydrateCovers(); fitRows();
 }
 
-const yearOf = name => name.startsWith('King of Pop —') ? 2008 : (albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
+const yearOf = name => name.startsWith('King of Pop —') ? 2008 : EDITION_YEARS[name] || (albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
 function heroHTML(name, kind, list, chips = '', cat = 'album') {
   const year = yearOf(name);
   const playable = list.filter(hasSource).length;
   return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(coverKey(cat, name))}"></div><div class="hero-veil"></div>
     <button class="page-close" data-home aria-label="Fechar" title="Fechar">✕</button>
     <div class="hero-row">${coverHTML(name, '', cat)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
-    <div class="hero-meta"><strong>Michael Jackson</strong>${year ? ' · ' + year : ''} · ${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div></div></div>
+    <div class="hero-meta">${year ? year + ' · ' : ''}${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div></div></div>
     <div class="album-actions"><button class="big-play" data-playall title="Tocar" aria-label="Tocar">${ICON.play}</button>
     <button class="album-shuffle${shuffleOn ? ' on' : ''}" data-shuffleall title="Aleatório do álbum" aria-label="Aleatório">${ICON.shuffle}</button>
     ${chips}<span class="tocaveis">${playable}/${list.length} tocáveis</span></div>`;
@@ -383,7 +383,9 @@ function detail(name, sub, list, cat = 'album') {
   setView(heroHTML(name, sub, list, '', cat) + trackRows(list) + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
-const versionLabel = v => v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v;
+/* título limpo na página: sem o ano entre parênteses (o ano vai na
+   linha de baixo, junto da quantidade de músicas) */
+const versionLabel = v => (v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v).replace(/ \(\d{4}\)$/, '');
 const baseAlbumOf = v => Object.keys(EDITIONS).find(a => EDITIONS[a].includes(v)) || v;
 let albumState = null;
 function albumDetail(baseAlbum, versionName = baseAlbum) {
