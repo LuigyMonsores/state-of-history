@@ -651,3 +651,20 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
   .playlist-empty{margin:8px 16px 20px}
   .t-side{gap:4px}
 }
+
+/* posição das playlists: barra superior (padrão) ou tela inicial */
+#open-playlists{display:inline-flex;align-items:center;justify-content:center;color:#d8d8e6}
+#open-playlists[hidden]{display:none}
+.playlist-open-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;border-radius:12px;padding-right:6px}
+.playlist-open-row:hover{background:rgba(255,255,255,.07)}
+.playlist-open-main{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:center;width:100%;text-align:left;padding:8px;border-radius:12px}
+.playlist-open-main:hover{opacity:1}
+.playlist-open-play{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:50%;background:#fff;color:#000;transition:transform .15s}
+.playlist-open-play:hover{transform:scale(1.06);opacity:1}
+.pos-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.pos-option{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;text-align:left;padding:16px;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:rgba(255,255,255,.04);transition:background .15s,border-color .15s}
+.pos-option:hover{background:rgba(255,255,255,.08);opacity:1}
+.pos-option.on{border-color:#fff;background:rgba(255,255,255,.1)}
+.pos-dot{width:18px;height:18px;margin-top:2px;border:2px solid rgba(255,255,255,.45);border-radius:50%}
+.pos-option.on .pos-dot{border-color:#e30613;background:#e30613;box-shadow:inset 0 0 0 3px #141414}
+@media(max-width:760px){.pos-options{grid-template-columns:1fr}}

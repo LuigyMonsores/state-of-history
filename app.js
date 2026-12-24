@@ -23,6 +23,7 @@ const ICON = {
   image: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', 17),
   stats: svgIcon('<path d="M5 20v-9"/><path d="M12 20V5"/><path d="M19 20v-6"/>', 20),
   playlist: svgIcon('<path d="M4 6h13"/><path d="M4 11h13"/><path d="M4 16h7"/><path d="M16 15v6"/><path d="M13 18h6"/>', 20),
+  sliders: svgIcon('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', 17),
   plus: svgIcon('<path d="M12 5v14"/><path d="M5 12h14"/>', 16),
   up: svgIcon('<path d="m6 14 6-6 6 6"/>', 15),
   down: svgIcon('<path d="m6 10 6 6 6-6"/>', 15),
@@ -59,6 +60,11 @@ playlists = playlists.filter(pl => pl && pl.id && pl.name && Array.isArray(pl.tr
 const savePlaylists = () => save('soh-playlists', playlists);
 const playlistById = id => playlists.find(pl => pl.id === id);
 let currentPlaylistId = null;
+/* onde as playlists ficam: 'topbar' (botão na barra superior, ao lado
+   das informações — padrão) ou 'home' (seção na tela inicial, embaixo
+   dos álbuns). A escolha é na engrenagem, aba Configurações. */
+let playlistPos = localStorage.getItem('soh-playlist-pos') === 'home' ? 'home' : 'topbar';
+const applyPlaylistPos = () => { const b = $('#open-playlists'); if (b) b.hidden = playlistPos !== 'topbar'; };
 /* estatísticas de audição, só no navegador:
    {days: {'2026-12-24': {trackId: {p: reproduções, s: segundos}}}, last: {trackId: timestamp}}
    Reprodução conta quando a faixa começa a tocar de verdade (prévia do
@@ -399,7 +405,7 @@ function home() {
   document.body.classList.add('on-home');
   setView(`
     <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('')}</div>
-    <h2>Suas playlists</h2><div class="row playlists-row">${playlists.map(playlistCard).join('')}${newPlaylistCard()}</div>${playlists.length ? '' : '<p class="muted playlists-hint">Crie uma playlist e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}
+    ${playlistPos === 'home' ? `<h2>Suas playlists</h2><div class="row playlists-row">${playlists.map(playlistCard).join('')}${newPlaylistCard()}</div>${playlists.length ? '' : '<p class="muted playlists-hint">Crie uma playlist e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}` : ''}
     <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
     <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
     <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compilationTracks(c.name).find(t => !t.placeholder); return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
@@ -741,6 +747,23 @@ function newPlaylistCard() {
     <div class="cover-wrap"><div class="mosaic empty new">${ICON.plus}</div></div>
     <div class="name">Nova playlist</div><div class="sub">Criar a sua</div></div>`;
 }
+/* janela das playlists, aberta pelo botão da barra superior */
+function openPlaylists() {
+  const modal = $('#modal');
+  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close>✕ Fechar</button>
+    <h2>Suas playlists</h2>
+    ${playlists.length ? `<div class="playlist-pick-list">${playlists.map(pl => {
+      const list = playlistTracks(pl);
+      return `<div class="playlist-open-row">
+        <button class="playlist-open-main" data-viewplaylist="${pl.id}">${mosaicHTML(pl, 'pick-mosaic')}
+          <span class="pick-main"><strong>${esc(pl.name)}</strong><span class="muted">${list.length} ${list.length === 1 ? 'música' : 'músicas'}</span></span></button>
+        <button class="playlist-open-play" data-playplaylist="${pl.id}" title="Tocar playlist" aria-label="Tocar playlist ${esc(pl.name)}">${ICON.play}</button>
+      </div>`; }).join('')}</div>`
+      : '<p class="notice">Você ainda não tem playlist. Crie a primeira aqui embaixo e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}
+    <p><button class="btn" data-newplaylist>${ICON.plus} Nova playlist</button></p>
+    <p class="muted">Prefere as playlists na tela inicial, embaixo dos álbuns? Troque na engrenagem, aba Configurações.</p></div>`;
+  modal.hidden = false; hydrateCovers(modal);
+}
 let confirmDeletePlaylistId = null;
 function playlistDetail(id) {
   const pl = playlistById(id); if (!pl) { home(); return; }
@@ -860,7 +883,7 @@ function renderAddTrackList(id) {
   hydrateCovers($('#addtrack-list'));
 }
 
-/* ---------- configurações: Faixas | Videoclipes | Fotos ---------- */
+/* ---------- configurações: Faixas | Videoclipes | Fotos | Configurações ---------- */
 let setFilter = 'all', setType = '', setQuery = '', setTab = 'tracks';
 let photoQuery = '', photoCat = 'all';
 
@@ -965,6 +988,7 @@ function openSettings(prefill = '', tab = 'tracks') {
       <button class="set-tab ${setTab === 'tracks' ? 'on' : ''}" data-settab="tracks" role="tab" aria-selected="${setTab === 'tracks'}">${ICON.music} Faixas</button>
       <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">${ICON.film} Videoclipes</button>
       <button class="set-tab ${setTab === 'photos' ? 'on' : ''}" data-settab="photos" role="tab" aria-selected="${setTab === 'photos'}">${ICON.image} Fotos</button>
+      <button class="set-tab ${setTab === 'general' ? 'on' : ''}" data-settab="general" role="tab" aria-selected="${setTab === 'general'}">${ICON.sliders} Configurações</button>
     </div>
     <div id="set-body"></div></div>`;
   modal.hidden = false;
@@ -977,7 +1001,24 @@ function renderSettingsTab() {
   });
   if (setTab === 'videos') renderVideoSettings();
   else if (setTab === 'photos') renderPhotoSettings();
+  else if (setTab === 'general') renderGeneralSettings();
   else renderTrackSettings();
+}
+
+/* --- aba Configurações --- */
+function renderGeneralSettings() {
+  const opt = (value, title, desc) => `
+    <button class="pos-option ${playlistPos === value ? 'on' : ''}" data-playlistpos="${value}" role="radio" aria-checked="${playlistPos === value}">
+      <span class="pos-dot" aria-hidden="true"></span>
+      <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
+    </button>`;
+  $('#set-body').innerHTML = `
+    <p class="notice">Aqui ficam as <strong>preferências</strong> do site. A escolha vale na hora e fica guardada só neste navegador.</p>
+    <h3 class="stats-title">Onde você prefere as playlists?</h3>
+    <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
+      ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
+      ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
+    </div>`;
 }
 
 /* --- aba Faixas --- */
@@ -1355,6 +1396,8 @@ function renderPhotoList() {
 
 $('#open-settings').onclick = () => openSettings();
 $('#open-stats').onclick = () => openStats();
+$('#open-playlists').onclick = () => openPlaylists();
+applyPlaylistPos();
 function closeModal() {
   $('#modal').hidden = true;
   if (currentPlaylistId) playlistDetail(currentPlaylistId);
@@ -1390,6 +1433,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('[data-newplaylist]')) { openNewPlaylist(); return; }
   const playPlaylist = e.target.closest('[data-playplaylist]');
   if (playPlaylist) {
+    $('#modal').hidden = true;
     const pl = playlistById(playPlaylist.dataset.playplaylist);
     const list = pl ? playlistTracks(pl) : [];
     const pool = list.filter(hasSource);
@@ -1460,6 +1504,14 @@ document.addEventListener('click', async e => {
   }
   const settab = e.target.closest('[data-settab]');
   if (settab) { setTab = settab.dataset.settab; renderSettingsTab(); return; }
+  const posBtn = e.target.closest('[data-playlistpos]');
+  if (posBtn) {
+    playlistPos = posBtn.dataset.playlistpos === 'home' ? 'home' : 'topbar';
+    localStorage.setItem('soh-playlist-pos', playlistPos);
+    applyPlaylistPos(); renderGeneralSettings();
+    if (document.body.classList.contains('on-home')) home();
+    return;
+  }
   const photocat = e.target.closest('[data-photocat]');
   if (photocat) { photoCat = photocat.dataset.photocat; renderPhotoSettings(); return; }
   if (e.target.closest('[data-syncbg]')) {

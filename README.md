@@ -37,8 +37,10 @@ coleção” e não tocam até você upar o arquivo.
 O botão de **estatísticas** (ao lado do de informações) mostra o que
 você mais ouviu — músicas, álbuns, eras, tempo total e os últimos
 14 dias, por período (tudo, 30 dias, 7 dias ou hoje) — com opção de
-apagar os dados. As **playlists** ficam na tela inicial, em
-**Suas playlists**: crie uma, adicione faixas pelo botão **+** ao lado
+apagar os dados. As **playlists** ficam no botão da barra superior,
+ao lado do de informações — ou, se preferir, na tela inicial, embaixo
+dos álbuns: a escolha é na engrenagem, aba **Configurações**. Crie uma,
+adicione faixas pelo botão **+** ao lado
 de cada música (ou o álbum inteiro pelo **+ Playlist** dentro dele),
 reordene com as setinhas e toque em ordem ou no aleatório. Tudo fica
 guardado só no seu navegador.
