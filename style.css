@@ -207,3 +207,40 @@ body.recents-hidden main{margin-left:8px}
 #recents .recent .balloon{white-space:normal;max-width:260px;line-height:1.3;overflow-wrap:break-word}
 .cover{overflow-wrap:break-word}
 .chip{white-space:normal;overflow-wrap:break-word;text-align:left}
+
+
+/* barra de reprodução igual à do app: compacta, toda preta, sem contorno */
+.icon{display:block;flex:0 0 auto}
+.player{background:#000;border-top:0;box-shadow:none;padding:8px 12px;gap:12px;min-height:72px}
+.player .now{gap:12px}
+.player .cover.small{width:56px;height:56px;flex:0 0 56px;padding:4px}
+#now-title{font-size:14px;font-weight:600;line-height:1.3}
+#now-album{font-size:13px;color:#a7a7a7;line-height:1.3}
+.player .controls{display:block;text-align:center}
+.player .controls>button{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;margin:0 8px;color:#a7a7b8;vertical-align:middle}
+.player .controls>button:hover{color:#fff;opacity:1}
+.player .controls .play{width:32px;height:32px;background:#fff;color:#000;border-radius:50%;transition:transform .15s ease}
+.player .controls .play:hover{color:#000;transform:scale(1.05)}
+.player .controls .play .icon{margin-left:2px}
+.player .controls button.on{color:#ff4d2e}
+.player .progress{width:100%;max-width:640px;margin:0 auto}
+.player .progress span{width:36px;text-align:center;font-size:11px;font-weight:700;color:#a7a7a7}
+#volume-wrap{display:flex;align-items:center;gap:8px;justify-self:end;color:#a7a7b8}
+#volume{width:80px}
+.player.empty{min-height:60px;grid-template-columns:1fr}
+.player.empty .controls{flex-direction:row;justify-content:center}
+.player.empty #shuffle{width:44px;height:44px;background:none;color:#fff;border-radius:50%;margin:0}
+.player.empty #shuffle .icon{width:22px;height:22px}
+.player.empty #shuffle:hover{background:rgba(255,255,255,.1)}
+#repeat{position:relative}
+.repeat-one{position:absolute;right:1px;bottom:0;font-size:9px;font-weight:800;line-height:1}
+@media(max-width:760px){.player{grid-template-columns:minmax(0,1fr) auto;padding:8px}.player .cover.small{width:48px;height:48px;flex-basis:48px}#volume-wrap{display:none}.player .controls>button{margin:0 3px}}
+/* recentes e topo: ícones minimalistas, como no app */
+#recents .clock{display:flex;align-items:center;justify-content:center;color:#a7a7b8;padding:2px 0 4px}
+#go-home,#open-info,#open-settings{display:inline-flex;align-items:center;justify-content:center;color:#d8d8e6}
+#open-settings{font-size:inherit}
+.set-tab{display:inline-flex;align-items:center;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px}
+.tracks .tri .icon{display:inline-block;vertical-align:middle}
+[data-info]{display:inline-flex;color:#a7a7b8}
+[data-info]:hover{color:#fff}

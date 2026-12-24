@@ -2,11 +2,27 @@
 /* State of HIStory — versão completa visual.
    Capas, fotos e clipe de fundo acompanham o projeto; nenhum áudio,
    link ou ID pessoal vem embutido: cada pessoa coloca as próprias
-   faixas na engrenagem ⚙, guardadas só no navegador dela. */
+   faixas na engrenagem de configurações, guardadas só no navegador dela. */
 const { albums, compilations, tracks } = window.CATALOG;
 const BUNDLED_COVERS = window.COVERS || {};
 const $ = (s, el=document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ícones minimalistas: traço fino, como no app (nada de emoji detalhado) */
+const svgIcon = (paths, size=20, filled=false) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const ICON = {
+  clock: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 20),
+  play: svgIcon('<path d="M7 4.5v15l13-7.5z"/>', 18, true),
+  pause: svgIcon('<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>', 18, true),
+  playSmall: svgIcon('<path d="M7 4.5v15l13-7.5z"/>', 15, true),
+  info: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>', 17),
+  shuffle: svgIcon('<path d="M2 18h4l10-12h4"/><path d="m18 4 2 2-2 2"/><path d="M2 6h4l2.5 3"/><path d="M13.5 15 16 18h4"/><path d="m18 16 2 2-2 2"/>', 16),
+  repeat: svgIcon('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>', 16),
+  music: svgIcon('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', 17),
+  film: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>', 17),
+  image: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', 17),
+};
+
 const split = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 
 /* ---------- armazenamento local ---------- */
@@ -111,7 +127,7 @@ function renderRecents() {
   document.body.classList.toggle('recents-hidden', hidden);
   const list = ids.map(id => tracks.find(t => t.id === id)).filter(Boolean);
   $('#recents').innerHTML = `<button class="toggle" data-recents-toggle title="${hidden ? 'Mostrar' : 'Esconder'} últimos ouvidos">${hidden ? '›' : '‹'}</button>
-    <div class="clock" title="Últimos ouvidos">🕘</div>` +
+    <div class="clock" title="Últimos ouvidos">${ICON.clock}</div>` +
     list.map(t => `<button class="recent" data-recent="${t.id}" aria-label="${esc(t.title)}">${coverHTML(split(t.album)[0] || t.title)}<span class="balloon">${esc(t.title)}</span></button>`).join('');
   hydrateCovers($('#recents'));
 }
@@ -132,11 +148,11 @@ function ratingWindow(t) {
 function trackRows(list) {
   return `<table class="tracks"><tbody>${list.map((t, i) => `
     <tr class="${hasSource(t) ? '' : 'dim'}${currentId === t.id ? ' playing' : ''}" data-track="${t.id}">
-      <td class="num"><span class="n">${currentId === t.id ? '▂▄▆' : i + 1}</span><span class="tri">▶</span></td>
+      <td class="num"><span class="n">${currentId === t.id ? '▂▄▆' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
       <td><strong>${qual(t.title)}</strong><div class="muted">${esc(t.artist)}${t.type ? ' · ' + esc(t.type) : ''}${hasSource(t) ? '' : ' · ainda não está na sua coleção'}</div></td>
       <td class="muted">${hasSource(t) ? '<span class="badge" title="Na sua coleção">●</span> ' : ''}${esc(t.releaseYear)}</td>
       <td>${stars(t)}</td>
-      <td><button data-info="${t.id}" title="Informações">ⓘ</button></td>
+      <td><button data-info="${t.id}" title="Informações">${ICON.info}</button></td>
     </tr>`).join('')}</tbody></table>`;
 }
 const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 'Billie Jean', 'Bad': 'Smooth Criminal',
@@ -144,7 +160,7 @@ const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 
   'Invincible': 'You Rock My World', 'Michael': 'Hold My Hand', 'Xscape': 'Chicago' };
 function card(name, sub, action, round=false, previewId='') {
   return `<div class="card" role="button" tabindex="0" data-open="${esc(action)}"${previewId ? ` data-preview="${previewId}"` : ''}>
-    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '')}<span class="playbtn">▶</span></div>
+    <div class="cover-wrap">${coverHTML(name, round ? 'round' : '')}<span class="playbtn">${ICON.play}</span></div>
     <div class="name">${qual(name)}</div><div class="sub">${esc(sub)}</div></div>`;
 }
 
@@ -187,7 +203,7 @@ function singleCard(t) {
   const dim = !hasSource(shown);
   const sub = dim && side === 'B' ? 'Sem faixa na coleção' : `${t.singleYear} · ${split(shown.album)[0] || ''}`;
   return `<div class="card${dim ? ' dim' : ''}" role="button" tabindex="0" data-single="${t.id}" data-open="track:${shown.id}" data-preview="${shown.id}">
-    <div class="cover-wrap">${coverHTML(t.title)}<span class="playbtn">▶</span></div>
+    <div class="cover-wrap">${coverHTML(t.title)}<span class="playbtn">${ICON.play}</span></div>
     <div class="name-row"><div class="name">${qual(shown.title)}</div>${B_SIDES[t.id] ? `<button class="ab-btn${side === 'B' ? ' on' : ''}" data-flip="${t.id}" aria-pressed="${side === 'B'}" title="Lado ${side}" aria-label="${side === 'A' ? 'Virar ' + esc(t.title) + ' para o lado B' : 'Voltar ' + esc(t.title) + ' para o lado A'}">${side}</button>` : ''}</div>
     <div class="sub">${esc(sub)}</div></div>`;
 }
@@ -212,7 +228,7 @@ function detail(name, sub, list) {
   $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
     <div class="hero"><div class="hero-bg" data-cover="${esc(name)}"></div>${coverHTML(name)}<div><div class="muted">${esc(sub)}</div><h1>${esc(name)}</h1>
     <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
-    <p><button class="btn" data-playall>▶ Tocar</button> <button class="chip" data-shuffleall title="Aleatório">⇄</button>
+    <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button>
     <label class="file">Adicionar capa<input type="file" accept="image/*" data-coverfile="${esc(name)}"></label></p></div></div>
     ${trackRows(list)}`;
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
@@ -233,7 +249,7 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
   $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
     <div class="hero"><div class="hero-bg" data-cover="${esc(versionName)}"></div>${coverHTML(versionName)}<div><div class="muted">Álbum</div><h1>${esc(versionLabel(versionName))}</h1>
     <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
-    <p><button class="btn" data-playall>▶ Tocar</button> <button class="chip" data-shuffleall title="Aleatório">⇄</button>
+    <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button>
     <label class="file">Adicionar capa<input type="file" accept="image/*" data-coverfile="${esc(versionName)}"></label></p></div></div>
     ${chips ? `<div class="version-chips">${chips}</div>` : ''}
     ${trackRows(list)}
@@ -255,7 +271,7 @@ function renderVersionBlocks() {
   $('#version-blocks').innerHTML = blocks.map(b => {
     const groups = {};
     for (const t of b.excl) { const g = /demo/i.test(t.type + t.title) ? 'Demos' : /snippet/i.test(t.type + t.title) ? 'Snippets' : /remix|mix/i.test(t.type + t.title) ? 'Remixes' : 'Conteúdo bônus'; (groups[g] ||= []).push(t); }
-    return `<div class="version-block"><div class="version-block-head">${coverHTML(b.v, 'small')}<div><h3>${esc(versionLabel(b.v))}</h3><div class="muted">${b.excl.length} músicas exclusivas</div></div><button class="btn" data-playblock="${esc(b.v)}">▶</button></div>
+    return `<div class="version-block"><div class="version-block-head">${coverHTML(b.v, 'small')}<div><h3>${esc(versionLabel(b.v))}</h3><div class="muted">${b.excl.length} músicas exclusivas</div></div><button class="btn" data-playblock="${esc(b.v)}">${ICON.playSmall}</button></div>
     ${Object.entries(groups).map(([g, list]) => `<h4 class="muted">${g}</h4>${trackRows(list)}`).join('')}</div>`;
   }).join('');
   hydrateCovers($('#version-blocks'));
@@ -314,8 +330,8 @@ audio.addEventListener('timeupdate', () => {
   $('#cur').textContent = fmt(audio.currentTime); $('#dur').textContent = fmt(audio.duration);
   if (audio.duration) { const v = audio.currentTime / audio.duration * 100; $('#seek').value = v; $('#seek').style.background = `linear-gradient(90deg,#fff ${v}%,#3a3a4a ${v}%)`; }
 });
-audio.addEventListener('play', () => { $('#play').textContent = '⏸'; document.querySelectorAll('tr[data-track]').forEach(r => r.classList.toggle('playing', r.dataset.track === currentId)); });
-audio.addEventListener('pause', () => $('#play').textContent = '▶');
+audio.addEventListener('play', () => { $('#play').innerHTML = ICON.pause; document.querySelectorAll('tr[data-track]').forEach(r => r.classList.toggle('playing', r.dataset.track === currentId)); });
+audio.addEventListener('pause', () => $('#play').innerHTML = ICON.play);
 audio.addEventListener('ended', () => { if (repeatOn === 2) { audio.currentTime = 0; audio.play(); } else if (repeatOn === 1 && qi >= queue.length - 1) { qi = -1; step(1); } else step(1); });
 function step(d) {
   if (!queue.length) return;
@@ -328,7 +344,7 @@ $('#play').onclick = () => {
 };
 $('#next').onclick = () => step(1); $('#prev').onclick = () => step(-1);
 $('#shuffle').onclick = e => { shuffleOn = !shuffleOn; e.currentTarget.classList.toggle('on', shuffleOn); };
-$('#repeat').onclick = e => { repeatOn = (repeatOn + 1) % 3; e.currentTarget.classList.toggle('on', repeatOn > 0); e.currentTarget.textContent = repeatOn === 2 ? '↻¹' : '↻'; };
+$('#repeat').onclick = e => { repeatOn = (repeatOn + 1) % 3; e.currentTarget.classList.toggle('on', repeatOn > 0); e.currentTarget.innerHTML = ICON.repeat + (repeatOn === 2 ? '<span class="repeat-one">1</span>' : ''); };
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
 $('#volume').oninput = e => { audio.volume = e.target.value / 100; e.target.style.background = `linear-gradient(90deg,#fff ${e.target.value}%,#3a3a4a ${e.target.value}%)`; };
 
@@ -343,7 +359,7 @@ function info(t) {
     ${t.producers ? `<h3>Produção</h3><p>${split(t.producers).map(n => `<button class="person-chip" data-person="producer:${esc(n)}">${coverHTML(n, 'round small')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${t.composers ? `<h3>Composição</h3><p>${split(t.composers).map(n => `<button class="person-chip" data-person="composer:${esc(n)}">${coverHTML(n, 'round small')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${(() => { const base = t.title.replace(/\s*\([^)]*\)\s*$/, ''); const others = tracks.filter(x => x.id !== t.id && x.title.replace(/\s*\([^)]*\)\s*$/, '') === base); return others.length ? `<h3>Outras versões</h3><p>${others.map(x => `<button class="chip" data-otherversion="${x.id}">${qual(x.title)}</button>`).join(' ')}</p>` : ''; })()}
-    <p>${hasSource(t) ? '<button class="btn" data-playinfo="' + t.id + '">▶ Tocar</button>' : 'Ainda não está na sua coleção — adicione na engrenagem ⚙.'}</p></div>`;
+    <p>${hasSource(t) ? '<button class="btn" data-playinfo="' + t.id + '">' + ICON.playSmall + ' Tocar</button>' : 'Ainda não está na sua coleção — adicione na engrenagem de configurações.'}</p></div>`;
   modal.hidden = false; hydrateCovers(modal);
 }
 
@@ -372,9 +388,9 @@ function openSettings(prefill = '', tab = 'tracks') {
     <h2>Configurações — sua coleção</h2>
     <p class="muted">Tudo que você upar fica guardado só neste navegador — nada é enviado para servidor nenhum.</p>
     <div class="set-tabs" role="tablist">
-      <button class="set-tab ${setTab === 'tracks' ? 'on' : ''}" data-settab="tracks" role="tab" aria-selected="${setTab === 'tracks'}">🎵 Faixas</button>
-      <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">🎬 Videoclipes</button>
-      <button class="set-tab ${setTab === 'photos' ? 'on' : ''}" data-settab="photos" role="tab" aria-selected="${setTab === 'photos'}">🖼️ Fotos</button>
+      <button class="set-tab ${setTab === 'tracks' ? 'on' : ''}" data-settab="tracks" role="tab" aria-selected="${setTab === 'tracks'}">${ICON.music} Faixas</button>
+      <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">${ICON.film} Videoclipes</button>
+      <button class="set-tab ${setTab === 'photos' ? 'on' : ''}" data-settab="photos" role="tab" aria-selected="${setTab === 'photos'}">${ICON.image} Fotos</button>
     </div>
     <div id="set-body"></div></div>`;
   modal.hidden = false;
@@ -493,7 +509,7 @@ $('#go-home').onclick = () => { $('#search').value = ''; home(); };
 $('#open-info').onclick = () => { const modal = $('#modal');
   modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button><h2>Sobre a coleção</h2>
   <p>${tracks.length} faixas · ${tracks.filter(hasSource).length} na sua coleção · ${albums.length} álbuns · ${singles.length} singles · ${promos.length} singles promocionais · ${compilations.length} coletâneas · ${guests.length} participações · ${producers.length} produtores · ${composers.length} compositores.</p>
-  <p class="muted">Projeto de fã, sem afiliação com o espólio. Nenhum áudio vem embutido: cada pessoa coloca as próprias faixas na engrenagem ⚙, guardadas só no navegador dela.</p></div>`;
+  <p class="muted">Projeto de fã, sem afiliação com o espólio. Nenhum áudio vem embutido: cada pessoa coloca as próprias faixas na engrenagem de configurações, guardadas só no navegador dela.</p></div>`;
   modal.hidden = false; };
 $('#search').addEventListener('input', e => e.target.value.trim() ? searchView(e.target.value.trim()) : home());
 
