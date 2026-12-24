@@ -46,12 +46,12 @@ const PALETTES = [['#7c2d12','#f59e0b'],['#111827','#e5e7eb'],['#7f1d1d','#ef444
 function coverHTML(name, cls='') {
   let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
   const [a, b] = PALETTES[Math.abs(h) % PALETTES.length];
-  return `<div class="cover ${cls}" data-cover="${esc(name)}" style="background:linear-gradient(140deg,${a},${b})"><span>${esc(name)}</span></div>`;
+  return `<div class="cover ${cls}" data-cover="${esc(name)}" style="background-image:linear-gradient(140deg,${a},${b})"><span>${esc(name)}</span></div>`;
 }
 async function hydrateCovers(root=document) {
   for (const el of root.querySelectorAll('[data-cover]')) {
     const url = await coverURL(el.dataset.cover);
-    if (url) { el.style.backgroundImage = `url(${url})`; el.innerHTML = ''; }
+    if (url) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
   }
 }
 const qual = title => esc(title).replace(/(\([^)]*(?:demo|intro|mix|remix|edit|live|instrumental|version|snippet)[^)]*\)|\|[^|]+)$/i,
