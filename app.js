@@ -279,13 +279,23 @@ function shownTrack(t) {
   }
   return t;
 }
+/* foto do álbum de onde a faixa vem (lado B): categoria certa p/
+   respeitar a foto guardada (álbum, edição ou coletânea) */
+function albumCoverOf(track) {
+  const name = split(track.album)[0] || track.title;
+  const cat = compilations.some(c => c.name === name) ? 'compilation'
+    : Object.entries(EDITIONS).some(([base, list]) => list.includes(name) && name !== base) ? 'edition' : 'album';
+  return [name, cat];
+}
 function singleCard(t, cat='single') {
   const side = singleSides[t.id] || 'A';
   const shown = shownTrack(t);
   const dim = !hasSource(shown);
   const sub = dim && side === 'B' ? 'Sem faixa na coleção' : `${t.singleYear} · ${split(shown.album)[0] || ''}`;
+  /* lado A: capa do single; lado B: foto do álbum da faixa do lado B */
+  const [coverName, coverCat] = side === 'B' ? albumCoverOf(shown) : [t.title, cat];
   return `<div class="card${dim ? ' dim' : ''}" role="button" tabindex="0" data-single="${t.id}" data-open="track:${shown.id}" data-preview="${shown.id}">
-    <div class="cover-wrap">${coverHTML(t.title, '', cat)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
+    <div class="cover-wrap">${coverHTML(coverName, '', coverCat)}<span class="eq-pill" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="playbtn">${ICON.play}</span></div>
     <div class="name-row"><div class="name">${qual(shown.title)}</div>${B_SIDES[t.id] ? `<button class="ab-btn${side === 'B' ? ' on' : ''}" data-flip="${t.id}" aria-pressed="${side === 'B'}" title="Lado ${side}" aria-label="${side === 'A' ? 'Virar ' + esc(t.title) + ' para o lado B' : 'Voltar ' + esc(t.title) + ' para o lado A'}">${side}</button>` : ''}</div>
     <div class="sub">${esc(sub)}</div></div>`;
 }
