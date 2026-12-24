@@ -362,3 +362,64 @@ main{background:#121212}
    e afastava a janela principal quando os recentes apareciam. */
 body:not(.recents-hidden) main{margin-left:4px}
 body.recents-hidden main{margin-left:4px}
+
+/* página do álbum igual ao app: hero Spotify, ações e tabela */
+.album-page{margin:-8px -22px -30px;background:#121212;border-radius:12px;overflow:hidden}
+.hero{position:relative;isolate:isolate;overflow:hidden;padding:16px 24px 24px;margin:0;border-radius:0;background:transparent}
+.hero-bg{position:absolute;inset:0;transform:scale(1.25);filter:blur(28px) brightness(.8) saturate(1.5);z-index:-2;background-size:cover}
+.hero-veil{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(64,64,64,.45),rgba(38,38,38,.6) 55%,#121212)}
+.back-btn{display:flex;align-items:center;gap:4px;min-height:36px;margin-bottom:16px;padding:6px 14px 6px 8px;border-radius:999px;background:rgba(0,0,0,.35);color:#fff;font-size:14px;font-weight:700}
+.back-btn:hover{background:rgba(0,0,0,.55)}
+.hero-row{display:flex;align-items:flex-end;gap:20px}
+.hero .cover{width:240px;height:240px;flex:0 0 240px;aspect-ratio:1;border-radius:3px;background-color:rgba(0,0,0,.4);box-shadow:0 25px 50px rgba(0,0,0,.7);font-size:34px}
+.hero-kind{font-size:14px;font-weight:600;color:rgba(255,255,255,.9)}
+.hero h1{margin:4px 0 0;font-size:72px;font-weight:800;line-height:1.05;letter-spacing:-.02em;color:#fff}
+.hero-meta{margin-top:16px;font-size:14px;color:rgba(255,255,255,.8)}
+.hero-meta strong{color:#fff}
+.album-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:16px 24px;background:linear-gradient(180deg,rgba(64,64,64,.35),rgba(18,18,18,0))}
+.big-play{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:#fff;color:#000;box-shadow:0 20px 40px rgba(0,0,0,.6);transition:transform .15s ease}
+.big-play:hover{transform:scale(1.05)}
+.big-play .icon{width:26px;height:26px;margin-left:4px}
+.album-shuffle{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;color:#a7a7b8;transition:transform .15s ease,color .15s ease}
+.album-shuffle:hover{transform:scale(1.05);color:#fff}
+.album-shuffle.on{color:#f87171}
+.album-shuffle .icon{width:26px;height:26px}
+.version-chip{min-height:36px;margin:0;padding:6px 14px;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:14px;font-weight:700}
+.version-chip:hover{background:rgba(255,255,255,.2)}
+.version-chip.on{background:#fff;color:#000}
+.tocaveis{margin-left:auto;font-size:12px;font-weight:600;color:#a7a7b8}
+.tracks-head{display:grid;grid-template-columns:2rem minmax(0,1fr) auto;align-items:center;gap:12px;padding:0 24px 8px;border-bottom:1px solid rgba(255,255,255,.1);font-size:14px;color:#a7a7b8}
+.tracks-head .th-num{text-align:center}
+.tracks-head .th-clock{display:flex;width:40px;justify-content:flex-end}
+.tracks-head .th-clock .icon{width:16px;height:16px}
+.album-page .tracks td{padding:10px 24px;border-bottom:0}
+.album-page .tracks td.num{width:2rem;padding-right:0;text-align:center;color:#a7a7b8;font-variant-numeric:tabular-nums}
+.album-page .tracks td.t-main{padding-left:12px}
+.album-page .tracks strong{font-weight:600;color:#fff}
+.album-page .tracks tr.dim{opacity:1}
+.album-page .tracks tr.dim strong{color:#a7a7b8}
+.album-page .tracks tr:hover{background:rgba(255,255,255,.06)}
+.album-page .tracks tr.playing{background:rgba(239,68,68,.1)}
+.album-page .tracks tr.playing strong{color:#fca5a5}
+.album-page .tracks tr.playing:hover .n{display:inline}
+.album-page .tracks tr.playing:hover .tri{display:none}
+.row-eq{display:inline-flex;align-items:flex-end;justify-content:center;gap:3px;height:14px}
+.row-eq i{display:block;width:3px;height:14px;border-radius:2px;background:#f87171;transform-origin:bottom;animation:eq-bounce .7s ease-in-out infinite alternate}
+.row-eq i:nth-child(2){animation-delay:.18s}
+.row-eq i:nth-child(3){animation-delay:.36s}
+.t-side{display:flex;align-items:center;justify-content:flex-end;gap:8px;white-space:nowrap}
+.src-badge{border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;color:#a7a7b8}
+.t-dur{width:40px;text-align:right;color:#a7a7b8;font-variant-numeric:tabular-nums}
+.info-btn{display:flex;color:#a7a7b8}
+.info-btn:hover{color:#fff}
+.track-section{padding:20px 24px 4px;margin:0;font-size:16px;font-weight:700;color:#fff}
+.version-block{margin:0;border-top:1px solid rgba(255,255,255,.1);padding-bottom:16px}
+.version-block-head{display:flex;align-items:center;gap:16px;padding:24px 24px 8px;margin:0}
+.version-block-head .cover{width:80px;height:80px;flex:0 0 80px;aspect-ratio:1;border-radius:3px;background-color:rgba(0,0,0,.4);box-shadow:0 25px 50px rgba(0,0,0,.6)}
+.vb-text{flex:1;min-width:0}
+.version-block-head h3{margin:0;font-size:24px;font-weight:800;letter-spacing:-.01em;color:#fff}
+.vb-play{display:flex;align-items:center;justify-content:center;width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:#fff;color:#000;box-shadow:0 20px 40px rgba(0,0,0,.6);transition:transform .15s ease}
+.vb-play:hover{transform:scale(1.05)}
+.vb-play .icon{width:22px;height:22px;margin-left:2px}
+@media(max-width:900px){.hero h1{font-size:48px}.hero .cover{width:208px;height:208px;flex-basis:208px}}
+@media(max-width:760px){.album-page{margin:-8px -14px -24px}.hero{padding:16px 16px 24px}.hero-row{flex-direction:column;align-items:center;text-align:center}.hero .cover{width:176px;height:176px;flex-basis:176px}.hero h1{font-size:36px}.album-actions{padding:16px}.tracks-head{padding:0 16px 8px}.album-page .tracks td{padding:10px 16px}.src-badge,.t-dur,.tracks-head .th-clock{display:none}.version-block-head{padding:24px 16px 8px}.version-block-head .cover{width:64px;height:64px;flex-basis:64px}.track-section{padding:20px 16px 4px}.tocaveis{display:none}}
