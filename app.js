@@ -346,7 +346,7 @@ function heroHTML(name, kind, list, chips = '', cat = 'album') {
   const year = yearOf(name);
   const playable = list.filter(hasSource).length;
   return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(coverKey(cat, name))}"></div><div class="hero-veil"></div>
-    <button class="back-btn" data-home>‹ Voltar</button>
+    <button class="page-close" data-home aria-label="Fechar" title="Fechar">✕</button>
     <div class="hero-row">${coverHTML(name, '', cat)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
     <div class="hero-meta"><strong>Michael Jackson</strong>${year ? ' · ' + year : ''} · ${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div></div></div>
     <div class="album-actions"><button class="big-play" data-playall title="Tocar" aria-label="Tocar">${ICON.play}</button>

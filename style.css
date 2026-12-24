@@ -370,8 +370,13 @@ body.recents-hidden main{margin-left:4px}
 .hero{position:relative;isolate:isolate;overflow:hidden;padding:16px 24px 24px;margin:0;border-radius:0;background:transparent}
 .hero-bg{position:absolute;inset:0;transform:scale(1.25);filter:blur(28px) brightness(.8) saturate(1.5);z-index:-2;background-size:cover}
 .hero-veil{position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(64,64,64,.45),rgba(38,38,38,.6) 55%,#121212)}
-.back-btn{display:flex;align-items:center;gap:4px;min-height:36px;margin-bottom:16px;padding:6px 14px 6px 8px;border-radius:999px;background:rgba(0,0,0,.35);color:#fff;font-size:14px;font-weight:700}
-.back-btn:hover{background:rgba(0,0,0,.55)}
+/* sair da página do álbum/coletânea/pessoa: só um X pequeno no canto
+   superior direito, sem atrapalhar a foto (antes era um botão Voltar
+   em cima da capa) */
+.page-close{position:absolute;top:12px;right:12px;z-index:2;width:32px;height:32px;margin:0;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center}
+.page-close:hover{background:rgba(0,0,0,.55)}
+.hero-row{padding-right:44px}
+@media(max-width:760px){.page-close{top:8px;right:8px}.hero-row{padding-right:0}}
 .hero-row{display:flex;align-items:flex-end;gap:20px}
 .hero .cover{width:240px;height:240px;flex:0 0 240px;aspect-ratio:1;border-radius:3px;background-color:rgba(0,0,0,.4);box-shadow:0 25px 50px rgba(0,0,0,.7);font-size:34px}
 .hero-kind{font-size:14px;font-weight:600;color:rgba(255,255,255,.9)}
