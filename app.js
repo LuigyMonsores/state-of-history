@@ -138,7 +138,7 @@ function renderRecents() {
   const hidden = localStorage.getItem('soh-recents-hidden') === '1';
   document.body.classList.toggle('recents-hidden', hidden);
   const list = ids.map(id => tracks.find(t => t.id === id)).filter(Boolean);
-  $('#recents').innerHTML = `<button class="toggle" data-recents-toggle title="${hidden ? 'Mostrar' : 'Esconder'} últimos ouvidos">${hidden ? '›' : '‹'}</button>
+  $('#recents').innerHTML = `<button class="toggle" data-recents-toggle aria-expanded="${!hidden}" title="${hidden ? 'Mostrar' : 'Esconder'} últimos ouvidos">‹</button>
     <div class="clock" title="Últimos ouvidos">${ICON.clock}</div>` +
     list.map(t => `<button class="recent" data-recent="${t.id}" aria-label="${esc(t.title)}">${coverHTML(split(t.album)[0] || t.title)}<span class="balloon">${esc(t.title)}</span></button>`).join('');
   hydrateCovers($('#recents'));
@@ -221,9 +221,18 @@ function singleCard(t) {
 }
 const rowQueue = list => list.map(shownTrack).filter(t => tracks.some(x => x.id === t.id));
 
+/* troca de página com transição suave (fade + deslize), retrigger a cada navegação */
+function setView(html, dir = 'forward') {
+  const view = $('#view');
+  view.innerHTML = html;
+  view.classList.remove('view-enter', 'view-enter-back');
+  void view.offsetWidth; /* reinicia a animação */
+  view.classList.add(dir === 'back' ? 'view-enter-back' : 'view-enter');
+}
+
 function home() {
   document.body.classList.add('on-home');
-  $('#view').innerHTML = `
+  setView(`
     <div class="artist-pill">Michael Jackson</div>
     <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : ''); }).join('')}</div>
     <h2>Singles</h2><div class="row">${singles.map(singleCard).join('')}</div>
@@ -231,17 +240,17 @@ function home() {
     <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compTracks(c.name)[0]; return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : ''); }).join('')}</div>
     <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id)).join('')}</div>
     <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true); }).join('')}</div>
-    <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true); }).join('')}</div>`;
+    <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true); }).join('')}</div>`, 'back');
   hydrateCovers();
 }
 function detail(name, sub, list) {
   document.body.classList.remove('on-home');
   currentList = list;
-  $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
+  setView(`<button class="chip" data-home>← Voltar</button>
     <div class="hero"><div class="hero-bg" data-cover="${esc(name)}"></div>${coverHTML(name)}<div><div class="muted">${esc(sub)}</div><h1>${esc(name)}</h1>
     <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
     <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button></p></div></div>
-    ${trackRows(list)}`;
+    ${trackRows(list)}`);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 const versionLabel = v => v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v;
@@ -257,13 +266,13 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
     const excl = editionTracks(v).filter(t => !list.some(x => x.id === t.id));
     return excl.length ? `<button class="chip" data-version-chip="${esc(v)}">${esc(versionLabel(v))}</button>` : '';
   }).join('');
-  $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button>
+  setView(`<button class="chip" data-home>← Voltar</button>
     <div class="hero"><div class="hero-bg" data-cover="${esc(versionName)}"></div>${coverHTML(versionName)}<div><div class="muted">Álbum</div><h1>${esc(versionLabel(versionName))}</h1>
     <div class="muted">Michael Jackson · ${list.length} músicas · ${list.filter(hasSource).length} na sua coleção</div>
     <p><button class="btn" data-playall>${ICON.playSmall} Tocar</button> <button class="chip" data-shuffleall title="Aleatório">${ICON.shuffle}</button></p></div></div>
     ${chips ? `<div class="version-chips">${chips}</div>` : ''}
     ${trackRows(list)}
-    <div id="version-blocks"></div>`;
+    <div id="version-blocks"></div>`);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 function renderVersionBlocks() {
@@ -632,9 +641,13 @@ document.addEventListener('click', async e => {
   if (playBlock && albumState) { const excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); const pool = excl.filter(hasSource); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
   const version = e.target.closest('[data-version]');
   if (version) { $('#modal').hidden = true; albumDetail(baseAlbumOf(version.dataset.version), version.dataset.version); return; }
-  if (e.target.closest('[data-recents-toggle]')) {
-    localStorage.setItem('soh-recents-hidden', document.body.classList.contains('recents-hidden') ? '0' : '1');
-    renderRecents(); return;
+  const recToggle = e.target.closest('[data-recents-toggle]');
+  if (recToggle) {
+    const nowHidden = document.body.classList.toggle('recents-hidden');
+    localStorage.setItem('soh-recents-hidden', nowHidden ? '1' : '0');
+    recToggle.setAttribute('aria-expanded', String(!nowHidden));
+    recToggle.title = (nowHidden ? 'Mostrar' : 'Esconder') + ' últimos ouvidos';
+    return;
   }
   const recent = e.target.closest('[data-recent]');
   if (recent) { playTrack(tracks.find(t => t.id === recent.dataset.recent)); return; }

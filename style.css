@@ -286,3 +286,28 @@ body.recents-hidden main{margin-left:8px}
 @media(max-width:760px){.picker-sheet .version-card{width:min(144px,calc((96vw - 24px - (var(--n,3) - 1) * 10px) / var(--n,3)));max-width:144px}.picker-sheet .versions{gap:10px}.picker-sheet .version-card .cover{max-width:120px}}
 .blur-row{display:flex;align-items:center;gap:14px;margin:16px 0}
 .blur-row input[type=range]{flex:1;max-width:420px;accent-color:#fff}
+
+/* animações suaves: barra de recentes deslizando e transição entre páginas */
+#recents{transition:width .34s cubic-bezier(.2,.8,.25,1)}
+#recents .toggle{transition:transform .34s cubic-bezier(.2,.8,.25,1),color .15s ease;line-height:1}
+body.recents-hidden #recents .toggle{transform:rotate(180deg)}
+#recents .clock,#recents .recent{transition:opacity .22s ease,transform .34s cubic-bezier(.2,.8,.25,1),visibility 0s}
+body.recents-hidden #recents .clock{display:flex;opacity:0;transform:translateX(-16px);pointer-events:none;visibility:hidden;transition:opacity .18s ease,transform .34s cubic-bezier(.2,.8,.25,1),visibility 0s linear .34s}
+body.recents-hidden #recents .recent{display:block;opacity:0;transform:translateX(-16px);pointer-events:none;visibility:hidden;transition:opacity .18s ease,transform .34s cubic-bezier(.2,.8,.25,1),visibility 0s linear .34s}
+@keyframes view-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes view-in-back{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+#view.view-enter{animation:view-in .32s cubic-bezier(.2,.8,.25,1) both}
+#view.view-enter-back{animation:view-in-back .3s cubic-bezier(.2,.8,.25,1) both}
+#view.view-enter .hero,#view.view-enter-back .hero{animation:rise-in .38s cubic-bezier(.2,.8,.25,1) both}
+#view.view-enter .version-chips{animation:rise-in .38s ease .05s both}
+#view.view-enter .tracks tbody tr{animation:rise-in .34s ease both}
+#view.view-enter .tracks tbody tr:nth-child(2){animation-delay:.02s}
+#view.view-enter .tracks tbody tr:nth-child(3){animation-delay:.04s}
+#view.view-enter .tracks tbody tr:nth-child(4){animation-delay:.06s}
+#view.view-enter .tracks tbody tr:nth-child(5){animation-delay:.08s}
+#view.view-enter .tracks tbody tr:nth-child(6){animation-delay:.1s}
+#view.view-enter .tracks tbody tr:nth-child(7){animation-delay:.12s}
+#view.view-enter .tracks tbody tr:nth-child(8){animation-delay:.14s}
+#view.view-enter .tracks tbody tr:nth-child(n+9){animation-delay:.16s}
+.version-block{animation:rise-in .32s cubic-bezier(.2,.8,.25,1) both}
+@media(prefers-reduced-motion:reduce){#recents,#recents .toggle,#recents .clock,#recents .recent,body.recents-hidden #recents .clock,body.recents-hidden #recents .recent{transition:none}#view.view-enter,#view.view-enter-back,#view.view-enter .hero,#view.view-enter-back .hero,#view.view-enter .version-chips,#view.view-enter .tracks tbody tr,.version-block{animation:none}}
