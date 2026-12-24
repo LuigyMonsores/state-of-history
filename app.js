@@ -653,7 +653,106 @@ function statsAggregate(period) {
     totalSeconds: trackList.reduce((n, x) => n + x.seconds, 0),
   };
 }
-function openStats(period = statsPeriod) {
+/* calendário das estatísticas: passar o mouse sobre um dia mostra
+   quais músicas foram ouvidas nele (dados por dia já guardados) */
+let statsCalCursor = null; /* {y, m} mês exibido; null = mês atual */
+let statsCalDay = null; /* dia selecionado no painel, 'AAAA-MM-DD' */
+const MONTHS_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const WEEKDAYS_PT = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira',
+  'quinta-feira', 'sexta-feira', 'sábado'];
+const calKey = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+function statsDayEntries(key) {
+  return Object.entries(statsData.days[key] || {})
+    .map(([id, e]) => ({ track: byId(id), plays: e.p || 0, seconds: e.s || 0 }))
+    .filter(x => x.track && (x.plays > 0 || x.seconds > 0))
+    .sort((a, b) => b.plays - a.plays || b.seconds - a.seconds);
+}
+function statsDayPanelHTML(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  const entries = statsDayEntries(key);
+  const plays = entries.reduce((n, x) => n + x.plays, 0);
+  const seconds = entries.reduce((n, x) => n + x.seconds, 0);
+  const weekday = WEEKDAYS_PT[new Date(y, m - 1, d).getDay()];
+  return `<div class="cal-panel-head"><strong>${d} de ${MONTHS_PT[m - 1]} de ${y}</strong>
+      <span class="muted">${weekday}${key === statsDayKey() ? ' · hoje' : ''}</span></div>
+    ${entries.length ? `<p class="muted cal-panel-sum">${entries.length} ${entries.length === 1 ? 'música' : 'músicas'} · ${fmtPlays(plays)} · ${fmtListen(seconds)} ouvidos</p>
+    <div class="cal-panel-list">${entries.map(x => `
+      <button class="cal-track" data-statstrack="${x.track.id}" title="Tocar ${esc(x.track.title)}">
+        ${coverHTML(split(x.track.album)[0] || x.track.title, 'small', 'album')}
+        <span class="stat-main"><strong>${qual(x.track.title)}</strong>
+          <span class="muted">${esc(primaryAlbumLabel(x.track))}</span></span>
+        <span class="stat-meta"><strong>${fmtPlays(x.plays)}</strong><span class="muted">${fmtListen(x.seconds)}</span></span>
+      </button>`).join('')}</div>`
+    : '<p class="muted">Nenhuma música ouvida neste dia.</p>'}`;
+}
+function statsCalendarHTML() {
+  const now = new Date();
+  if (!statsCalCursor) statsCalCursor = { y: now.getFullYear(), m: now.getMonth() };
+  const { y, m } = statsCalCursor;
+  const today = statsDayKey();
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const offset = new Date(y, m, 1).getDay();
+  const perDay = new Map();
+  let maxSeconds = 0, lastWithData = null;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const entries = statsDayEntries(calKey(y, m, d));
+    if (!entries.length) continue;
+    const seconds = entries.reduce((n, x) => n + x.seconds, 0);
+    perDay.set(d, { plays: entries.reduce((n, x) => n + x.plays, 0), seconds, tracks: entries.length });
+    maxSeconds = Math.max(maxSeconds, seconds);
+    lastWithData = calKey(y, m, d);
+  }
+  if (!statsCalDay || !statsCalDay.startsWith(calKey(y, m, 1).slice(0, 7)))
+    statsCalDay = (y === now.getFullYear() && m === now.getMonth()) ? today : (lastWithData || calKey(y, m, 1));
+  const isCurrentMonth = y === now.getFullYear() && m === now.getMonth();
+  const cells = [];
+  for (let i = 0; i < offset; i++) cells.push('<span class="cal-blank"></span>');
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = calKey(y, m, d);
+    const info = perDay.get(d);
+    const future = key > today;
+    const alpha = info ? (maxSeconds > 0 ? 0.16 + 0.58 * (info.seconds / maxSeconds) : 0.3) : 0;
+    cells.push(`<button class="cal-day${info ? ' has-data' : ''}${key === today ? ' today' : ''}${key === statsCalDay ? ' selected' : ''}${future ? ' future' : ''}"
+      data-calday="${key}" ${future ? 'disabled' : ''}
+      ${info ? `style="background:rgba(227,6,19,${alpha.toFixed(2)})"` : ''}
+      aria-label="${d} de ${MONTHS_PT[m]} de ${y}${info ? `, ${info.tracks} ${info.tracks === 1 ? 'música ouvida' : 'músicas ouvidas'}` : ', nenhuma música ouvida'}">
+      <span class="cal-num">${d}</span>${info ? `<span class="cal-plays">${info.plays}×</span>` : ''}</button>`);
+  }
+  return `<h3 class="stats-title">Calendário</h3>
+    <p class="muted cal-hint">Passe o mouse sobre um dia para ver quais músicas você escutou nele. Quanto mais vermelho, mais tempo ouvido.</p>
+    <div class="stats-cal-wrap">
+      <div class="stats-cal">
+        <div class="cal-head">
+          <button class="cal-nav" data-calnav="-1" aria-label="Mês anterior" title="Mês anterior">‹</button>
+          <strong>${MONTHS_PT[m][0].toUpperCase() + MONTHS_PT[m].slice(1)} de ${y}</strong>
+          <button class="cal-nav" data-calnav="1" aria-label="Próximo mês" title="Próximo mês" ${isCurrentMonth ? 'disabled' : ''}>›</button>
+          ${isCurrentMonth && statsCalDay === today ? '' : '<button class="chip cal-today-btn" data-caltoday>Hoje</button>'}
+        </div>
+        <div class="cal-week">${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'].map(w => `<span>${w}</span>`).join('')}</div>
+        <div class="cal-grid">${cells.join('')}</div>
+      </div>
+      <aside class="cal-panel" id="stats-day-panel" aria-live="polite">${statsDayPanelHTML(statsCalDay)}</aside>
+    </div>`;
+}
+function wireStatsCalendar() {
+  const panel = $('#stats-day-panel');
+  if (!panel) return;
+  document.querySelectorAll('.cal-day:not(:disabled)').forEach(btn => {
+    const show = () => {
+      if (statsCalDay === btn.dataset.calday) return;
+      statsCalDay = btn.dataset.calday;
+      document.querySelectorAll('.cal-day.selected').forEach(el => el.classList.remove('selected'));
+      btn.classList.add('selected');
+      panel.innerHTML = statsDayPanelHTML(statsCalDay);
+      hydrateCovers(panel);
+    };
+    btn.addEventListener('mouseenter', show);
+    btn.addEventListener('focus', show);
+    btn.addEventListener('click', show);
+  });
+}
+function openStats(period = statsPeriod, keepScroll = false) {
   statsPeriod = period;
   const agg = statsAggregate(period);
   const topTracks = agg.trackList.slice(0, 10);
@@ -671,6 +770,7 @@ function openStats(period = statsPeriod) {
   }
   const maxDay = Math.max(1, ...days14.map(d => d.seconds));
   const modal = $('#modal');
+  const prevScroll = keepScroll ? modal.querySelector('.sheet')?.scrollTop : null;
   modal.innerHTML = `<div class="sheet stats-sheet"><button class="chip" data-close>✕ Fechar</button>
     <h2>Estatísticas</h2>
     <p class="muted">O que você mais ouviu neste navegador. Reprodução conta quando a faixa começa a tocar; o tempo é o tempo real ouvido. Prévia do hover não conta.</p>
@@ -714,12 +814,14 @@ function openStats(period = statsPeriod) {
       <div class="chart-col" title="${d.key.split('-').reverse().join('/')} · ${fmtListen(d.seconds)}">
         <div class="chart-bar${d.today ? ' today' : ''}" style="height:${Math.max(2, d.seconds / maxDay * 100)}%"></div>
         <span>${d.day}</span></div>`).join('')}</div>`}
+    ${statsCalendarHTML()}
     <div class="stats-danger" id="stats-danger">
       <button class="btn ghost danger" data-clearstats>Apagar estatísticas</button>
       <span class="muted">Apaga só os dados de audição deste navegador — arquivos, notas, playlists e últimos ouvidos ficam.</span>
     </div>
   </div>`;
-  modal.hidden = false; hydrateCovers(modal);
+  modal.hidden = false; hydrateCovers(modal); wireStatsCalendar();
+  if (prevScroll != null) modal.querySelector('.sheet').scrollTop = prevScroll;
 }
 
 /* ---------- playlists ---------- */
@@ -1416,6 +1518,20 @@ document.addEventListener('click', async e => {
   if (e.target.id === 'modal') { closeModal(); return; }
   const statsPeriodBtn = e.target.closest('[data-statsperiod]');
   if (statsPeriodBtn) { openStats(statsPeriodBtn.dataset.statsperiod); return; }
+  const calNav = e.target.closest('[data-calnav]');
+  if (calNav && !calNav.disabled) {
+    if (!statsCalCursor) { const n = new Date(); statsCalCursor = { y: n.getFullYear(), m: n.getMonth() }; }
+    const next = new Date(statsCalCursor.y, statsCalCursor.m + Number(calNav.dataset.calnav), 1);
+    statsCalCursor = { y: next.getFullYear(), m: next.getMonth() };
+    statsCalDay = null;
+    openStats(statsPeriod, true); return;
+  }
+  if (e.target.closest('[data-caltoday]')) {
+    const n = new Date();
+    statsCalCursor = { y: n.getFullYear(), m: n.getMonth() };
+    statsCalDay = statsDayKey();
+    openStats(statsPeriod, true); return;
+  }
   if (e.target.closest('[data-clearstats]')) {
     $('#stats-danger').innerHTML = `<strong>Apagar todas as estatísticas?</strong>
       <button class="btn danger" data-clearstats-confirm>Apagar</button>
