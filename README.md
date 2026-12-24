@@ -10,31 +10,28 @@ incluindo demos, snippets, remixes e demais versões no catálogo.
   gravadoras ou com qualquer detentor de direitos.
 - Este repositório contém código, informações factuais (nomes de
   faixas, álbuns, anos e créditos) e as artes do projeto (capas, fotos
-  e clipe de fundo). **Nenhuma música, link ou acesso pessoal** vem
+  e clipe de fundo). **Nenhuma música ou acesso pessoal** vem
   embutido: as faixas são colocadas por cada pessoa.
 - **Cada pessoa é responsável pelo conteúdo que colocar** na sua cópia:
-  use apenas arquivos e links que você tem o direito de usar.
+  use apenas arquivos que você tem o direito de usar.
 - Este projeto não ensina nem facilita pirataria.
 
 ## Como usar
 
 1. Abra o `index.html` (ou o link do GitHub Pages, abaixo).
 2. Clique na engrenagem **⚙** para montar a sua coleção: em cada faixa,
-   upe o arquivo de áudio (o jeito garantido), cole um link direto de
-   áudio, ou cole o link do **arquivo** no seu Google Drive — não da
-   pasta — compartilhado como “qualquer pessoa com o link”. Atenção: o
-   Google pode bloquear link do Drive tocando em outro site, então essa
-   opção nem sempre funciona; se não tocar, upe o arquivo. Use os
-   filtros (Todas / Sem arquivo / Com arquivo) e a busca para achar as
-   faixas.
+   upe o arquivo de áudio local, um por um ou vários de uma vez pelo
+   botão **Upar várias faixas de uma vez** (nome separado por espaços,
+   como `Billie Jean.mp3`). Use os filtros (Todas / Sem arquivo / Com
+   arquivo) e a busca para achar as faixas.
 3. As capas e fotos já vêm com o projeto. Nas páginas de
    álbum/coletânea/pessoa, o botão **Adicionar capa** troca pela sua.
-4. Tudo (links, uploads, capas, notas em estrelas e últimos ouvidos)
+4. Tudo (uploads, capas, notas em estrelas e últimos ouvidos)
    fica guardado **só no seu navegador** — nada é enviado para servidor
    nenhum. Limpar os dados do navegador apaga a sua coleção local.
 
 Faixas sem arquivo aparecem esmaecidas como “ainda não está na sua
-coleção” e não tocam até você adicionar a sua fonte.
+coleção” e não tocam até você upar o arquivo.
 
 Na aba **Videoclipes** das configurações ficam todos os videoclipes,
 um por faixa, para upar cada um (ou vários de uma vez pelo nome com

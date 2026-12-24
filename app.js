@@ -1,8 +1,8 @@
 'use strict';
 /* State of HIStory — versão completa visual.
-   Capas, fotos e clipe de fundo acompanham o projeto; nenhum áudio,
-   link ou ID pessoal vem embutido: cada pessoa coloca as próprias
-   faixas na engrenagem de configurações, guardadas só no navegador dela. */
+   Capas, fotos e clipe de fundo acompanham o projeto; nenhum áudio
+   ou ID pessoal vem embutido: cada pessoa upa os próprios arquivos
+   na engrenagem de configurações, guardados só no navegador dela. */
 const { albums, compilations, tracks } = window.CATALOG;
 const BUNDLED_COVERS = window.COVERS || {};
 const $ = (s, el=document) => el.querySelector(s);
@@ -40,7 +40,7 @@ async function idb(op, key, val) {
     rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
   });
 }
-const links = JSON.parse(localStorage.getItem('soh-links') || '{}');       // trackId -> url colada
+localStorage.removeItem('soh-links'); // opção antiga de link: não vale mais, só arquivo local upado
 const ratings = JSON.parse(localStorage.getItem('soh-ratings') || '{}');   // trackId -> 0.5..5
 const uploads = new Set(JSON.parse(localStorage.getItem('soh-uploads') || '[]'));
 const durations = JSON.parse(localStorage.getItem('soh-durations') || '{}'); // trackId -> segundos do arquivo da pessoa
@@ -90,7 +90,7 @@ async function materializeLegacyCover(name, exceptKey) {
   await idb('delete', 'cover:' + name).catch(() => {});
   covers.delete(name); coverURLs.forEach((u, k) => { if (splitCoverKey(k)[1] === name) coverURLs.delete(k); });
 }
-const hasSource = t => Boolean(links[t.id] || uploads.has(t.id));
+const hasSource = t => uploads.has(t.id);
 
 /* ---------- placeholders ---------- */
 const PALETTES = [['#7c2d12','#f59e0b'],['#111827','#e5e7eb'],['#7f1d1d','#ef4444'],['#713f12','#facc15'],
@@ -446,19 +446,6 @@ function searchView(q) {
 /* ---------- player ---------- */
 const audio = $('#audio');
 let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = 0, objectURL = null, currentId = null;
-/* Link do Drive: extrai o ID do arquivo (não de pasta) e monta o
-   download direto. O endereço antigo (drive.google.com/uc) devolve a
-   página de confirmação antivírus em arquivo grande; o
-   drive.usercontent com confirm=t entrega o arquivo. Mesmo assim o
-   Google pode bloquear a reprodução embutida em outro site (403) —
-   por isso o aviso nas configurações e a mensagem de erro no player:
-   upar o arquivo é o jeito garantido. */
-function driveURL(url) {
-  const m = String(url || '').match(/(?:drive|docs)\.google\.com\/(?:file\/d\/|open\?[^#]*\bid=|uc\?[^#]*\bid=)([\w-]+)/)
-    || String(url || '').match(/drive\.usercontent\.google\.com\/download\?[^#]*\bid=([\w-]+)/);
-  return m ? `https://drive.usercontent.google.com/download?id=${m[1]}&export=download&confirm=t` : url;
-}
-const isDriveLink = url => /(?:drive|docs)\.google\.com\/|drive\.usercontent\.google\.com\//.test(String(url || ''));
 async function playTrack(t, list) {
   if (!hasSource(t)) { openSettings(t.title); return; }
   queue = (list || currentList).filter(hasSource);
@@ -471,16 +458,19 @@ async function load(t) {
     const blob = await idb('get', 'audio:' + t.id).catch(() => null);
     if (blob) { objectURL = URL.createObjectURL(blob); audio.src = objectURL; }
   }
-  if (!objectURL) audio.src = driveURL(links[t.id]);
+  if (!objectURL) audio.removeAttribute('src');
   currentId = t.id; $('#player').classList.remove('empty'); stopPreview();
   $('#now-title').textContent = t.title;
-  $('#now-album').textContent = split(t.album)[0] || t.era || '';
+  $('#now-album').textContent = objectURL ? (split(t.album)[0] || t.era || '')
+    : 'Arquivo não encontrado neste navegador — upe de novo na engrenagem.';
   const nc = $('#now-cover'); nc.outerHTML = coverHTML(split(t.album)[0] || t.title, 'small', 'album').replace('class="cover', 'id="now-cover" class="cover');
   hydrateCovers($('.player'));
-  audio.play().catch(() => {});
+  if (objectURL) audio.play().catch(() => {});
   updateBgSync();
-  const recents = JSON.parse(localStorage.getItem('soh-recents') || '[]').filter(id => id !== t.id);
-  recents.unshift(t.id); save('soh-recents', recents.slice(0, 50)); renderRecents();
+  if (objectURL) {
+    const recents = JSON.parse(localStorage.getItem('soh-recents') || '[]').filter(id => id !== t.id);
+    recents.unshift(t.id); save('soh-recents', recents.slice(0, 50)); renderRecents();
+  }
 }
 const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
 audio.addEventListener('loadedmetadata', () => { if (currentId && isFinite(audio.duration) && audio.duration > 0) { durations[currentId] = Math.round(audio.duration); save('soh-durations', durations); document.querySelectorAll(`tr[data-track="${currentId}"] .t-dur`).forEach(el => el.textContent = fmt(audio.duration)); } });
@@ -490,12 +480,7 @@ audio.addEventListener('timeupdate', () => {
 });
 audio.addEventListener('error', () => {
   if (!currentId || !audio.src) return;
-  const link = links[currentId];
-  $('#now-album').textContent = link && !objectURL
-    ? (isDriveLink(link)
-      ? 'Não consegui tocar este link do Drive — confira se é o arquivo (não a pasta) e se está como “qualquer pessoa com o link”. O Google pode bloquear link do Drive em outro site; upar o arquivo na engrenagem é o jeito garantido.'
-      : 'Não consegui tocar este link — confira se ele aponta direto para um áudio que o navegador toca (MP3, M4A, OGG, WAV, FLAC).')
-    : 'Não consegui tocar este arquivo neste navegador.';
+  $('#now-album').textContent = 'Não consegui tocar este arquivo neste navegador.';
 });
 audio.addEventListener('play', () => { $('#play').innerHTML = ICON.pause; document.querySelectorAll('tr[data-track]').forEach(r => r.classList.toggle('playing', r.dataset.track === currentId)); });
 audio.addEventListener('pause', () => $('#play').innerHTML = ICON.play);
@@ -673,9 +658,9 @@ function renderSettingsTab() {
 function renderTrackSettings() {
   const types = [...new Set(tracks.map(t => t.type).filter(Boolean))].sort();
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão os <strong>áudios</strong>: upe o arquivo de cada faixa (o jeito garantido), cole um link direto de áudio, ou cole o link do <strong>arquivo</strong> no seu Google Drive — não da pasta — compartilhado como “qualquer pessoa com o link”. Sendo sincero: o Google pode bloquear link do Drive tocando em outro site, então essa opção nem sempre funciona; se não tocar, upe o arquivo.</p>
+    <p class="notice">Aqui vão os <strong>áudios</strong>: upe o arquivo local de cada faixa, um por um ou vários de uma vez pelo botão de lote abaixo. Os arquivos ficam guardados só neste navegador.</p>
     ${bulkBoxHTML('tracks')}
-    <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo'],['mine','Link ou upload meu']]
+    <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo']]
       .map(([v, l]) => `<button class="chip ${setFilter === v ? 'on' : ''}" data-filter="${v}">${l}</button>`).join('')}
       <select id="set-type"><option value="">Tipo: todos</option>${types.map(t => `<option ${t === setType ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <input type="search" id="set-search" placeholder="Buscar faixa…" value="${esc(setQuery)}"></p>
@@ -690,12 +675,11 @@ function renderSettings() {
     (!q || [t.title, t.album, t.id].join(' ').toLowerCase().includes(q)) &&
     (!setType || t.type === setType) &&
     (setFilter === 'all' || (setFilter === 'missing' && !hasSource(t)) ||
-     (setFilter === 'have' && hasSource(t)) || (setFilter === 'mine' && hasSource(t))));
+     (setFilter === 'have' && hasSource(t))));
   $('#set-list').innerHTML = `<p class="muted">${list.length} faixas</p>` + list.slice(0, 300).map(t => `
     <div class="set-row">
-      <div><strong>${qual(t.title)}</strong><div class="muted">${esc(split(t.album)[0] || t.era)}${t.type ? ' · ' + esc(t.type) : ''} · ${uploads.has(t.id) ? 'upload seu' : links[t.id] ? 'link seu' : 'sem arquivo'}</div></div>
-      <input type="text" placeholder="Link do Drive ou do áudio" value="${esc(links[t.id] || '')}" data-link="${t.id}">
-      <label class="file">Upar áudio<input type="file" accept="audio/*" data-audiofile="${t.id}"></label>
+      <div><strong>${qual(t.title)}</strong><div class="muted">${esc(split(t.album)[0] || t.era)}${t.type ? ' · ' + esc(t.type) : ''} · ${uploads.has(t.id) ? 'arquivo seu' : 'sem arquivo'}</div></div>
+      <label class="file">${uploads.has(t.id) ? 'Trocar áudio' : 'Upar áudio'}<input type="file" accept="audio/*" data-audiofile="${t.id}"></label>
       ${hasSource(t) ? `<button class="btn ghost" data-remove="${t.id}">Remover</button>` : '<span></span>'}
     </div>`).join('') + (list.length > 300 ? '<p class="muted">Mostrando 300 — refine a busca.</p>' : '');
 }
@@ -976,7 +960,7 @@ async function bulkTracks(files) {
     const replaced = hasSource(m.item);
     await idb('put', 'audio:' + m.item.id, file);
     uploads.add(m.item.id);
-    applied.push(`${esc(file.name)} → ${esc(m.item.id)} ${esc(m.item.title)}${replaced ? ' (substituiu a fonte anterior)' : ''}`);
+    applied.push(`${esc(file.name)} → ${esc(m.item.id)} ${esc(m.item.title)}${replaced ? ' (substituiu o arquivo anterior)' : ''}`);
   }
   save('soh-uploads', [...uploads]);
   batchResultHTML('tracks', applied, ambiguous, unknown);
@@ -1109,7 +1093,6 @@ document.addEventListener('click', async e => {
   const remove = e.target.closest('[data-remove]');
   if (remove) {
     const id = remove.dataset.remove;
-    delete links[id]; save('soh-links', links);
     uploads.delete(id); save('soh-uploads', [...uploads]);
     await idb('delete', 'audio:' + id).catch(() => {});
     renderSettings(); return;
@@ -1181,12 +1164,6 @@ document.addEventListener('click', async e => {
     if (t && t.placeholder) openSettings(t.title); else if (t) playTrack(t); }
 });
 document.addEventListener('change', async e => {
-  const link = e.target.closest('[data-link]');
-  if (link) {
-    const v = link.value.trim();
-    if (v) links[link.dataset.link] = v; else delete links[link.dataset.link];
-    save('soh-links', links); renderSettings(); return;
-  }
   const audioFile = e.target.closest('[data-audiofile]');
   if (audioFile && audioFile.files[0]) {
     await idb('put', 'audio:' + audioFile.dataset.audiofile, audioFile.files[0]);
@@ -1300,7 +1277,7 @@ document.addEventListener('wheel', e => {
   if (row.scrollWidth > row.clientWidth) { row.scrollBy({ left: e.deltaY, behavior: 'smooth' }); e.preventDefault(); }
 }, { passive: false });
 
-/* prévia do refrão no hover (só com fonte da própria pessoa e nada tocando) */
+/* prévia do refrão no hover (só com arquivo da própria pessoa e nada tocando) */
 const previewAudio = $('#preview'); let previewTimer = null, previewCard = null;
 function stopPreview() { clearTimeout(previewTimer); previewAudio.pause(); previewAudio.removeAttribute('src'); $('#preview-pill').hidden = true; if (previewCard) previewCard.classList.remove('previewing'); previewCard = null; }
 document.addEventListener('mouseover', e => {
@@ -1312,7 +1289,7 @@ document.addEventListener('mouseover', e => {
   previewTimer = setTimeout(async () => {
     if (!audio.paused) return;
     if (uploads.has(t.id)) { const blob = await idb('get', 'audio:' + t.id).catch(() => null); if (blob) previewAudio.src = URL.createObjectURL(blob); }
-    if (!previewAudio.src) previewAudio.src = driveURL(links[t.id]);
+    if (!previewAudio.src) return;
     const STARTS = { "Don't Stop 'Til You Get Enough": 69, 'Billie Jean': 82, 'Smooth Criminal': 47, 'Remember the Time': 50, "They Don't Care About Us": 63, 'Blood on the Dance Floor': 85, 'You Rock My World': 111, 'Hold My Hand': 49, 'Chicago': 20 };
     previewAudio.onloadedmetadata = () => { previewAudio.currentTime = Math.min(STARTS[t.title] || 45, Math.max(0, previewAudio.duration - 21)); };
     previewAudio.volume = 0; previewAudio.play().then(() => { previewCard = card; card.classList.add('previewing'); $('#preview-pill').hidden = true; const fade = setInterval(() => { previewAudio.volume = Math.min(0.85, previewAudio.volume + 0.08); if (previewAudio.volume >= 0.85) clearInterval(fade); }, 120); setTimeout(stopPreview, 20000); }).catch(() => { const pill = $('#preview-pill'); const r = card.querySelector('.cover-wrap').getBoundingClientRect(); pill.textContent = 'Clique para ativar a prévia'; pill.style.left = (r.left + 8) + 'px'; pill.style.top = (r.bottom - 40) + 'px'; pill.hidden = false; });

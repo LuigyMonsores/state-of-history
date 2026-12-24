@@ -27,7 +27,7 @@ h2{margin:30px 0 12px;font-size:24px}
 #modal{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:18px}
 #modal[hidden]{display:none}.sheet{background:#16161f;border-radius:16px;max-width:920px;width:100%;max-height:88vh;overflow:auto;padding:24px}
 .sheet h2{margin-top:0}.sheet input[type=text],.sheet input[type=search],.sheet select{background:#0f0f16;border:1px solid #33334a;color:#fff;border-radius:8px;padding:9px 12px;font:inherit}
-.set-row{display:grid;grid-template-columns:1fr 260px auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #232333}
+.set-row{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #232333}
 .btn{background:#fff;color:#000;border-radius:999px;padding:8px 16px;font-weight:700}.btn.ghost{background:#262637;color:#fff}
 label.file{cursor:pointer;background:#262637;border-radius:999px;padding:8px 14px;white-space:nowrap}label.file input{display:none}
 .notice{background:#1d1d2b;border-radius:10px;padding:14px 16px;color:#d8d8e6;line-height:1.5}
