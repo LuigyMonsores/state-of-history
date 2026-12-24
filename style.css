@@ -496,3 +496,10 @@ body.sync-clip #bg-video{display:block;object-position:center;transform:scale(1.
 body.sync-clip:not(.on-home) #bg-veil{background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(18,18,18,.66) 34%,rgba(18,18,18,.92) 64%,#121212 86%)}
 body.sync-clip .album-page{background:transparent}
 @media(max-width:760px){.video-actions{align-items:flex-start;flex-direction:row}}
+
+/* barra de recentes um pouquinho mais estreita, ícones/capas um pouquinho menores */
+#recents{width:64px;padding:8px 5px;gap:7px}
+#recents .recent{width:42px;height:42px;flex:0 0 42px}
+#recents .recent .cover{width:42px;height:42px}
+#recents .recent .balloon{left:50px}
+#recents .clock .icon{width:18px;height:18px}
