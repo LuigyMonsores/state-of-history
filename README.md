@@ -18,7 +18,7 @@ incluindo demos, snippets, remixes e demais versões no catálogo.
 
 ## Como usar
 
-1. Abra o `index.html` (ou o link do GitHub Pages, abaixo).
+1. Abra o site (ou o `index.html`).
 2. Clique na engrenagem **⚙** para montar a sua coleção: em cada faixa,
    upe o arquivo de áudio local, um por um ou vários de uma vez pelo
    botão **Upar várias faixas de uma vez** (nome separado por espaços,
@@ -53,18 +53,6 @@ traços, como `billie-jean.mp4`). Com **“Música em sincronia em tempo
 real com o fundo”** ligado, quando a faixa daquele clipe toca, o fundo
 vira o clipe dela na mesma posição da música — pausa e avanço
 acompanham; sem clipe para a faixa, o fundo segue na rotação normal.
-
-## Como publicar no GitHub Pages
-
-1. Crie um repositório novo no GitHub (por exemplo, `state-of-history`).
-2. Suba todos os arquivos desta pasta para o repositório (arrastar e
-   soltar na página do repositório funciona).
-3. No repositório, vá em **Settings → Pages** e, em “Build and
-   deployment”, escolha **Deploy from a branch**, branch `main`, pasta
-   `/ (root)`. Salve.
-4. Aguarde cerca de um minuto e abra o link que o GitHub mostrar
-   (`https://SEU-USUARIO.github.io/state-of-history/`). Depois de cada
-   atualização, recarregue com **Ctrl+Shift+R** para furar o cache.
 
 ## Estrutura
 
