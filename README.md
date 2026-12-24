@@ -26,12 +26,22 @@ incluindo demos, snippets, remixes e demais versões no catálogo.
    arquivo) e a busca para achar as faixas.
 3. As capas e fotos já vêm com o projeto. Nas páginas de
    álbum/coletânea/pessoa, o botão **Adicionar capa** troca pela sua.
-4. Tudo (uploads, capas, notas em estrelas e últimos ouvidos)
+4. Tudo (uploads, capas, notas em estrelas, últimos ouvidos,
+   playlists e estatísticas de audição)
    fica guardado **só no seu navegador** — nada é enviado para servidor
    nenhum. Limpar os dados do navegador apaga a sua coleção local.
 
 Faixas sem arquivo aparecem esmaecidas como “ainda não está na sua
 coleção” e não tocam até você upar o arquivo.
+
+O botão de **estatísticas** (ao lado do de informações) mostra o que
+você mais ouviu — músicas, álbuns, eras, tempo total e os últimos
+14 dias, por período (tudo, 30 dias, 7 dias ou hoje) — com opção de
+apagar os dados. As **playlists** ficam na tela inicial, em
+**Suas playlists**: crie uma, adicione faixas pelo botão **+** ao lado
+de cada música (ou o álbum inteiro pelo **+ Playlist** dentro dele),
+reordene com as setinhas e toque em ordem ou no aleatório. Tudo fica
+guardado só no seu navegador.
 
 Na aba **Videoclipes** das configurações ficam todos os videoclipes,
 um por faixa, para upar cada um (ou vários de uma vez pelo nome com
