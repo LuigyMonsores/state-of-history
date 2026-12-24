@@ -333,3 +333,10 @@ body.recents-hidden main{margin-left:4px}
 /* títulos das seções perfeitamente alinhados com a borda esquerda da primeira capa:
    o cartão tem 12px de padding, então o título avança os mesmos 12px */
 #view>h2{margin-left:12px}
+
+
+/* fileiras sem cartão cortado na borda direita: largura ajustada a cartões inteiros
+   (fitRows no app.js), encaixe na rolagem e respiro depois do último cartão */
+.row{scroll-snap-type:x proximity}
+.row .card{scroll-snap-align:start}
+.row::after{content:"";flex:0 0 8px}

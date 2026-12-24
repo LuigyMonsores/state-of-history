@@ -241,7 +241,7 @@ function home() {
     <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id)).join('')}</div>
     <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true); }).join('')}</div>
     <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true); }).join('')}</div>`, 'back');
-  hydrateCovers();
+  hydrateCovers(); fitRows();
 }
 function detail(name, sub, list) {
   document.body.classList.remove('on-home');
@@ -309,7 +309,7 @@ function searchView(q) {
     ${comp.length ? `<div class="row">${comp.map(c => card(c.name, c.year, 'comp:' + c.name)).join('')}</div>` : ''}
     ${peopleHit.length ? `<div class="row">${peopleHit.map(p => card(p.name, `${p.list.length} faixas`, p.kind + ':' + p.name, true)).join('')}</div>` : ''}
     ${trackRows(list)}`;
-  hydrateCovers();
+  hydrateCovers(); fitRows();
   const only = $('#only-playable');
   if (only) only.onchange = () => { const rows = only.checked ? list.filter(hasSource) : list; currentList = rows;
     const tbl = document.querySelector('#view .tracks'); if (tbl) tbl.outerHTML = trackRows(rows); };
@@ -686,6 +686,24 @@ document.addEventListener('change', async e => {
   }
 });
 renderRecents();
+/* largura das fileiras ajustada a cartões inteiros: nada cortado na borda direita */
+function fitRows() {
+  const view = $('#view'); if (!view) return;
+  const cs = getComputedStyle(view);
+  const avail = view.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const cardW = window.innerWidth <= 760 ? 144 : 176, gap = 14, step = cardW + gap;
+  const n = Math.max(1, Math.floor((avail + gap) / step));
+  document.querySelectorAll('#view .row').forEach(row => {
+    const count = row.querySelectorAll(':scope > .card').length;
+    const fit = Math.min(count, n);
+    row.style.width = (fit * step - gap) + 'px';
+  });
+}
+let fitQueued = false;
+function queueFitRows() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitRows(); }); }
+window.addEventListener('resize', queueFitRows);
+if (window.ResizeObserver) new ResizeObserver(queueFitRows).observe(document.querySelector('main'));
+
 home();
 
 /* rolagem lateral das fileiras: arrastar e roda do mouse */
