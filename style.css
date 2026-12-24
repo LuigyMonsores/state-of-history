@@ -703,3 +703,96 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
   .cal-day{height:44px}
   .cal-panel-list{max-height:300px}
 }
+
+/* ===== layout mobile (celular): adaptações sem mexer no desktop =====
+   Auditado em 360/390px: topo, home/fileiras, álbum/coletânea/pessoa/
+   playlist, seletor de versões e King of Pop, configurações,
+   estatísticas/calendário e player. */
+@media(max-width:760px){
+  /* topo: busca respirando entre os ícones; fonte 16px evita o zoom
+     automático do Safari ao tocar na busca */
+  header{padding:10px;gap:4px}
+  #search{min-width:0;padding:9px 14px;font-size:16px}
+  #open-info,#open-playlists,#open-stats,#open-settings{flex:0 0 38px;width:38px;height:38px}
+  /* home */
+  #view>h2{font-size:21px;margin-top:22px}
+  #view>h2:first-child{margin-top:10px;margin-left:12px}
+  .card .cover{font-size:15px}
+  .ab-btn{flex-basis:34px;width:34px;height:34px}
+  /* Álbuns: os 10 numa linha só esmagam no celular (cartão de ~30px);
+     aqui a fileira rola para o lado igual às outras, cartão de 144px */
+  .albums-grid.row{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;cursor:grab;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;padding-bottom:10px}
+  .albums-grid.row::-webkit-scrollbar{display:none}
+  .albums-grid.row::after{content:"";flex:0 0 10px;display:block}
+  .albums-grid.row .card{flex:0 0 144px!important;width:144px!important;min-width:144px!important;max-width:144px!important;padding:12px}
+  .albums-grid.row .card .cover-wrap{width:120px!important;height:120px!important;max-width:120px!important;aspect-ratio:auto}
+  .albums-grid.row .card .cover{width:120px!important;height:120px!important;max-width:120px!important}
+  .albums-grid.row .card .name{font-size:16px}
+  .albums-grid.row .card .sub{font-size:13px}
+  /* página de álbum/coletânea/pessoa/playlist */
+  .hero h1{font-size:34px;overflow-wrap:break-word}
+  .hero .cover{font-size:26px}
+  .album-page .tracks td{padding:10px 12px}
+  .album-page .tracks td.num{width:1.6rem}
+  .tracks-head{padding:0 12px 8px;grid-template-columns:1.6rem minmax(0,1fr) auto;gap:8px}
+  .album-actions{padding:14px 16px;gap:10px 12px}
+  .t-side{gap:2px}
+  .add-btn,.info-btn{padding:7px}
+  .stars{font-size:13px}
+  .pl-row-actions button{width:26px;height:26px}
+  .version-block-head h3{font-size:20px}
+  /* seletor de versões: cartões quebram em fileiras de 3 em vez de
+     esmagar os 5 lado a lado; King of Pop em 3 colunas */
+  .sheet.picker-sheet{width:min(96vw,560px)}
+  .picker-sheet .versions{flex-wrap:wrap;gap:10px}
+  .picker-sheet .version-card{flex:0 0 calc((100% - 20px)/3);width:auto;max-width:144px;padding:8px}
+  .picker-sheet .version-card .cover{width:100%;max-width:none}
+  .picker-sheet .versions.kop-versions{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .picker-sheet .kop-versions .version-card{width:auto;min-width:0;max-width:none;padding:8px}
+  .picker-sheet .kop-versions .version-card .cover{width:100%;height:auto;max-width:none;aspect-ratio:1/1}
+  .picker-sheet .version-card .name{font-size:14px}
+  /* janelas (configurações, informações, estatísticas, playlists) */
+  #modal{padding:10px}
+  .sheet{padding:18px 16px;max-height:92dvh}
+  .sheet h2{font-size:21px;overflow-wrap:break-word}
+  .notice{padding:12px 14px}
+  .btn,label.file{padding:10px 16px;min-height:40px;align-items:center}
+  .rating-stars button{font-size:25px;padding:1px}
+  .playlist-form input[type=text]{min-width:0}
+  /* configurações: abas rolando para o lado, buscas em largura total,
+     exemplos de nome de arquivo quebrando em vez de vazar */
+  .set-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .set-tabs::-webkit-scrollbar{display:none}
+  .set-tab{flex:0 0 auto;padding:8px 14px;font-size:14px}
+  #set-search,#set-type,#video-search{display:block;width:100%;margin:10px 0 0;font-size:16px}
+  .bulk-box{padding:12px 14px}
+  .bulk-box code,.video-row code{white-space:normal;overflow-wrap:anywhere}
+  .set-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+  .photo-row{gap:6px 12px}
+  .video-row{grid-template-columns:112px minmax(0,1fr);gap:8px 12px}
+  .video-thumb{width:112px;height:63px;aspect-ratio:auto}
+  .video-actions{grid-column:1/-1;flex-direction:row;align-items:center}
+  .sync-label{font-size:14px}
+  .blur-row{flex-wrap:wrap;gap:8px 12px}
+  .blur-row input[type=range]{order:3;flex-basis:100%;max-width:none}
+  /* estatísticas e calendário */
+  .stats-summary{gap:10px}
+  .stat-card{padding:12px 8px}
+  .stat-value{font-size:24px}
+  .stats-chart{gap:4px}
+  .era-row{grid-template-columns:92px minmax(0,1fr) auto}
+  .cal-grid,.cal-week{gap:4px}
+  .cal-day{height:46px;border-radius:8px}
+  .cal-panel{padding:14px}
+  /* player: progresso vira a linha no topo da barra (sem os tempos),
+     título ganha largura e a barra cresce se o título quebrar */
+  .player{position:relative;height:auto;min-height:72px;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:14px 10px calc(10px + env(safe-area-inset-bottom))}
+  .player .progress{position:absolute;top:0;left:0;right:0;width:auto;max-width:none;height:16px;margin:0;padding:0 2px}
+  .player .progress span{display:none}
+  .player .progress input{width:100%}
+  .player .progress input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:#fff}
+  .player .progress input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#fff}
+  .player .controls>button{width:30px;height:30px;margin:0 1px}
+  .player .controls .play{width:34px;height:34px}
+  .player.empty{grid-template-columns:1fr;padding-top:10px}
+}
