@@ -41,7 +41,11 @@ você mais ouviu — músicas, álbuns, eras, tempo total e os últimos
 você escutou nele, com navegação entre os meses. Tem opção de
 apagar os dados. As **playlists** ficam no botão da barra superior,
 ao lado do de informações — ou, se preferir, na tela inicial, embaixo
-dos álbuns: a escolha é na engrenagem, aba **Configurações**. Crie uma,
+dos álbuns: a escolha é na engrenagem, aba **Configurações**. Na mesma
+aba, o **tamanho da interface** aumenta ou diminui elementos, textos,
+capas e botões de uma vez (70–130%, padrão 100%) — útil no celular,
+se estiver tudo grande demais; a escolha fica guardada naquele
+navegador. Crie uma,
 adicione faixas pelo botão **+** ao lado
 de cada música (ou o álbum inteiro pelo **+ Playlist** dentro dele),
 reordene com as setinhas e toque em ordem ou no aleatório. Tudo fica

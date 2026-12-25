@@ -9,7 +9,7 @@ const $ = (s, el=document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ícones minimalistas: traço fino, como no app (nada de emoji detalhado) */
-const svgIcon = (paths, size=20, filled=false) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const svgIcon = (paths, size=20, filled=false) => `<svg class="icon" width="${size}" height="${size}" style="--icon-size:${size}px" viewBox="0 0 24 24" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const ICON = {
   clock: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 20),
   play: svgIcon('<path d="M7 4.5v15l13-7.5z"/>', 18, true),
@@ -85,6 +85,21 @@ let currentPlaylistId = null;
    dos álbuns). A escolha é na engrenagem, aba Configurações. */
 let playlistPos = localStorage.getItem('soh-playlist-pos') === 'home' ? 'home' : 'topbar';
 const applyPlaylistPos = () => { const b = $('#open-playlists'); if (b) b.hidden = playlistPos !== 'topbar'; };
+/* tamanho da interface: 70–130% (padrão 100%), na engrenagem, aba
+   Configurações. Multiplica os tamanhos do CSS inteiro via
+   --ui-scale (textos, cartões, capas, botões, player), valendo na
+   hora e guardado só neste navegador — no celular dá para deixar
+   tudo menor, no computador a escolha é separada. */
+const UI_SCALE_MIN = 70, UI_SCALE_MAX = 130;
+let uiScale = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN,
+  parseInt(localStorage.getItem('soh-ui-scale') || '100', 10) || 100));
+const applyUiScale = (fit = false) => {
+  document.documentElement.style.setProperty('--ui-scale', String(uiScale / 100));
+  /* o fundo fixo acompanha a janela do conteúdo: reajusta a geometria
+     (só nas trocas pela engrenagem; na abertura ele ainda não existe) */
+  if (fit && typeof queueFitRows === 'function') queueFitRows();
+};
+applyUiScale();
 /* estatísticas de audição, só no navegador:
    {days: {'2026-12-24': {trackId: {p: reproduções, s: segundos}}}, last: {trackId: timestamp}}
    Reprodução conta quando a faixa começa a tocar de verdade (prévia do
@@ -1143,11 +1158,40 @@ function renderGeneralSettings() {
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
+    <h3 class="stats-title">Tamanho da interface</h3>
+    <p class="notice">Aumenta ou diminui <strong>elementos, textos, capas e botões</strong> de uma vez — útil no celular, se estiver tudo grande demais. Vale na hora e fica guardado só neste navegador; no computador a escolha é separada.</p>
+    <div class="ui-scale-row">
+      <button class="ui-scale-btn" id="ui-scale-minus" aria-label="Diminuir o tamanho da interface" ${uiScale <= UI_SCALE_MIN ? 'disabled' : ''}>−</button>
+      <input type="range" id="ui-scale" min="${UI_SCALE_MIN}" max="${UI_SCALE_MAX}" step="5" value="${uiScale}" aria-label="Tamanho da interface">
+      <button class="ui-scale-btn" id="ui-scale-plus" aria-label="Aumentar o tamanho da interface" ${uiScale >= UI_SCALE_MAX ? 'disabled' : ''}>+</button>
+      <span class="ui-scale-val" id="ui-scale-val">${uiScale}%</span>
+    </div>
+    <div class="ui-scale-presets">
+      ${[[80, 'Menor'], [100, 'Padrão'], [115, 'Maior']].map(([v, l]) =>
+        `<button class="chip ${uiScale === v ? 'on' : ''}" data-uiscale="${v}">${l} (${v}%)</button>`).join('')}
+    </div>
     <h3 class="stats-title">Instalar como app</h3>
     <p class="notice">O site pode ser <strong>instalado como aplicativo</strong>: ícone na tela inicial, janela própria em tela cheia e abertura offline do código e do catálogo. Os arquivos que você upou continuam guardados neste navegador — instalar não apaga nem move nada.</p>
     <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
     <p class="muted" id="install-done" ${isStandaloneApp() ? '' : 'hidden'}>Você já está usando o aplicativo instalado.</p>
     <p class="muted" id="install-hint" ${deferredInstallPrompt || isStandaloneApp() ? 'hidden' : ''}>Se o botão não aparecer: no <strong>Android (Chrome)</strong>, menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”. No <strong>Windows (Chrome/Edge)</strong>, ícone de instalar na barra de endereço ou menu → “Instalar State of HIStory”. No <strong>iPhone (Safari)</strong>, Compartilhar → “Adicionar à Tela de Início”.</p>`;
+  const setUiScale = v => {
+    uiScale = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Math.round(v / 5) * 5));
+    localStorage.setItem('soh-ui-scale', String(uiScale));
+    applyUiScale(true);
+    const slider = $('#ui-scale'); if (slider) slider.value = uiScale;
+    const val = $('#ui-scale-val'); if (val) val.textContent = uiScale + '%';
+    const minus = $('#ui-scale-minus'); if (minus) minus.disabled = uiScale <= UI_SCALE_MIN;
+    const plus = $('#ui-scale-plus'); if (plus) plus.disabled = uiScale >= UI_SCALE_MAX;
+    document.querySelectorAll('[data-uiscale]').forEach(b =>
+      b.classList.toggle('on', parseInt(b.dataset.uiscale, 10) === uiScale));
+  };
+  const uiSlider = $('#ui-scale');
+  if (uiSlider) uiSlider.oninput = e => setUiScale(parseInt(e.target.value, 10) || 100);
+  const uiMinus = $('#ui-scale-minus'); if (uiMinus) uiMinus.onclick = () => setUiScale(uiScale - 5);
+  const uiPlus = $('#ui-scale-plus'); if (uiPlus) uiPlus.onclick = () => setUiScale(uiScale + 5);
+  document.querySelectorAll('[data-uiscale]').forEach(b =>
+    b.onclick = () => setUiScale(parseInt(b.dataset.uiscale, 10) || 100));
   const installBtn = $('#install-app');
   if (installBtn) installBtn.onclick = async () => {
     if (!deferredInstallPrompt) return;
