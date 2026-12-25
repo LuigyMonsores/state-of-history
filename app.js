@@ -31,6 +31,26 @@ const ICON = {
 
 const split = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 
+/* ---------- instalar como app (PWA) ---------- */
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = document.querySelector('#install-app');
+  if (btn) { btn.hidden = false; }
+  const hint = document.querySelector('#install-hint');
+  if (hint) hint.hidden = true;
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  const btn = document.querySelector('#install-app');
+  if (btn) { btn.hidden = true; }
+  const done = document.querySelector('#install-done');
+  if (done) done.hidden = false;
+});
+const isStandaloneApp = () =>
+  window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
 /* ---------- armazenamento local ---------- */
 const dbp = new Promise((res, rej) => {
   const r = indexedDB.open('state-of-history', 1);
@@ -1122,7 +1142,20 @@ function renderGeneralSettings() {
     <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
-    </div>`;
+    </div>
+    <h3 class="stats-title">Instalar como app</h3>
+    <p class="notice">O site pode ser <strong>instalado como aplicativo</strong>: ícone na tela inicial, janela própria em tela cheia e abertura offline do código e do catálogo. Os arquivos que você upou continuam guardados neste navegador — instalar não apaga nem move nada.</p>
+    <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
+    <p class="muted" id="install-done" ${isStandaloneApp() ? '' : 'hidden'}>Você já está usando o aplicativo instalado.</p>
+    <p class="muted" id="install-hint" ${deferredInstallPrompt || isStandaloneApp() ? 'hidden' : ''}>Se o botão não aparecer: no <strong>Android (Chrome)</strong>, menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”. No <strong>Windows (Chrome/Edge)</strong>, ícone de instalar na barra de endereço ou menu → “Instalar State of HIStory”. No <strong>iPhone (Safari)</strong>, Compartilhar → “Adicionar à Tela de Início”.</p>`;
+  const installBtn = $('#install-app');
+  if (installBtn) installBtn.onclick = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch {}
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+  };
 }
 
 /* --- aba Faixas --- */

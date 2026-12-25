@@ -54,9 +54,29 @@ real com o fundo”** ligado, quando a faixa daquele clipe toca, o fundo
 vira o clipe dela na mesma posição da música — pausa e avanço
 acompanham; sem clipe para a faixa, o fundo segue na rotação normal.
 
+## Instalar como app
+
+O site é um **PWA instalável**: ícone na tela inicial, janela própria
+em tela cheia e abertura offline do código e do catálogo.
+
+- **Android (Chrome):** menu ⋮ → **Instalar app** (ou “Adicionar à
+  tela inicial”). Também há botão **Instalar o State of HIStory** na
+  engrenagem, aba **Configurações**, quando o navegador oferece.
+- **Windows (Chrome/Edge):** ícone de instalar na barra de endereço
+  ou menu → **Instalar State of HIStory**.
+- **iPhone (Safari):** Compartilhar → **Adicionar à Tela de Início**.
+
+Instalar não move nem apaga nada: os arquivos upados continuam
+guardados no navegador daquele aparelho. Instalar em outro aparelho
+começa com a coleção vazia nele — é preciso upar os arquivos lá
+também. Limpar os dados do navegador apaga a coleção local, com ou
+sem app instalado.
+
 ## Estrutura
 
 - `index.html`, `style.css`, `app.js` — o site estático (sem build).
+- `manifest.webmanifest`, `sw.js`, `icon.svg`, `icon-maskable.svg` —
+  o PWA instalável e o cache offline do código/catálogo.
 - `data/catalog.js` — o catálogo factual (faixas, álbuns, coletâneas,
   créditos). Editar aqui muda o catálogo de todo mundo que usar a cópia.
 - `data/covers.js` — mapa nome → capa/foto em `assets/`.

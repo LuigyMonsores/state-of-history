@@ -6,9 +6,15 @@
 <meta name="theme-color" content="#000000">
 <title>State of HIStory</title>
 <meta name="description" content="Projeto de fã: reprodutor da discografia de Michael Jackson com o conteúdo que cada pessoa coloca.">
-<link rel="icon" href="assets/icon.webp">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HIStory">
+<link rel="apple-touch-icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261224-mobile">
+<link rel="stylesheet" href="style.css?v=20261225-pwa">
 </head>
 <body>
 <header>
@@ -41,6 +47,13 @@
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261224-participacoes"></script>
+<script src="app.js?v=20261225-pwa"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
 </body>
 </html>
