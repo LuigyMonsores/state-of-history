@@ -1050,12 +1050,20 @@ const saveBgClips = () => {
    cada um tem seu botão de upar, e o upload em lote casa pelo nome
    com traços (billie-jean.mp4). Com a sincronia ligada, quando a
    faixa toca o fundo vira o clipe dela, na mesma posição.
-   O 5º item, quando existe, é o deslocamento padrão da sincronia:
-   Thriller completo (13:42) só entra na música aos 4:13 e a parte
-   cantada começa aos 4:43, enquanto na faixa do álbum ela começa
-   aos 0:59 — daí os 224s. Só vale para clipe longo (10 min ou
-   mais, o curta completo); versão curta fica em 0. Deslocamento
-   que a pessoa digitar no campo sempre vence o padrão. */
+   O 5º item, quando existe, é o parâmetro FIXO de deslocamento da
+   sincronia (em segundos), embutido no código e aplicado sempre —
+   não há campo manual nem ajuste guardado no navegador que vença
+   estes valores. Cada um foi calculado pela duração real da faixa
+   do álbum e pela duração do clipe oficial (YouTube/Vision),
+   alinhando onde a música entra no clipe com onde ela entra na
+   faixa — não é a diferença total das durações, porque vários
+   curtas têm créditos, diálogo ou dança depois que a música acaba
+   (ex.: Thriller, clipe 13:42 e faixa 5:57, entra na batida aos
+   4:13 do clipe contra 0:29 da faixa = 224s). Clipe sem parâmetro
+   fixo usa 0. Como vários curtas reordenam ou esticam trechos
+   (dance break, narração, refrões no fim), o parâmetro alinha a
+   entrada da música; nenhum deslocamento único mantém a faixa
+   inteira alinhada nesses casos. */
 const MUSIC_VIDEOS = [
   ['I Want You Back', 1969, 'COL1', 'The Jackson 5 / The Jacksons'],
   ['ABC', 1970, 'COL2', 'The Jackson 5 / The Jacksons'],
@@ -1072,20 +1080,20 @@ const MUSIC_VIDEOS = [
   ['Rock with You', 1979, 'OTW2', 'Carreira solo'],
   ["She's Out of My Life", 1980, 'OTW7', 'Carreira solo'],
   ['Billie Jean', 1983, 'THR6', 'Carreira solo'],
-  ['Beat It', 1983, 'THR5', 'Carreira solo'],
-  ['Thriller', 1983, 'THR4', 'Carreira solo', { offset: 224, minDuration: 600 }],
-  ['Bad', 1987, 'BAD1', 'Carreira solo'],
-  ['The Way You Make Me Feel', 1987, 'BAD2', 'Carreira solo'],
+  ['Beat It', 1983, 'THR5', 'Carreira solo', { offset: 21, clip: '4:57', track: '4:18' }],
+  ['Thriller', 1983, 'THR4', 'Carreira solo', { offset: 224, clip: '13:42', track: '5:57' }],
+  ['Bad', 1987, 'BAD1', 'Carreira solo', { offset: 529, clip: '18:05', track: '4:07' }],
+  ['The Way You Make Me Feel', 1987, 'BAD2', 'Carreira solo', { offset: 55, clip: '6:44', track: '4:58' }],
   ['Man in the Mirror', 1988, 'BAD7', 'Carreira solo'],
   ['Dirty Diana', 1988, 'BAD9', 'Carreira solo'],
-  ['Smooth Criminal', 1988, 'BAD10', 'Carreira solo'],
+  ['Smooth Criminal', 1988, 'BAD10', 'Carreira solo', { offset: 60, clip: '9:27', track: '4:18' }],
   ['Speed Demon', 1988, 'BAD3', 'Carreira solo'],
   ['Come Together', 1988, 'HIS8', 'Carreira solo'],
   ['Another Part of Me', 1988, 'BAD6', 'Carreira solo'],
   ['Leave Me Alone', 1989, 'BAD11', 'Carreira solo'],
   ['Liberian Girl', 1989, 'BAD4', 'Carreira solo'],
-  ['Black or White', 1991, 'DAN8', 'Carreira solo'],
-  ['Remember the Time', 1992, 'DAN5', 'Carreira solo'],
+  ['Black or White', 1991, 'DAN8', 'Carreira solo', { offset: 84, clip: '11:01', track: '4:16' }],
+  ['Remember the Time', 1992, 'DAN5', 'Carreira solo', { offset: 210, clip: '9:16', track: '3:59' }],
   ['In the Closet', 1992, 'DAN3', 'Carreira solo'],
   ['Jam', 1992, 'DAN1', 'Carreira solo'],
   ['Heal the World', 1992, 'DAN7', 'Carreira solo'],
@@ -1102,7 +1110,7 @@ const MUSIC_VIDEOS = [
   ['Blood on the Dance Floor', 1997, 'BOTDF1', 'Carreira solo'],
   ['Ghosts', 1997, 'BOTDF4', 'Carreira solo'],
   ['HIStory', 1997, 'HIS13', 'Carreira solo'],
-  ['You Rock My World', 2001, 'INV6', 'Carreira solo'],
+  ['You Rock My World', 2001, 'INV6', 'Carreira solo', { offset: 193, clip: '13:30', track: '5:39' }],
   ['Cry', 2001, 'INV13', 'Carreira solo'],
   ['One More Chance', 2003, 'NO1', 'Carreira solo'],
   ['This Is It', 2009, 'TII5', 'Carreira solo'],
@@ -1251,25 +1259,20 @@ function clipForVideo(v) {
     || bgClips.find(c => c.trackId && c.trackId === v.trackId) || null;
 }
 const musicVideoSlug = v => slugify(v.title);
-/* deslocamento que vale na sincronia: o digitado pela pessoa (mesmo
-   0) vence; sem ele, o padrão do videoclipe, se a duração do arquivo
-   upado combina com a versão para a qual o padrão foi pensado */
-function effectiveClipOffset(v, clip, duration) {
-  /* deslocamento digitado vale — mas só o digitado de verdade:
-     antes do padrão de Thriller existir, o campo mostrava 0 e um 0
-     salvo naquela época (ou um null) vencia o padrão para sempre,
-     sem a pessoa ter escolhido nada. 0 legado em clipe com padrão
-     volta a ser "sem ajuste"; 0 digitado agora ganha offsetManual. */
-  if (clip && clip.offset !== null && clip.offset !== undefined && clip.offset !== ''
-    && isFinite(clip.offset)
-    && (clip.offsetManual || !v || !v.sync || Number(clip.offset) !== 0)) return Number(clip.offset);
-  if (v && v.sync && isFinite(v.sync.offset)
-    && (!isFinite(duration) || !duration || duration >= (v.sync.minDuration || 0))) return v.sync.offset;
-  return 0;
+/* deslocamento que vale na sincronia: só o parâmetro fixo do
+   videoclipe, embutido acima. Ajuste manual antigo guardado no
+   navegador (offset/offsetManual) é ignorado e apagado em
+   normalizeBgClips — nada vence o valor fixo, e ele vale sempre,
+   sem depender da duração detectada do arquivo upado. */
+function effectiveClipOffset(v) {
+  return v && v.sync && isFinite(v.sync.offset) ? v.sync.offset : 0;
 }
 function normalizeBgClips() {
   let changed = false;
   for (const c of bgClips) {
+    /* parâmetro de deslocamento é fixo no código: apaga qualquer
+       ajuste manual guardado de versões anteriores */
+    if ('offset' in c || 'offsetManual' in c) { delete c.offset; delete c.offsetManual; changed = true; }
     if (c.videoKey) continue;
     const v = MUSIC_VIDEOS.find(x => (c.trackId && x.trackId === c.trackId)
       || slugCandidates(fileSlug(c.name).replace(/^(fundo|background|clipe|videoclipe)-/, '')).includes(musicVideoSlug(x)));
@@ -1295,7 +1298,7 @@ function renderVideoSettings() {
         : `<div class="video-thumb placeholder">${ICON.film}</div>`}
       <div><strong>${qual(v.title)}</strong>
         <div class="muted">${v.year} · ${esc(v.group)} · ${clip ? 'seu clipe, ligado à faixa' : isDefault ? 'clipe padrão do projeto, já acompanha a faixa' : 'sem clipe ainda'} · nome no lote: <code>${musicVideoSlug(v)}.mp4</code></div>
-        ${clip ? `<label class="muted">Deslocamento (s) <input type="number" class="offset-input" step="0.5" value="${effectiveClipOffset(v, clip)}" data-clipoffset="${esc(clip.id)}" title="Segundos somados à posição da música no clipe — útil em clipe com introdução longa, como Thriller"></label>${v.sync && !clip.offsetManual && !(Number(clip.offset) !== 0 && isFinite(clip.offset)) ? ` <span class="muted">(padrão do clipe completo; versão curta fica em 0 sozinha)</span>` : ''}` : ''}
+        ${v.sync ? `<div class="muted">Deslocamento fixo da sincronia: <strong>${v.sync.offset}s</strong> (clipe ${v.sync.clip} · faixa ${v.sync.track})</div>` : ''}
       </div>
       <span class="video-actions">
         <label class="file">${clip ? 'Trocar clipe' : 'Upar clipe'}<input type="file" accept="video/*" data-videofile="${musicVideoSlug(v)}"></label>
@@ -1304,7 +1307,7 @@ function renderVideoSettings() {
     </div>`;
   };
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo; a sincronia é posição por posição desde o começo, então clipe com introdução longa fica deslocado da parte cantada — ajuste no campo <strong>Deslocamento</strong> de cada clipe (apagar o campo volta ao padrão). <em>Thriller</em> completo já vem com o padrão de 224s, que alinha o começo da parte cantada; como o curta reordena os trechos (versos seguidos, narração e refrões no fim), nenhum deslocamento único mantém a faixa inteira alinhada.</p>
+    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo. Clipe com introdução longa já vem com o <strong>deslocamento fixo</strong> embutido no código, calculado pela duração da faixa e do clipe oficial — não precisa ajustar nada: <em>Beat It</em> 21s, <em>Thriller</em> 224s, <em>Bad</em> 529s, <em>The Way You Make Me Feel</em> 55s, <em>Smooth Criminal</em> 60s, <em>Black or White</em> 84s, <em>Remember the Time</em> 210s e <em>You Rock My World</em> 193s; os demais usam 0. Como vários curtas reordenam ou esticam trechos (dance break, narração e refrões no fim), o parâmetro alinha a entrada da música, mas nenhum deslocamento único mantém a faixa inteira alinhada nesses casos.</p>
     <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
@@ -1891,16 +1894,6 @@ document.addEventListener('change', async e => {
     }
     return;
   }
-  const clipOffset = e.target.closest('[data-clipoffset]');
-  if (clipOffset) {
-    const clip = bgClips.find(c => c.id === clipOffset.dataset.clipoffset);
-    if (clip) {
-      if (clipOffset.value.trim() === '') { delete clip.offset; delete clip.offsetManual; }
-      else { clip.offset = parseFloat(clipOffset.value) || 0; clip.offsetManual = true; }
-      saveBgClips(); if (bgMode === 'sync' && bgSyncClipId === clip.id) syncBgPosition(true);
-    }
-    return;
-  }
   const bulkVideo = e.target.closest('[data-bulk-videos]');
   if (bulkVideo && bulkVideo.files.length) { await bulkVideos([...bulkVideo.files]); return; }
   const bulkPhoto = e.target.closest('[data-bulk-photos]');
@@ -2025,7 +2018,7 @@ function videoForTrack(t) {
 }
 function syncBgPosition(force = false) {
   if (bgMode !== 'sync' || !bgVideo || !bgVideo.duration) return;
-  let target = audio.currentTime + effectiveClipOffset(bgSyncVideo, bgSyncClip, bgVideo.duration);
+  let target = audio.currentTime + effectiveClipOffset(bgSyncVideo);
   if (target < 0) target = 0;
   if (isFinite(bgVideo.duration) && target >= bgVideo.duration) target %= bgVideo.duration;
   /* arquivo grande (o curta de 13 min do YouTube): buscar de novo a

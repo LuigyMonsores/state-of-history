@@ -57,12 +57,18 @@ traços, como `billie-jean.mp4`). Com **“Música em sincronia em tempo
 real com o fundo”** ligado, quando a faixa daquele clipe toca, o fundo
 vira o clipe dela na mesma posição da música — pausa e avanço
 acompanham; sem clipe para a faixa, o fundo segue na rotação normal.
-Clipe com introdução longa tem campo **Deslocamento (s)** próprio;
-o *Thriller* completo (13:42) já vem com 224s de padrão, que alinha
-o começo da parte cantada (versão curta fica em 0 sozinha; apagar o
-campo Deslocamento volta ao padrão). Como o
-curta reordena os trechos da música, nenhum deslocamento único
-mantém a faixa inteira alinhada. Na mesma aba, **Desfoque do fundo**
+Clipe com introdução longa já vem com o **deslocamento fixo**
+embutido no código, aplicado sempre e sem campo manual, calculado
+pela duração real da faixa e do clipe oficial (alinhando onde a
+música entra no clipe com onde ela entra na faixa): *Beat It* 21s
+(clipe 4:57 · faixa 4:18), *Thriller* 224s (13:42 · 5:57), *Bad*
+529s (18:05 · 4:07), *The Way You Make Me Feel* 55s (6:44 · 4:58),
+*Smooth Criminal* 60s (9:27 · 4:18), *Black or White* 84s
+(11:01 · 4:16), *Remember the Time* 210s (9:16 · 3:59) e
+*You Rock My World* 193s (13:30 · 5:39); os demais usam 0. Como
+vários curtas reordenam ou esticam trechos, o parâmetro alinha a
+entrada da música, mas nenhum deslocamento único mantém a faixa
+inteira alinhada nesses casos. Na mesma aba, **Desfoque do fundo**
 e **Opacidade do gradiente preto** (0–100%, padrão 100%) ajustam o
 visual do fundo e ficam guardados naquele navegador.
 
