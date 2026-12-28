@@ -59,7 +59,8 @@ vira o clipe dela na mesma posição da música — pausa e avanço
 acompanham; sem clipe para a faixa, o fundo segue na rotação normal.
 Clipe com introdução longa tem campo **Deslocamento (s)** próprio;
 o *Thriller* completo (13:42) já vem com 224s de padrão, que alinha
-o começo da parte cantada (versão curta fica em 0 sozinha). Como o
+o começo da parte cantada (versão curta fica em 0 sozinha; apagar o
+campo Deslocamento volta ao padrão). Como o
 curta reordena os trechos da música, nenhum deslocamento único
 mantém a faixa inteira alinhada. Na mesma aba, **Desfoque do fundo**
 e **Opacidade do gradiente preto** (0–100%, padrão 100%) ajustam o

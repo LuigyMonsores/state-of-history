@@ -1255,7 +1255,14 @@ const musicVideoSlug = v => slugify(v.title);
    0) vence; sem ele, o padrão do videoclipe, se a duração do arquivo
    upado combina com a versão para a qual o padrão foi pensado */
 function effectiveClipOffset(v, clip, duration) {
-  if (clip && isFinite(clip.offset)) return clip.offset;
+  /* deslocamento digitado vale — mas só o digitado de verdade:
+     antes do padrão de Thriller existir, o campo mostrava 0 e um 0
+     salvo naquela época (ou um null) vencia o padrão para sempre,
+     sem a pessoa ter escolhido nada. 0 legado em clipe com padrão
+     volta a ser "sem ajuste"; 0 digitado agora ganha offsetManual. */
+  if (clip && clip.offset !== null && clip.offset !== undefined && clip.offset !== ''
+    && isFinite(clip.offset)
+    && (clip.offsetManual || !v || !v.sync || Number(clip.offset) !== 0)) return Number(clip.offset);
   if (v && v.sync && isFinite(v.sync.offset)
     && (!isFinite(duration) || !duration || duration >= (v.sync.minDuration || 0))) return v.sync.offset;
   return 0;
@@ -1288,7 +1295,7 @@ function renderVideoSettings() {
         : `<div class="video-thumb placeholder">${ICON.film}</div>`}
       <div><strong>${qual(v.title)}</strong>
         <div class="muted">${v.year} · ${esc(v.group)} · ${clip ? 'seu clipe, ligado à faixa' : isDefault ? 'clipe padrão do projeto, já acompanha a faixa' : 'sem clipe ainda'} · nome no lote: <code>${musicVideoSlug(v)}.mp4</code></div>
-        ${clip ? `<label class="muted">Deslocamento (s) <input type="number" class="offset-input" step="0.5" value="${effectiveClipOffset(v, clip)}" data-clipoffset="${esc(clip.id)}" title="Segundos somados à posição da música no clipe — útil em clipe com introdução longa, como Thriller"></label>${v.sync && !isFinite(clip.offset) ? ` <span class="muted">(padrão do clipe completo; versão curta fica em 0 sozinha)</span>` : ''}` : ''}
+        ${clip ? `<label class="muted">Deslocamento (s) <input type="number" class="offset-input" step="0.5" value="${effectiveClipOffset(v, clip)}" data-clipoffset="${esc(clip.id)}" title="Segundos somados à posição da música no clipe — útil em clipe com introdução longa, como Thriller"></label>${v.sync && !clip.offsetManual && !(Number(clip.offset) !== 0 && isFinite(clip.offset)) ? ` <span class="muted">(padrão do clipe completo; versão curta fica em 0 sozinha)</span>` : ''}` : ''}
       </div>
       <span class="video-actions">
         <label class="file">${clip ? 'Trocar clipe' : 'Upar clipe'}<input type="file" accept="video/*" data-videofile="${musicVideoSlug(v)}"></label>
@@ -1297,7 +1304,7 @@ function renderVideoSettings() {
     </div>`;
   };
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo; a sincronia é posição por posição desde o começo, então clipe com introdução longa fica deslocado da parte cantada — ajuste no campo <strong>Deslocamento</strong> de cada clipe. <em>Thriller</em> completo já vem com o padrão de 224s, que alinha o começo da parte cantada; como o curta reordena os trechos (versos seguidos, narração e refrões no fim), nenhum deslocamento único mantém a faixa inteira alinhada.</p>
+    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo; a sincronia é posição por posição desde o começo, então clipe com introdução longa fica deslocado da parte cantada — ajuste no campo <strong>Deslocamento</strong> de cada clipe (apagar o campo volta ao padrão). <em>Thriller</em> completo já vem com o padrão de 224s, que alinha o começo da parte cantada; como o curta reordena os trechos (versos seguidos, narração e refrões no fim), nenhum deslocamento único mantém a faixa inteira alinhada.</p>
     <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
@@ -1887,7 +1894,11 @@ document.addEventListener('change', async e => {
   const clipOffset = e.target.closest('[data-clipoffset]');
   if (clipOffset) {
     const clip = bgClips.find(c => c.id === clipOffset.dataset.clipoffset);
-    if (clip) { clip.offset = parseFloat(clipOffset.value) || 0; saveBgClips(); if (bgMode === 'sync' && bgSyncClipId === clip.id) syncBgPosition(true); }
+    if (clip) {
+      if (clipOffset.value.trim() === '') { delete clip.offset; delete clip.offsetManual; }
+      else { clip.offset = parseFloat(clipOffset.value) || 0; clip.offsetManual = true; }
+      saveBgClips(); if (bgMode === 'sync' && bgSyncClipId === clip.id) syncBgPosition(true);
+    }
     return;
   }
   const bulkVideo = e.target.closest('[data-bulk-videos]');
@@ -2004,7 +2015,7 @@ let bgObjectURL = null, bgIndex = 0;
    deriva é corrigida no timeupdate. Sem clipe ou desligado, volta à
    rotação normal. Clipe mais curto que a música recomeça no ponto
    correspondente (posição módulo duração do clipe). */
-let bgMode = 'rotation', bgSyncClipId = null, bgSyncVideo = null, bgSyncClip = null, bgSyncToken = 0;
+let bgMode = 'rotation', bgSyncClipId = null, bgSyncVideo = null, bgSyncClip = null, bgSyncToken = 0, bgSyncLastSeekAt = 0;
 function videoForTrack(t) {
   if (!t) return null;
   return MUSIC_VIDEOS.find(v => v.trackId === t.id)
@@ -2016,8 +2027,17 @@ function syncBgPosition(force = false) {
   if (bgMode !== 'sync' || !bgVideo || !bgVideo.duration) return;
   let target = audio.currentTime + effectiveClipOffset(bgSyncVideo, bgSyncClip, bgVideo.duration);
   if (target < 0) target = 0;
-  if (target >= bgVideo.duration) target %= bgVideo.duration;
-  if (force || Math.abs(bgVideo.currentTime - target) > 0.35) {
+  if (isFinite(bgVideo.duration) && target >= bgVideo.duration) target %= bgVideo.duration;
+  /* arquivo grande (o curta de 13 min do YouTube): buscar de novo a
+     cada timeupdate enquanto a busca anterior ainda não terminou
+     reinicia a busca e o fundo nunca sai do lugar. Só busca com a
+     anterior concluída e no máximo 1x a cada 1,5s na correção de
+     deriva; o evento seeked do vídeo chama de volta se ainda
+     estiver fora. */
+  const drift = Math.abs(bgVideo.currentTime - target);
+  if ((force || drift > 0.75) && !bgVideo.seeking
+    && (force || Date.now() - bgSyncLastSeekAt > 1500)) {
+    bgSyncLastSeekAt = Date.now();
     try { bgVideo.currentTime = target; } catch {}
   }
   bgVideo.playbackRate = audio.playbackRate || 1;
@@ -2053,9 +2073,19 @@ async function updateBgSync(force = false) {
     bgVideo.innerHTML = '<source src="assets/home-background.mp4" type="video/mp4">';
     bgVideo.load();
   }
-  const start = () => { syncBgPosition(true); if (!audio.paused) bgVideo.play().catch(() => {}); else bgVideo.pause(); };
-  if (bgVideo.readyState >= 1) start();
-  else bgVideo.addEventListener('loadedmetadata', start, { once: true });
+  const start = () => {
+    if (token !== bgSyncToken || bgMode !== 'sync') return;
+    syncBgPosition(true);
+    if (!audio.paused) bgVideo.play().catch(() => {}); else bgVideo.pause();
+  };
+  /* readyState aqui pode ser do clipe anterior (a fonte acabou de
+     trocar): esperar os metadados DESTA fonte, senão a posição é
+     aplicada na duração velha e se perde quando o arquivo carrega */
+  bgVideo.addEventListener('loadedmetadata', start, { once: true });
+  if (bgVideo.readyState >= 1 && bgVideo.currentSrc === (bgObjectURL || bgVideo.currentSrc)) {
+    /* fonte já com metadados (ex.: mesmo arquivo): não esperar à toa */
+    setTimeout(() => { if (bgVideo.readyState >= 1) start(); }, 0);
+  }
   return true;
 }
 async function applyBgVideo(index = 0) {
@@ -2091,6 +2121,8 @@ if (bgVideo) {
   bgVideo.addEventListener('loadedmetadata', () => { if (!bgObjectURL && bgMode !== 'sync') { try { bgVideo.currentTime = 32; } catch {} } }, { once: true });
   for (const ev of ['play', 'pause', 'seeking', 'seeked', 'timeupdate', 'ratechange'])
     audio.addEventListener(ev, () => { if (bgMode === 'sync') syncBgPosition(ev !== 'timeupdate'); });
+  bgVideo.addEventListener('seeked', () => { if (bgMode === 'sync') syncBgPosition(); });
+  bgVideo.addEventListener('canplay', () => { if (bgMode === 'sync') syncBgPosition(); });
   applyBgBlur();
   applyBgVeil();
   applyBgVideo();
