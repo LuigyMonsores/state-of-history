@@ -68,7 +68,15 @@ música entra no clipe com onde ela entra na faixa): *Beat It* 21s
 *You Rock My World* 193s (13:30 · 5:39); os demais usam 0. Como
 vários curtas reordenam ou esticam trechos, o parâmetro alinha a
 entrada da música, mas nenhum deslocamento único mantém a faixa
-inteira alinhada nesses casos. Nome de arquivo baixado do YouTube
+inteira alinhada nesses casos. *Thriller* tem um **mapa de trechos
+com cortes** embutido: conforme a música do álbum (5:57) avança, o
+fundo pula para o trecho correspondente do curta de 13:42 — intro e
+verso 1 (clipe 3:44), refrão 1 (9:01), verso 2 (5:16), refrão 2
+(9:18), ponte na dança instrumental (8:28, a ponte não existe no
+curta), verso 3 (5:49), refrão 3 (9:37), repetição do refrão
+(9:01) e narração do Vincent Price (6:32 e 7:32) — encaixando do
+começo ao fim. Versão curta do clipe (menos de 10 min) não usa o
+mapa. Nome de arquivo baixado do YouTube
 completo (`Michael Jackson - Thriller (Official Video) [ID].mp4`)
 também casa com o videoclipe certo, no lote e nos clipes que já
 estavam na rotação. Com a faixa tocando, a linha do clipe mostra se

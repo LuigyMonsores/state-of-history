@@ -1063,7 +1063,21 @@ const saveBgClips = () => {
    fixo usa 0. Como vários curtas reordenam ou esticam trechos
    (dance break, narração, refrões no fim), o parâmetro alinha a
    entrada da música; nenhum deslocamento único mantém a faixa
-   inteira alinhada nesses casos. */
+   inteira alinhada nesses casos.
+   Thriller vai além: em vez de um deslocamento só, tem um MAPA DE
+   TRECHOS (segments: [início na faixa, início no clipe], em
+   segundos) e o fundo corta/pula de trecho em trecho conforme a
+   música do álbum avança, para encaixar do começo ao fim. Os
+   tempos das seções vêm das tabelas de Wiley (2012), "Putting the
+   Music Back into Michael Jackson Studies" (álbum: intro, versos,
+   refrões, ponte, narração; curta: os três versos seguidos, a
+   narração, a dança instrumental e os refrões no fim), calibradas
+   no curta de 13:42 do YouTube (batida aos 4:13, voz aos 4:43,
+   narração aos 6:31). A ponte ("Night creatures call...") não
+   existe no curta: nesse trecho o fundo mostra a dança
+   instrumental dos zumbis. Dentro de cada trecho o clipe anda
+   junto com a música (1s = 1s); na virada de trecho ele pula
+   para o corte certo. */
 const MUSIC_VIDEOS = [
   ['I Want You Back', 1969, 'COL1', 'The Jackson 5 / The Jacksons'],
   ['ABC', 1970, 'COL2', 'The Jackson 5 / The Jacksons'],
@@ -1081,7 +1095,18 @@ const MUSIC_VIDEOS = [
   ["She's Out of My Life", 1980, 'OTW7', 'Carreira solo'],
   ['Billie Jean', 1983, 'THR6', 'Carreira solo'],
   ['Beat It', 1983, 'THR5', 'Carreira solo', { offset: 21, clip: '4:57', track: '4:18' }],
-  ['Thriller', 1983, 'THR4', 'Carreira solo', { offset: 224, clip: '13:42', track: '5:57' }],
+  ['Thriller', 1983, 'THR4', 'Carreira solo', { offset: 224, clip: '13:42', track: '5:57', segments: [
+    [0, 224],    /* intro + verso 1: faixa 0:00-1:29 -> clipe 3:44-5:13 (batida 4:13, voz 4:43) */
+    [89, 541],   /* refrão 1: faixa 1:29 -> clipe 9:01 (1º refrão do curta) */
+    [115, 316],  /* verso 2: faixa 1:55 -> clipe 5:16 */
+    [146, 558],  /* refrão 2: faixa 2:26 -> clipe 9:18 (2º refrão) */
+    [165, 508],  /* ponte: faixa 2:45 -> clipe 8:28 (dança instrumental; a ponte não existe no curta) */
+    [186, 349],  /* verso 3: faixa 3:06 -> clipe 5:49 */
+    [217, 577],  /* refrão 3: faixa 3:37 -> clipe 9:37 (3º refrão) */
+    [237, 541],  /* repetição do refrão: faixa 3:57 -> clipe 9:01 (volta ao 1º refrão) */
+    [264, 392],  /* narração Vincent Price: faixa 4:24 -> clipe 6:32 */
+    [314, 452],  /* "The foulest stench...": faixa 5:14 -> clipe 7:32, até o fim (8:15) */
+  ] }],
   ['Bad', 1987, 'BAD1', 'Carreira solo', { offset: 529, clip: '18:05', track: '4:07' }],
   ['The Way You Make Me Feel', 1987, 'BAD2', 'Carreira solo', { offset: 55, clip: '6:44', track: '4:58' }],
   ['Man in the Mirror', 1988, 'BAD7', 'Carreira solo'],
@@ -1267,6 +1292,24 @@ const musicVideoSlug = v => slugify(v.title);
 function effectiveClipOffset(v) {
   return v && v.sync && isFinite(v.sync.offset) ? v.sync.offset : 0;
 }
+/* posição do clipe para uma posição da música: com mapa de
+   trechos (Thriller), cada trecho da faixa aponta para o corte
+   certo do curta e o fundo pula na virada; sem mapa, é a posição
+   da música + deslocamento fixo. O mapa só vale para o curta
+   completo: se o arquivo upado for uma versão curta (duração
+   conhecida menor que 10 min), usa deslocamento 0, porque os
+   cortes do mapa não existem nela. Duração desconhecida/infinita
+   aplica o mapa (é o arquivo grande do YouTube). */
+function clipTimeForTrack(v, trackTime, clipDuration) {
+  const seg = v && v.sync && Array.isArray(v.sync.segments) ? v.sync.segments : null;
+  if (seg && seg.length) {
+    if (isFinite(clipDuration) && clipDuration > 0 && clipDuration < 600) return trackTime;
+    let start = seg[0];
+    for (const item of seg) { if (trackTime >= item[0]) start = item; else break; }
+    return start[1] + (trackTime - start[0]);
+  }
+  return trackTime + effectiveClipOffset(v);
+}
 function normalizeBgClips() {
   let changed = false;
   for (const c of bgClips) {
@@ -1300,10 +1343,11 @@ function renderVideoSettings() {
         : `<div class="video-thumb placeholder">${ICON.film}</div>`}
       <div><strong>${qual(v.title)}</strong>
         <div class="muted">${v.year} · ${esc(v.group)} · ${clip ? 'seu clipe, ligado à faixa' : isDefault ? 'clipe padrão do projeto, já acompanha a faixa' : 'sem clipe ainda'} · nome no lote: <code>${musicVideoSlug(v)}.mp4</code></div>
-        ${v.sync ? `<div class="muted">Deslocamento fixo da sincronia: <strong>${v.sync.offset}s</strong> (clipe ${v.sync.clip} · faixa ${v.sync.track})</div>` : ''}
+        ${v.sync && v.sync.segments ? `<div class="muted">Sincronia por <strong>trechos com cortes</strong>: ${v.sync.segments.length} trechos mapeados da faixa para o curta (clipe ${v.sync.clip} · faixa ${v.sync.track})</div>`
+        : v.sync ? `<div class="muted">Deslocamento fixo da sincronia: <strong>${v.sync.offset}s</strong> (clipe ${v.sync.clip} · faixa ${v.sync.track})</div>` : ''}
         ${clip && !syncBg ? '<div class="muted">Sincronia desligada no interruptor acima — o fundo fica na rotação.</div>' : ''}
         ${clip && syncBg && currentId === v.trackId && audio.src ? `<div class="muted">${bgMode === 'sync' && bgSyncClipId === clip.id
-          ? `Sincronia ativa agora: música em ${fmt(audio.currentTime)} · clipe em ${fmt(bgVideo.currentTime)} · alvo ${fmt(audio.currentTime + effectiveClipOffset(v))}`
+          ? `Sincronia ativa agora: música em ${fmt(audio.currentTime)} · clipe em ${fmt(bgVideo.currentTime)} · alvo ${fmt(clipTimeForTrack(v, audio.currentTime, bgVideo.duration))}`
           : 'Esta faixa está tocando, mas a sincronia não ligou para este clipe.'}</div>` : ''}
       </div>
       <span class="video-actions">
@@ -1313,7 +1357,7 @@ function renderVideoSettings() {
     </div>`;
   };
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo. Clipe com introdução longa já vem com o <strong>deslocamento fixo</strong> embutido no código, calculado pela duração da faixa e do clipe oficial — não precisa ajustar nada: <em>Beat It</em> 21s, <em>Thriller</em> 224s, <em>Bad</em> 529s, <em>The Way You Make Me Feel</em> 55s, <em>Smooth Criminal</em> 60s, <em>Black or White</em> 84s, <em>Remember the Time</em> 210s e <em>You Rock My World</em> 193s; os demais usam 0. Como vários curtas reordenam ou esticam trechos (dance break, narração e refrões no fim), o parâmetro alinha a entrada da música, mas nenhum deslocamento único mantém a faixa inteira alinhada nesses casos.</p>
+    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo. Clipe com introdução longa já vem com o <strong>deslocamento fixo</strong> embutido no código, calculado pela duração da faixa e do clipe oficial — não precisa ajustar nada: <em>Beat It</em> 21s, <em>Thriller</em> 224s, <em>Bad</em> 529s, <em>The Way You Make Me Feel</em> 55s, <em>Smooth Criminal</em> 60s, <em>Black or White</em> 84s, <em>Remember the Time</em> 210s e <em>You Rock My World</em> 193s; os demais usam 0. Como vários curtas reordenam ou esticam trechos (dance break, narração e refrões no fim), o parâmetro alinha a entrada da música, mas nenhum deslocamento único mantém a faixa inteira alinhada nesses casos — por isso <em>Thriller</em> tem um <strong>mapa de trechos com cortes</strong>: conforme a música do álbum avança, o fundo pula para o trecho certo do curta de 13:42 (versos, refrões, dança na ponte e narração do Vincent Price), encaixando do começo ao fim.</p>
     <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
@@ -2052,7 +2096,7 @@ function syncBgPosition(force = false) {
      busca mesmo assim — o navegador guarda a posição pedida e
      aplica quando os metadados chegam; desistir aqui deixava o
      fundo parado no começo do clipe */
-  let target = audio.currentTime + effectiveClipOffset(bgSyncVideo);
+  let target = clipTimeForTrack(bgSyncVideo, audio.currentTime, bgVideo.duration);
   if (target < 0) target = 0;
   if (isFinite(bgVideo.duration) && bgVideo.duration > 0 && target >= bgVideo.duration) target %= bgVideo.duration;
   /* arquivo grande (o curta de 13 min do YouTube): buscar de novo a
