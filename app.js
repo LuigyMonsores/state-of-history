@@ -1034,6 +1034,11 @@ if (!bgClips.length && localStorage.getItem('soh-bg-video') === '1') {
 }
 let bgBlur = Math.min(40, Math.max(0, parseInt(localStorage.getItem('soh-bg-blur') ?? '18', 10) || 0));
 const applyBgBlur = () => { const v = $('#bg-video'); if (v) v.style.filter = `blur(${bgBlur}px) brightness(.55)`; };
+/* opacidade do gradiente preto sobre o clipe de fundo (0–100%,
+   padrão 100% = como era); guardada neste navegador */
+let bgVeilOpacity = Math.min(100, Math.max(0, parseInt(localStorage.getItem('soh-bg-veil-opacity') ?? '100', 10)));
+if (!isFinite(bgVeilOpacity)) bgVeilOpacity = 100;
+const applyBgVeil = () => document.documentElement.style.setProperty('--bg-veil-opacity', String(bgVeilOpacity / 100));
 const bgBlobKey = id => id === 'legacy' ? 'bg-video' : 'bg-video:' + id;
 const saveBgClips = () => {
   save('soh-bg-videos', bgClips);
@@ -1044,7 +1049,13 @@ const saveBgClips = () => {
    [título, ano, id da faixa, grupo]. É a lista da aba Videoclipes —
    cada um tem seu botão de upar, e o upload em lote casa pelo nome
    com traços (billie-jean.mp4). Com a sincronia ligada, quando a
-   faixa toca o fundo vira o clipe dela, na mesma posição. */
+   faixa toca o fundo vira o clipe dela, na mesma posição.
+   O 5º item, quando existe, é o deslocamento padrão da sincronia:
+   Thriller completo (13:42) só entra na música aos 4:13 e a parte
+   cantada começa aos 4:43, enquanto na faixa do álbum ela começa
+   aos 0:59 — daí os 224s. Só vale para clipe longo (10 min ou
+   mais, o curta completo); versão curta fica em 0. Deslocamento
+   que a pessoa digitar no campo sempre vence o padrão. */
 const MUSIC_VIDEOS = [
   ['I Want You Back', 1969, 'COL1', 'The Jackson 5 / The Jacksons'],
   ['ABC', 1970, 'COL2', 'The Jackson 5 / The Jacksons'],
@@ -1062,7 +1073,7 @@ const MUSIC_VIDEOS = [
   ["She's Out of My Life", 1980, 'OTW7', 'Carreira solo'],
   ['Billie Jean', 1983, 'THR6', 'Carreira solo'],
   ['Beat It', 1983, 'THR5', 'Carreira solo'],
-  ['Thriller', 1983, 'THR4', 'Carreira solo'],
+  ['Thriller', 1983, 'THR4', 'Carreira solo', { offset: 224, minDuration: 600 }],
   ['Bad', 1987, 'BAD1', 'Carreira solo'],
   ['The Way You Make Me Feel', 1987, 'BAD2', 'Carreira solo'],
   ['Man in the Mirror', 1988, 'BAD7', 'Carreira solo'],
@@ -1108,7 +1119,7 @@ const MUSIC_VIDEOS = [
   ['Why', 1996, 'BRO1', 'Participações'],
   ['We Are the World 25 for Haiti', 2010, 'PAR36', 'Participações'],
   ['All in Your Name', 2011, 'IND100', 'Participações'],
-].map(([title, year, trackId, group]) => ({ title, year, trackId, group }));
+].map(([title, year, trackId, group, sync]) => ({ title, year, trackId, group, sync }));
 /* liga/desliga: música em sincronia em tempo real com o fundo.
    Ligado por padrão — só age quando a faixa tocando tem clipe upado
    (ou é Don't Stop 'Til You Get Enough, do clipe padrão do projeto);
@@ -1240,6 +1251,15 @@ function clipForVideo(v) {
     || bgClips.find(c => c.trackId && c.trackId === v.trackId) || null;
 }
 const musicVideoSlug = v => slugify(v.title);
+/* deslocamento que vale na sincronia: o digitado pela pessoa (mesmo
+   0) vence; sem ele, o padrão do videoclipe, se a duração do arquivo
+   upado combina com a versão para a qual o padrão foi pensado */
+function effectiveClipOffset(v, clip, duration) {
+  if (clip && isFinite(clip.offset)) return clip.offset;
+  if (v && v.sync && isFinite(v.sync.offset)
+    && (!isFinite(duration) || !duration || duration >= (v.sync.minDuration || 0))) return v.sync.offset;
+  return 0;
+}
 function normalizeBgClips() {
   let changed = false;
   for (const c of bgClips) {
@@ -1268,7 +1288,7 @@ function renderVideoSettings() {
         : `<div class="video-thumb placeholder">${ICON.film}</div>`}
       <div><strong>${qual(v.title)}</strong>
         <div class="muted">${v.year} · ${esc(v.group)} · ${clip ? 'seu clipe, ligado à faixa' : isDefault ? 'clipe padrão do projeto, já acompanha a faixa' : 'sem clipe ainda'} · nome no lote: <code>${musicVideoSlug(v)}.mp4</code></div>
-        ${clip ? `<label class="muted">Deslocamento (s) <input type="number" class="offset-input" step="0.5" value="${clip.offset || 0}" data-clipoffset="${esc(clip.id)}" title="Segundos somados à posição da música no clipe — útil em clipe com introdução longa, como Thriller"></label>` : ''}
+        ${clip ? `<label class="muted">Deslocamento (s) <input type="number" class="offset-input" step="0.5" value="${effectiveClipOffset(v, clip)}" data-clipoffset="${esc(clip.id)}" title="Segundos somados à posição da música no clipe — útil em clipe com introdução longa, como Thriller"></label>${v.sync && !isFinite(clip.offset) ? ` <span class="muted">(padrão do clipe completo; versão curta fica em 0 sozinha)</span>` : ''}` : ''}
       </div>
       <span class="video-actions">
         <label class="file">${clip ? 'Trocar clipe' : 'Upar clipe'}<input type="file" accept="video/*" data-videofile="${musicVideoSlug(v)}"></label>
@@ -1277,11 +1297,14 @@ function renderVideoSettings() {
     </div>`;
   };
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo; a sincronia é posição por posição desde o começo, então clipe com introdução longa (como <em>Thriller</em>) fica deslocado da parte cantada — ajuste no campo <strong>Deslocamento</strong> de cada clipe.</p>
+    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo; a sincronia é posição por posição desde o começo, então clipe com introdução longa fica deslocado da parte cantada — ajuste no campo <strong>Deslocamento</strong> de cada clipe. <em>Thriller</em> completo já vem com o padrão de 224s, que alinha o começo da parte cantada; como o curta reordena os trechos (versos seguidos, narração e refrões no fim), nenhum deslocamento único mantém a faixa inteira alinhada.</p>
     <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
     <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
+    <p class="blur-row"><label for="bg-veil-opacity"><strong>Opacidade do gradiente preto</strong></label>
+    <input type="range" id="bg-veil-opacity" min="0" max="100" step="1" value="${bgVeilOpacity}" aria-label="Opacidade do gradiente preto sobre o vídeo de fundo">
+    <span class="muted" id="bg-veil-val">${bgVeilOpacity}%</span></p>
     ${bulkBoxHTML('videos')}
     <p>${[['all', `Todos (${MUSIC_VIDEOS.length})`], ['have', `Com clipe (${withClip.length})`], ['missing', `Sem clipe (${MUSIC_VIDEOS.length - withClip.length})`]]
       .map(([v, l]) => `<button class="chip ${videoFilter === v ? 'on' : ''}" data-videofilter="${v}">${l}</button>`).join('')}
@@ -1306,6 +1329,8 @@ function renderVideoSettings() {
     ${extras.length ? '' : '<p class="muted">Nenhum clipe extra de rotação — os da lista acima também entram na rotação quando a sincronia está desligada.</p>'}`;
   const blurInput = $('#bg-blur');
   if (blurInput) blurInput.oninput = e => { bgBlur = parseInt(e.target.value, 10) || 0; localStorage.setItem('soh-bg-blur', String(bgBlur)); $('#bg-blur-val').textContent = bgBlur + 'px'; applyBgBlur(); document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`); };
+  const veilInput = $('#bg-veil-opacity');
+  if (veilInput) veilInput.oninput = e => { bgVeilOpacity = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-veil-opacity', String(bgVeilOpacity)); $('#bg-veil-val').textContent = bgVeilOpacity + '%'; applyBgVeil(); };
   document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`);
   document.querySelectorAll('[data-bgpreview]').forEach(async v => {
     const blob = await idb('get', bgBlobKey(v.dataset.bgpreview)).catch(() => null);
@@ -1360,9 +1385,17 @@ function slugCandidates(slug) {
   const out = [slug];
   const noNum = slug.replace(/^\d{1,2}-/, '');
   if (noNum !== slug) out.push(noNum);
+  /* nomes comuns de arquivo baixado: "Michael Jackson's Thriller",
+     "Thriller (Official Video)", "Billie Jean (Official 4K Video)" */
   for (const c of [...out]) {
-    const noArtist = c.replace(/^michael-jackson-/, '').replace(/-michael-jackson$/, '');
+    const noArtist = c.replace(/^michael-jacksons?-/, '').replace(/-michael-jacksons?$/, '');
     if (noArtist !== c) out.push(noArtist);
+  }
+  for (const c of [...out]) {
+    const noQualifier = c.replace(/-(official-(music-)?(video|audio)|official-4k-video|official-hd-video|music-video|lyric-video|audio|video|4k|hd|remastered)$/, '');
+    if (noQualifier !== c) out.push(noQualifier);
+    const noArtist = noQualifier.replace(/^michael-jacksons?-/, '').replace(/-michael-jacksons?$/, '');
+    if (noArtist !== noQualifier) out.push(noArtist);
   }
   return [...new Set(out)].filter(Boolean);
 }
@@ -1854,7 +1887,7 @@ document.addEventListener('change', async e => {
   const clipOffset = e.target.closest('[data-clipoffset]');
   if (clipOffset) {
     const clip = bgClips.find(c => c.id === clipOffset.dataset.clipoffset);
-    if (clip) { clip.offset = parseFloat(clipOffset.value) || 0; saveBgClips(); if (bgMode === 'sync' && bgSyncClipId === clip.id) { bgSyncOffset = clip.offset; syncBgPosition(true); } }
+    if (clip) { clip.offset = parseFloat(clipOffset.value) || 0; saveBgClips(); if (bgMode === 'sync' && bgSyncClipId === clip.id) syncBgPosition(true); }
     return;
   }
   const bulkVideo = e.target.closest('[data-bulk-videos]');
@@ -1971,7 +2004,7 @@ let bgObjectURL = null, bgIndex = 0;
    deriva é corrigida no timeupdate. Sem clipe ou desligado, volta à
    rotação normal. Clipe mais curto que a música recomeça no ponto
    correspondente (posição módulo duração do clipe). */
-let bgMode = 'rotation', bgSyncClipId = null, bgSyncOffset = 0;
+let bgMode = 'rotation', bgSyncClipId = null, bgSyncVideo = null, bgSyncClip = null, bgSyncToken = 0;
 function videoForTrack(t) {
   if (!t) return null;
   return MUSIC_VIDEOS.find(v => v.trackId === t.id)
@@ -1981,7 +2014,7 @@ function videoForTrack(t) {
 }
 function syncBgPosition(force = false) {
   if (bgMode !== 'sync' || !bgVideo || !bgVideo.duration) return;
-  let target = audio.currentTime + (bgSyncOffset || 0);
+  let target = audio.currentTime + effectiveClipOffset(bgSyncVideo, bgSyncClip, bgVideo.duration);
   if (target < 0) target = 0;
   if (target >= bgVideo.duration) target %= bgVideo.duration;
   if (force || Math.abs(bgVideo.currentTime - target) > 0.35) {
@@ -1993,24 +2026,26 @@ function syncBgPosition(force = false) {
 }
 async function updateBgSync(force = false) {
   if (!bgVideo) return false;
+  const token = ++bgSyncToken;
   normalizeBgClips();
   const t = currentId ? byId(currentId) : null;
   const v = syncBg && t && audio.src ? videoForTrack(t) : null;
   const clip = v ? clipForVideo(v) : null;
   const useDefault = Boolean(v && !clip && v.trackId === 'OTW1');
   if (!v || (!clip && !useDefault)) {
-    if (bgMode === 'sync') { bgMode = 'rotation'; bgSyncClipId = null; document.body.classList.remove('sync-clip'); await applyBgVideo(bgIndex); }
+    if (bgMode === 'sync') { bgMode = 'rotation'; bgSyncClipId = null; bgSyncVideo = null; bgSyncClip = null; document.body.classList.remove('sync-clip'); await applyBgVideo(bgIndex); }
     return false;
   }
   const key = clip ? clip.id : 'default';
   if (bgMode === 'sync' && bgSyncClipId === key && !force) { syncBgPosition(); return true; }
-  bgMode = 'sync'; bgSyncClipId = key; bgSyncOffset = clip ? (clip.offset || 0) : 0;
+  bgMode = 'sync'; bgSyncClipId = key; bgSyncVideo = v; bgSyncClip = clip;
   document.body.classList.add('sync-clip');
   if (bgObjectURL) { URL.revokeObjectURL(bgObjectURL); bgObjectURL = null; }
   bgVideo.muted = true; bgVideo.loop = false; bgVideo.removeAttribute('poster');
   if (clip) {
     const blob = await idb('get', bgBlobKey(clip.id)).catch(() => null);
-    if (!blob) { bgMode = 'rotation'; bgSyncClipId = null; document.body.classList.remove('sync-clip'); await applyBgVideo(bgIndex); return false; }
+    if (token !== bgSyncToken) return true; /* outra faixa assumiu no meio */
+    if (!blob) { bgMode = 'rotation'; bgSyncClipId = null; bgSyncVideo = null; bgSyncClip = null; document.body.classList.remove('sync-clip'); await applyBgVideo(bgIndex); return false; }
     bgObjectURL = URL.createObjectURL(blob);
     bgVideo.innerHTML = ''; bgVideo.src = bgObjectURL;
   } else {
@@ -2026,7 +2061,7 @@ async function updateBgSync(force = false) {
 async function applyBgVideo(index = 0) {
   if (!bgVideo) return;
   if (await updateBgSync(true)) return;
-  bgMode = 'rotation'; bgSyncClipId = null;
+  bgMode = 'rotation'; bgSyncClipId = null; bgSyncVideo = null; bgSyncClip = null;
   document.body.classList.remove('sync-clip');
   if (bgObjectURL) { URL.revokeObjectURL(bgObjectURL); bgObjectURL = null; }
   if (bgClips.length) {
@@ -2057,6 +2092,7 @@ if (bgVideo) {
   for (const ev of ['play', 'pause', 'seeking', 'seeked', 'timeupdate', 'ratechange'])
     audio.addEventListener(ev, () => { if (bgMode === 'sync') syncBgPosition(ev !== 'timeupdate'); });
   applyBgBlur();
+  applyBgVeil();
   applyBgVideo();
 }
 document.addEventListener('input', e => {

@@ -20,9 +20,11 @@
 try {
   var sohUiScale = Math.min(130, Math.max(70, parseInt(localStorage.getItem('soh-ui-scale') || '100', 10) || 100));
   document.documentElement.style.setProperty('--ui-scale', String(sohUiScale / 100));
+  var sohVeil = Math.min(100, Math.max(0, parseInt(localStorage.getItem('soh-bg-veil-opacity') || '100', 10)));
+  if (isFinite(sohVeil)) document.documentElement.style.setProperty('--bg-veil-opacity', String(sohVeil / 100));
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="style.css?v=20261225-tamanho-interface">
+<link rel="stylesheet" href="style.css?v=20261228-thriller-gradiente">
 </head>
 <body>
 <header>
@@ -55,7 +57,7 @@ try {
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261225-tamanho-interface"></script>
+<script src="app.js?v=20261228-thriller-gradiente"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
