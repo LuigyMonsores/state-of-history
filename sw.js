@@ -6,7 +6,7 @@
    IndexedDB do navegador, como já era. */
 'use strict';
 
-const CACHE = 'state-of-history-v2';
+const CACHE = 'state-of-history-v3';
 const CORE = [
   './',
   'index.html',
@@ -46,8 +46,16 @@ self.addEventListener('fetch', event => {
   /* mídia grande e pedidos por trecho (Range) vão direto à rede */
   if (req.headers.has('range') || /\.(mp4|mp3|m4a|flac|wav|ogg)$/i.test(url.pathname)) return;
 
+  /* no-cache: o GitHub Pages manda max-age=600, e sem revalidar o
+     navegador servia index/app de até 10 minutos atrás depois de
+     uma correção publicada — a pessoa recarregava e continuava no
+     código velho. Revalidar mantém o offline (cache de reserva)
+     sem prender atualização. */
+  const fresh = () => req.mode === 'navigate'
+    ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
+    : fetch(req, { cache: 'no-cache' });
   event.respondWith(
-    fetch(req)
+    fresh()
       .then(res => {
         if (res && res.ok && res.status === 200) {
           const copy = res.clone();

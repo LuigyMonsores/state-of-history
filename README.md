@@ -68,7 +68,12 @@ música entra no clipe com onde ela entra na faixa): *Beat It* 21s
 *You Rock My World* 193s (13:30 · 5:39); os demais usam 0. Como
 vários curtas reordenam ou esticam trechos, o parâmetro alinha a
 entrada da música, mas nenhum deslocamento único mantém a faixa
-inteira alinhada nesses casos. Na mesma aba, **Desfoque do fundo**
+inteira alinhada nesses casos. Nome de arquivo baixado do YouTube
+completo (`Michael Jackson - Thriller (Official Video) [ID].mp4`)
+também casa com o videoclipe certo, no lote e nos clipes que já
+estavam na rotação. Com a faixa tocando, a linha do clipe mostra se
+a sincronia está ativa e as posições da música, do clipe e do alvo.
+Na mesma aba, **Desfoque do fundo**
 e **Opacidade do gradiente preto** (0–100%, padrão 100%) ajustam o
 visual do fundo e ficam guardados naquele navegador.
 

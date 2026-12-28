@@ -24,7 +24,7 @@ try {
   if (isFinite(sohVeil)) document.documentElement.style.setProperty('--bg-veil-opacity', String(sohVeil / 100));
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="style.css?v=20261228-clipes-fixos">
+<link rel="stylesheet" href="style.css?v=20261228-thriller-sync3">
 </head>
 <body>
 <header>
@@ -57,11 +57,11 @@ try {
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261228-clipes-fixos"></script>
+<script src="app.js?v=20261228-thriller-sync3"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
   });
 }
 </script>

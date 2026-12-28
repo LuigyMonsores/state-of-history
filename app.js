@@ -1274,8 +1274,10 @@ function normalizeBgClips() {
        ajuste manual guardado de versões anteriores */
     if ('offset' in c || 'offsetManual' in c) { delete c.offset; delete c.offsetManual; changed = true; }
     if (c.videoKey) continue;
-    const v = MUSIC_VIDEOS.find(x => (c.trackId && x.trackId === c.trackId)
-      || slugCandidates(fileSlug(c.name).replace(/^(fundo|background|clipe|videoclipe)-/, '')).includes(musicVideoSlug(x)));
+    /* nome do arquivo manda (clipe baixado do YouTube com nome
+       completo liga na faixa dele); trackId antigo é o reserva */
+    const v = matchMusicVideo(fileSlug(c.name).replace(/^(fundo|background|clipe|videoclipe)-/, ''))
+      || MUSIC_VIDEOS.find(x => c.trackId && x.trackId === c.trackId);
     if (v) { c.videoKey = musicVideoSlug(v); c.trackId = v.trackId; changed = true; }
   }
   if (changed) saveBgClips();
@@ -1299,6 +1301,10 @@ function renderVideoSettings() {
       <div><strong>${qual(v.title)}</strong>
         <div class="muted">${v.year} · ${esc(v.group)} · ${clip ? 'seu clipe, ligado à faixa' : isDefault ? 'clipe padrão do projeto, já acompanha a faixa' : 'sem clipe ainda'} · nome no lote: <code>${musicVideoSlug(v)}.mp4</code></div>
         ${v.sync ? `<div class="muted">Deslocamento fixo da sincronia: <strong>${v.sync.offset}s</strong> (clipe ${v.sync.clip} · faixa ${v.sync.track})</div>` : ''}
+        ${clip && !syncBg ? '<div class="muted">Sincronia desligada no interruptor acima — o fundo fica na rotação.</div>' : ''}
+        ${clip && syncBg && currentId === v.trackId && audio.src ? `<div class="muted">${bgMode === 'sync' && bgSyncClipId === clip.id
+          ? `Sincronia ativa agora: música em ${fmt(audio.currentTime)} · clipe em ${fmt(bgVideo.currentTime)} · alvo ${fmt(audio.currentTime + effectiveClipOffset(v))}`
+          : 'Esta faixa está tocando, mas a sincronia não ligou para este clipe.'}</div>` : ''}
       </div>
       <span class="video-actions">
         <label class="file">${clip ? 'Trocar clipe' : 'Upar clipe'}<input type="file" accept="video/*" data-videofile="${musicVideoSlug(v)}"></label>
@@ -1393,21 +1399,46 @@ const fileSlug = name => slugify(String(name || '').replace(/\.[^.]+$/, ''));
    "Billie Jean - Michael Jackson") */
 function slugCandidates(slug) {
   const out = [slug];
-  const noNum = slug.replace(/^\d{1,2}-/, '');
-  if (noNum !== slug) out.push(noNum);
-  /* nomes comuns de arquivo baixado: "Michael Jackson's Thriller",
-     "Thriller (Official Video)", "Billie Jean (Official 4K Video)" */
-  for (const c of [...out]) {
-    const noArtist = c.replace(/^michael-jacksons?-/, '').replace(/-michael-jacksons?$/, '');
-    if (noArtist !== c) out.push(noArtist);
-  }
-  for (const c of [...out]) {
-    const noQualifier = c.replace(/-(official-(music-)?(video|audio)|official-4k-video|official-hd-video|music-video|lyric-video|audio|video|4k|hd|remastered)$/, '');
-    if (noQualifier !== c) out.push(noQualifier);
-    const noArtist = noQualifier.replace(/^michael-jacksons?-/, '').replace(/-michael-jacksons?$/, '');
-    if (noArtist !== noQualifier) out.push(noArtist);
+  const add = c => { if (c && !out.includes(c)) out.push(c); };
+  add(slug.replace(/^\d{1,2}-/, ''));
+  /* nomes comuns de arquivo baixado do YouTube: "Michael Jackson's
+     Thriller", "Thriller (Official Video)", "Billie Jean (Official
+     4K Video)", "Michael Jackson - Thriller (Official Video)
+     [sOnqjkJTMaA]" (yt-dlp põe o ID do vídeo no fim),
+     "... (Official Video) [4K Remaster]". Limpa artista e
+     qualificadores em rodadas, até sobrar só o título — sem isso o
+     clipe entra como fundo de rotação, sem faixa ligada, e a
+     sincronia nunca liga para ele. */
+  for (let round = 0; round < 6; round++) {
+    for (const c of [...out]) {
+      add(c.replace(/^michael-jacksons?-/, '').replace(/-michael-jacksons?$/, ''));
+      /* qualificadores no fim, um por rodada: official, video,
+         audio, music, lyric, 4k, hd, remaster, restored… */
+      add(c.replace(/-(official|video|audio|music|lyric|lyrics|4k|8k|hd|uhd|remaster|remastered|restored|mv|clip|short|film|full|version|edit)$/, ''));
+      /* ID do YouTube no fim: token longo com letra e número, ou
+         de 11 caracteres (o slug já perdeu maiúsculas e símbolos) */
+      const m = /-([a-z0-9]{8,})$/.exec(c);
+      if (m && (/\d/.test(m[1]) && /[a-z]/.test(m[1]) || m[1].length === 11))
+        add(c.slice(0, -m[1].length - 1));
+    }
   }
   return [...new Set(out)].filter(Boolean);
+}
+/* casa o nome de um clipe com um videoclipe da lista: primeiro pelos
+   candidatos limpos acima; se não der, pelo título como trecho
+   inteiro do nome ("...-thriller-..."), valendo o título mais longo
+   e só quando é único — nome de download com ruído em volta ainda
+   liga na faixa certa, em vez de ficar solto na rotação. */
+function matchMusicVideo(slug) {
+  const cands = slugCandidates(slug);
+  const exact = MUSIC_VIDEOS.find(x => cands.includes(musicVideoSlug(x)) || cands.includes(slugify(x.trackId)));
+  if (exact) return exact;
+  const padded = '-' + slug + '-';
+  const hits = MUSIC_VIDEOS.filter(x => padded.includes('-' + musicVideoSlug(x) + '-'));
+  if (!hits.length) return null;
+  hits.sort((a, b) => musicVideoSlug(b).length - musicVideoSlug(a).length);
+  if (hits.length > 1 && musicVideoSlug(hits[0]).length === musicVideoSlug(hits[1]).length) return null;
+  return hits[0];
 }
 function aliasIndex(entries) {
   /* entries: [{item, aliases, weak}] -> {strong, weak} Map slug -> [item,...].
@@ -1562,8 +1593,7 @@ async function bulkVideos(files) {
   const applied = [], ambiguous = [], unknown = [];
   for (const file of files) {
     const slug = fileSlug(file.name).replace(/^(fundo|background|clipe|videoclipe)-/, '');
-    const cands = slugCandidates(slug);
-    const v = MUSIC_VIDEOS.find(x => cands.includes(musicVideoSlug(x)) || cands.includes(slugify(x.trackId)));
+    const v = matchMusicVideo(slug);
     if (v) {
       const existing = clipForVideo(v);
       const id = existing ? existing.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -2017,10 +2047,14 @@ function videoForTrack(t) {
     || null;
 }
 function syncBgPosition(force = false) {
-  if (bgMode !== 'sync' || !bgVideo || !bgVideo.duration) return;
+  if (bgMode !== 'sync' || !bgVideo) return;
+  /* duração ainda desconhecida (NaN) ou infinita (webm sem índice):
+     busca mesmo assim — o navegador guarda a posição pedida e
+     aplica quando os metadados chegam; desistir aqui deixava o
+     fundo parado no começo do clipe */
   let target = audio.currentTime + effectiveClipOffset(bgSyncVideo);
   if (target < 0) target = 0;
-  if (isFinite(bgVideo.duration) && target >= bgVideo.duration) target %= bgVideo.duration;
+  if (isFinite(bgVideo.duration) && bgVideo.duration > 0 && target >= bgVideo.duration) target %= bgVideo.duration;
   /* arquivo grande (o curta de 13 min do YouTube): buscar de novo a
      cada timeupdate enquanto a busca anterior ainda não terminou
      reinicia a busca e o fundo nunca sai do lugar. Só busca com a
@@ -2054,13 +2088,13 @@ async function updateBgSync(force = false) {
   bgMode = 'sync'; bgSyncClipId = key; bgSyncVideo = v; bgSyncClip = clip;
   document.body.classList.add('sync-clip');
   if (bgObjectURL) { URL.revokeObjectURL(bgObjectURL); bgObjectURL = null; }
-  bgVideo.muted = true; bgVideo.loop = false; bgVideo.removeAttribute('poster');
+  bgVideo.muted = true; bgVideo.loop = false; bgVideo.preload = 'auto'; bgVideo.removeAttribute('poster');
   if (clip) {
     const blob = await idb('get', bgBlobKey(clip.id)).catch(() => null);
     if (token !== bgSyncToken) return true; /* outra faixa assumiu no meio */
     if (!blob) { bgMode = 'rotation'; bgSyncClipId = null; bgSyncVideo = null; bgSyncClip = null; document.body.classList.remove('sync-clip'); await applyBgVideo(bgIndex); return false; }
     bgObjectURL = URL.createObjectURL(blob);
-    bgVideo.innerHTML = ''; bgVideo.src = bgObjectURL;
+    bgVideo.innerHTML = ''; bgVideo.src = bgObjectURL; bgVideo.load();
   } else {
     bgVideo.removeAttribute('src');
     bgVideo.innerHTML = '<source src="assets/home-background.mp4" type="video/mp4">';
@@ -2116,6 +2150,11 @@ if (bgVideo) {
     audio.addEventListener(ev, () => { if (bgMode === 'sync') syncBgPosition(ev !== 'timeupdate'); });
   bgVideo.addEventListener('seeked', () => { if (bgMode === 'sync') syncBgPosition(); });
   bgVideo.addEventListener('canplay', () => { if (bgMode === 'sync') syncBgPosition(); });
+  bgVideo.addEventListener('loadeddata', () => { if (bgMode === 'sync') syncBgPosition(true); });
+  /* vigia: arquivo grande pode demorar a buscar, travar no
+     buffering ou recusar o play — a cada 2s confere e corrige,
+     sem depender só dos eventos da música */
+  setInterval(() => { if (bgMode === 'sync') syncBgPosition(); }, 2000);
   applyBgBlur();
   applyBgVeil();
   applyBgVideo();
