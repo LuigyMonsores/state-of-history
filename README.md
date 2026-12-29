@@ -49,7 +49,7 @@ próprio botão de upar arquivo. O agrupamento em bolhas é opcional:
 interruptor na engrenagem, aba **Configurações** — desligado, cada
 faixa volta a ser uma linha própria.
 
-O **Unreleased Extras** de cada álbum vem organizado assim:
+O **Unreleased Extras** de cada álbum e o **MJ11** vêm organizados assim:
 **demos** primeiro, depois **remixes**, depois as demais versões
 completas e por último os **snippets**. Se uma música tem demo e
 snippet na mesma lista, os snippets dela vêm logo em seguida das

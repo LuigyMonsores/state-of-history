@@ -274,7 +274,7 @@ const EDITIONS = {
 };
 const editionTracks = name => name === 'Michael (2022)'
   ? tracks.filter(t => split(t.album).includes('Michael') && !['Keep Your Head Up','Monster','Breaking News'].some(x => t.title.startsWith(x)))
-  : name.endsWith(': Unreleased')
+  : name === 'MJ11' || name.endsWith(': Unreleased')
     ? extrasOrder(tracks.filter(t => split(t.album).includes(name)))
     : tracks.filter(t => split(t.album).includes(name));
 const ALBUM_COLORS = {
@@ -443,7 +443,7 @@ const songBaseKey = t => {
   while (/\s*\([^)]*\)\s*$/.test(title)) title = title.replace(/\s*\([^)]*\)\s*$/, '');
   return bubbleBaseKey(title.replace(/\s+feat\..*$/i, ''));
 };
-/* ordem do Unreleased Extras de cada álbum: demos primeiro,
+/* ordem do Unreleased Extras de cada álbum e do MJ11: demos primeiro,
    depois remixes (remix/mix), depois as demais versões
    completas (completa, alternate/extended, instrumental…) e
    por último os snippets — dentro de cada grupo, a ordem do
