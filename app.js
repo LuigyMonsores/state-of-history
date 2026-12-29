@@ -322,7 +322,7 @@ const EDITIONS = {
 const editionTracks = name => name === 'Michael (2022)'
   ? tracks.filter(t => split(t.album).includes('Michael') && !['Keep Your Head Up','Monster','Breaking News'].some(x => t.title.startsWith(x)))
   : name === 'MJ11' || name.endsWith(': Unreleased')
-    ? extrasOrder(tracks.filter(t => split(t.album).includes(name)))
+    ? extrasOrder(tracks.filter(t => split(t.album).includes(name)), name)
     : tracks.filter(t => split(t.album).includes(name));
 const ALBUM_COLORS = {
   'Off the Wall': '#d9c29a',            /* bege dos tijolos */
@@ -528,7 +528,33 @@ function extrasBucket(t) {
   }
   return 0;
 }
-function extrasOrder(list) {
+/* ordem manual de um Unreleased Extras que Luigy já organizou
+   faixa a faixa (Dangerous em 29/12/2026): vale a sequência
+   dele, mesmo misturando os blocos acima (snippet no meio das
+   demos, writer's demo por último). Faixa nova que entrar
+   depois e não estiver na lista cai no fim, na ordem dos
+   blocos. As bolhas continuam agrupando na posição da
+   primeira faixa da família. */
+const EXTRAS_CUSTOM_ORDER = {
+  'Dangerous: Unreleased': [
+    'DAN28','DAN27','DAN15','DAN29','IND60','DAN24','IND55','DAN26','IND56',
+    'IND57','IND59','DAN16','IND58','IND61','IND65','IND66','IND63','IND64',
+    'IND67','IND51','IND52','IND53','IND54','IND39','IND34','IND35','IND49',
+    'IND46','IND47','IND48','IND62','IND33','IND32','IND38','IND44','DAN30',
+    'DAN31','DAN32','IND29','IND50','IND30','IND31','DAN33','IND45','IND40',
+    'IND41','IND42','IND37','IND36','DAN25','IND43',
+  ],
+};
+function extrasOrder(list, name) {
+  const custom = EXTRAS_CUSTOM_ORDER[name];
+  if (custom) {
+    const pos = new Map(custom.map((id, i) => [id, i]));
+    return list
+      .map((t, i) => ({ t, i, bucket: extrasBucket(t), pos: pos.get(t.id) }))
+      .sort((a, b) => ((a.pos ?? 9999) - (b.pos ?? 9999))
+        || (a.bucket - b.bucket) || (a.i - b.i))
+      .map(x => x.t);
+  }
   return list
     .map((t, i) => ({ t, i, bucket: extrasBucket(t) }))
     .sort((a, b) => (a.bucket - b.bucket) || (a.i - b.i))
