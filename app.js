@@ -498,10 +498,8 @@ const songBaseKey = t => {
    instrumentais e 6) snippets — dentro de cada grupo, a ordem
    do catálogo. Demo de escritor é a que o título marca como
    writer's/composer's demo (inclusive a grafia "Writter's" do
-   catálogo) ou a demo nomeada pelo compositor (ex.: Human
-   Nature (Steve Porcaro Demo), Man in the Mirror (Siedah
-   Garrett Demo), Rock with You (Demo) | Rod Temperton — nome
-   de compositor colado no "Demo" ou sozinho depois da barra;
+   catálogo) ou a demo nomeada pelo compositor (nome de
+   compositor colado no "Demo" ou sozinho depois da barra;
    "Demo feat. Akon" não conta). Instrumental é o tipo
    Instrumental ou "Instrumental" no título de uma demo.
    Snippet é sempre o último bloco, mesmo snippet de demo de
