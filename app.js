@@ -210,11 +210,55 @@ async function hydrateCovers(root=document) {
     else if (!el.classList.contains('hero-bg')) { const name = el.dataset.coverName || splitCoverKey(el.dataset.cover)[1]; let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; const [a, b] = PALETTES[Math.abs(h) % PALETTES.length]; el.style.backgroundImage = `linear-gradient(140deg,${a},${b})`; el.innerHTML = `<span>${esc(name)}</span>`; }
   }
 }
-/* qualificador no fim do título vai sobrescrito e sem os
-   parênteses: o sobrescrito já separa do nome (ex.: Childhood
-   com "1994 Mix Demo" sobrescrito) */
-const qual = title => esc(title).replace(/(\([^)]*(?:demo|intro|mix|remix|edit|live|instrumental|version|snippet|feat|with|duet)[^)]*\)|\[[^\]]*\]|\|[^|]+| (?:Long Version|Extended Version|Single Version|Radio Edit))$/i,
-  m => `<span class="qual">${m.startsWith('(') && m.endsWith(')') ? m.slice(1, -1) : m}</span>`);
+/* qualificadores no fim do título vão sobrescritos e sem
+   parênteses/barra: o sobrescrito já separa do nome. Vale a
+   cadeia inteira no fim — parênteses/colchetes, trecho depois
+   da barra, trecho depois do " - ", "#n" e sufixos como
+   Recording Sessions/Leak Version/rip — ex.: Rock with You
+   com "Demo Rod Temperton", Billie Jean com "Demo #2" e
+   Wondering Who com "Extended - The Jacksons", tudo
+   sobrescrito. Parêntese que é parte do nome da música fica
+   em tamanho normal (P.Y.T. (Pretty Young Thing), Song Groove
+   (Abortion Papers), Shake Your Body (Down to the Ground),
+   Don't Let A Woman (Make A Fool Out Of You), Tell Me I'm Not
+   Dreamin' (Too Good to Be True)), assim como ano sozinho
+   entre parênteses em nome de edição (Special Edition (2001)).
+   O título no catálogo não muda, só a exibição. */
+const QUAL_TITLE_PARENS = new Set([
+  'pretty young thing', 'abortion papers', 'down to the ground',
+  'make a fool out of you', 'too good to be true',
+]);
+function qual(title) {
+  let base = String(title ?? '').trim();
+  const segments = [];
+  for (;;) {
+    let m;
+    if ((m = base.match(/\s*\|\s*([^|]+)$/))) {
+      segments.unshift(m[1].trim().replace(/[()]/g, ''));
+    } else if ((m = base.match(/\s*\(([^()]*)\)\s*(#\d+)?$/))) {
+      const inside = m[1].trim();
+      if (!inside || QUAL_TITLE_PARENS.has(inside.toLowerCase()) || /^\d{4}$/.test(inside)) break;
+      segments.unshift(m[2] ? `${inside} ${m[2]}` : inside);
+    } else if ((m = base.match(/\s*\[([^\[\]]*)\]\s*(#\d+)?$/))) {
+      const inside = m[1].trim();
+      if (!inside) break;
+      segments.unshift(m[2] ? `${inside} ${m[2]}` : inside);
+    } else if ((m = base.match(/\s*-\s+([^()]+)$/)) &&
+        (segments.length || base.slice(0, m.index).trimEnd().endsWith(')') ||
+         /\b(?:feat|live|mix|remix|edit|demo|version|instrumental|snippet)\b/i.test(m[1]))) {
+      /* trecho depois do traço: Wondering Who (Extended) - The
+         Jacksons, Slave to the Rhythm - Live mix (...),
+         Stop Playin' - feat. ... (Demo) */
+      segments.unshift(m[1].trim());
+    } else if ((m = base.match(/\s+(Recording Sessions|Writing Sessions?|Work Session|Leak Version|Leaked Version|Partial Leak|Long Version|Extended Version|Single Version|Radio Edit|rip)$/i))) {
+      segments.unshift(m[1]);
+    } else break;
+    base = base.slice(0, m.index).trimEnd();
+    if (!base) break;
+  }
+  if (!segments.length) return esc(base);
+  return `${esc(base)} <span class="qual">${esc(segments.join(' '))}</span>`;
+}
 
 /* ---------- pessoas ---------- */
 function people(field) {
