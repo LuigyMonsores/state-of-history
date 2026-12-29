@@ -529,7 +529,7 @@ function extrasBucket(t) {
   return 0;
 }
 /* ordem manual de um Unreleased Extras que Luigy já organizou
-   faixa a faixa (Dangerous e HIStory em 29/12/2026): vale a sequência
+   faixa a faixa (Dangerous, HIStory e Invincible em 29/12/2026): vale a sequência
    dele, mesmo misturando os blocos acima (snippet no meio das
    demos, writer's demo por último). Faixa nova que entrar
    depois e não estiver na lista cai no fim, na ordem dos
@@ -543,6 +543,15 @@ const EXTRAS_CUSTOM_ORDER = {
     'IND46','IND47','IND48','IND62','IND33','IND32','IND38','IND44','DAN30',
     'DAN31','DAN32','IND29','IND50','IND30','IND31','DAN33','IND45','IND40',
     'IND41','IND42','IND37','IND36','DAN25','IND43',
+  ],
+  'Invincible: Unreleased': [
+    'INV33','INV34','INV45','INV35','INV36','IND84','IND85','IND83','INV17',
+    'INV48','MIC10','INV38','MTUC1','INV49','MIC11','XSC16','XSC13','XSC18',
+    'INV29','INV30','INV31','IND95','IND96','IND82','IND90','INV37','INV42',
+    'IND92','IND86','IND87','IND88','INV54','IND97','IND98','IND99','INV55',
+    'INV56','INV57','INV50','INV47','INV27','INV32','INV28','IND91','IND93',
+    'IND94','INV43','INV44','INV39','IND89','INV40','INV41','CBS21','INV46',
+    'INV53','INV51','INV52',
   ],
   'HIStory: Unreleased': [
     'HIS25','IND76','IND77','HIS20','HIS19','HIS21','MIC8','MIC9','HIS23',
