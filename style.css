@@ -396,6 +396,23 @@ body.recents-hidden main{margin-left:calc(4px * var(--ui-scale,1))}
 .version-chip{min-height:calc(36px * var(--ui-scale,1));margin:0;padding:calc(6px * var(--ui-scale,1)) calc(14px * var(--ui-scale,1));border:0;background:rgba(255,255,255,.1);color:#fff;font-size:calc(14px * var(--ui-scale,1));font-weight:700}
 .version-chip:hover{background:rgba(255,255,255,.2)}
 .version-chip.on{background:#fff;color:#000}
+/* botão Organizar das listagens de álbum/extras/MJ11: menu
+   suspenso com as ordens (original, alfabética, lançamento,
+   produção, duração, nota, na coleção) */
+.sort-control{position:relative;display:inline-flex}
+.sort-btn{display:inline-flex;align-items:center;gap:calc(7px * var(--ui-scale,1))}
+.sort-btn .icon{width:calc(16px * var(--ui-scale,1));height:calc(16px * var(--ui-scale,1))}
+.sort-current{opacity:.65;font-weight:600}
+.sort-chevron{opacity:.65;font-size:calc(12px * var(--ui-scale,1))}
+.sort-menu{position:absolute;top:calc(100% + 8px * var(--ui-scale,1));left:0;z-index:30;display:flex;flex-direction:column;min-width:calc(300px * var(--ui-scale,1));max-width:min(92vw,calc(360px * var(--ui-scale,1)));padding:calc(6px * var(--ui-scale,1));border:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.14);border-radius:calc(12px * var(--ui-scale,1));background:rgba(24,24,32,.98);box-shadow:0 calc(18px * var(--ui-scale,1)) calc(44px * var(--ui-scale,1)) rgba(0,0,0,.65)}
+.sort-menu[hidden]{display:none}
+.sort-menu.align-right{left:auto;right:0}
+.sort-option{display:flex;align-items:center;gap:calc(9px * var(--ui-scale,1));padding:calc(9px * var(--ui-scale,1)) calc(10px * var(--ui-scale,1));border-radius:calc(8px * var(--ui-scale,1));color:#d8d8e6;font-size:calc(14px * var(--ui-scale,1));font-weight:600;text-align:left;white-space:nowrap}
+.sort-option:hover{background:rgba(255,255,255,.09);color:#fff;opacity:1}
+.sort-option.on{color:#fff}
+.sort-option:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(-2px * var(--ui-scale,1))}
+.sort-check{flex:0 0 calc(16px * var(--ui-scale,1));width:calc(16px * var(--ui-scale,1));color:#f87171;font-weight:800;text-align:center}
+@media(max-width:760px){.sort-menu{min-width:calc(260px * var(--ui-scale,1))}.sort-option{white-space:normal}}
 /* abas de classificação dos extras: barra de abas retangulares
    com sublinhado, de propósito diferente das bolhas redondas
    das faixas (pedido de Luigy em 29/12/2026, para não confundir

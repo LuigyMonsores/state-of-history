@@ -24,6 +24,7 @@ const ICON = {
   stats: svgIcon('<path d="M5 20v-9"/><path d="M12 20V5"/><path d="M19 20v-6"/>', 20),
   playlist: svgIcon('<path d="M4 6h13"/><path d="M4 11h13"/><path d="M4 16h7"/><path d="M16 15v6"/><path d="M13 18h6"/>', 20),
   sliders: svgIcon('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', 17),
+  sort: svgIcon('<path d="M4 6h10M4 12h7M4 18h4"/><path d="M17 4v13"/><path d="m13 13 4 4 4-4"/>', 16),
   plus: svgIcon('<path d="M12 5v14"/><path d="M5 12h14"/>', 16),
   up: svgIcon('<path d="m6 14 6-6 6 6"/>', 15),
   down: svgIcon('<path d="m6 10 6 6 6-6"/>', 15),
@@ -851,6 +852,140 @@ function bubbleDisplayItems(list, group = true) {
    Quincy Jones Commentary na Special Edition) */
 const bubbleQueueList = (list, group = true) =>
   bubbleDisplayItems(list, group).flatMap(item => item.bubbles || [item.track]);
+
+/* ---------- organizar as listagens de álbum/extras/MJ11 ----------
+   Botão "Organizar" na barra do álbum (pedido de Luigy em
+   29/12/2026): ordem original dele (padrão — tracklist oficial
+   ou a ordem manual dos extras/MJ11), alfabética, ano de
+   lançamento, ano de produção, duração, nota e na coleção
+   primeiro. A escolha fica guardada por álbum/versão, só neste
+   navegador. Grupo de bolhas anda como uma linha só: a ordem
+   dentro do grupo não muda, e a fila de reprodução, o tocar,
+   o aleatório e o + Playlist seguem a ordem escolhida. Nas
+   abas de classificação dos extras, organiza dentro da aba
+   aberta; bloco de versão aberto segue a mesma escolha.
+   Ano/duração/nota desconhecidos vão para o fim nos dois
+   sentidos (duração e nota são as da própria pessoa: arquivo
+   upado e estrela dela). */
+const SORT_OPTIONS = [
+  ['original', 'Ordem original', 'Original'],
+  ['title-asc', 'Alfabética (A–Z)', 'A–Z'],
+  ['title-desc', 'Alfabética (Z–A)', 'Z–A'],
+  ['release-asc', 'Lançamento (mais antigo → mais novo)', 'Lançamento ↑'],
+  ['release-desc', 'Lançamento (mais novo → mais antigo)', 'Lançamento ↓'],
+  ['production-asc', 'Produção (mais antiga → mais nova)', 'Produção ↑'],
+  ['production-desc', 'Produção (mais nova → mais antiga)', 'Produção ↓'],
+  ['duration-asc', 'Duração (menor → maior)', 'Duração ↑'],
+  ['duration-desc', 'Duração (maior → menor)', 'Duração ↓'],
+  ['rating-desc', 'Nota (maior → menor)', 'Nota ↓'],
+  ['rating-asc', 'Nota (menor → maior)', 'Nota ↑'],
+  ['collection', 'Na coleção primeiro', 'Na coleção'],
+];
+const SORT_MODES = new Set(SORT_OPTIONS.map(([mode]) => mode));
+let albumSortByVersion = {};
+try {
+  const raw = JSON.parse(localStorage.getItem('soh-album-sort') || '{}');
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) albumSortByVersion = raw;
+} catch {}
+const sortModeForAlbum = name =>
+  SORT_MODES.has(albumSortByVersion[name]) ? albumSortByVersion[name] : 'original';
+const saveSortModeForAlbum = (name, mode) => {
+  if (mode === 'original') delete albumSortByVersion[name];
+  else albumSortByVersion[name] = mode;
+  save('soh-album-sort', albumSortByVersion);
+};
+const sortOptionLabel = (mode, short = false) => {
+  const opt = SORT_OPTIONS.find(([m]) => m === mode) || SORT_OPTIONS[0];
+  return short ? opt[2] : opt[1];
+};
+function sortControlHTML(mode) {
+  return `<span class="sort-control"><button class="chip version-chip sort-btn" data-sort-toggle aria-haspopup="menu" aria-expanded="false" title="Organizar as faixas">${ICON.sort}<span>Organizar</span><span class="sort-current">${esc(sortOptionLabel(mode, true))}</span><span class="sort-chevron" aria-hidden="true">▾</span></button><span class="sort-menu" role="menu" aria-label="Organizar as faixas" hidden>${SORT_OPTIONS.map(([value, label]) =>
+    `<button class="sort-option${value === mode ? ' on' : ''}" data-sort-mode="${value}" role="menuitemradio" aria-checked="${value === mode}"><span class="sort-check" aria-hidden="true">${value === mode ? '✓' : ''}</span><span>${esc(label)}</span></button>`).join('')}</span></span>`;
+}
+function refreshSortControl(mode) {
+  const btn = document.querySelector('[data-sort-toggle]');
+  if (!btn) return;
+  const current = btn.querySelector('.sort-current');
+  if (current) current.textContent = sortOptionLabel(mode, true);
+  document.querySelectorAll('[data-sort-mode]').forEach(opt => {
+    const on = opt.dataset.sortMode === mode;
+    opt.classList.toggle('on', on);
+    opt.setAttribute('aria-checked', String(on));
+    const check = opt.querySelector('.sort-check');
+    if (check) check.textContent = on ? '✓' : '';
+  });
+}
+function closeSortMenu() {
+  const menu = document.querySelector('.sort-menu');
+  const btn = document.querySelector('[data-sort-toggle]');
+  if (menu) menu.hidden = true;
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+const sortItemTracks = item => item.bubbles || [item.track];
+const sortItemTitle = item => item.bubbles ? item.title : item.track.title;
+const sortTitleCompare = (a, b) =>
+  sortItemTitle(a).localeCompare(sortItemTitle(b), 'pt-BR',
+    { numeric: true, sensitivity: 'base' });
+const sortYearOf = (t, field) => {
+  const m = String(t[field] ?? '').match(/\b(?:19|20)\d{2}\b/);
+  return m ? +m[0] : null;
+};
+function sortItemValue(item, mode) {
+  const list = sortItemTracks(item);
+  if (mode.startsWith('release-') || mode.startsWith('production-')) {
+    const field = mode.startsWith('release-') ? 'releaseYear' : 'productionYear';
+    const years = list.map(t => sortYearOf(t, field)).filter(y => y !== null);
+    if (!years.length) return null;
+    /* grupo de bolhas: crescente pelo ano mais antigo do grupo,
+       decrescente pelo mais novo */
+    return mode.endsWith('-asc') ? Math.min(...years) : Math.max(...years);
+  }
+  if (mode.startsWith('duration-')) {
+    /* mesma conta da duração mostrada na linha: bolhas ligadas */
+    const counted = item.bubbles ? list.filter(bubbleEnabled) : list;
+    if (!counted.length || counted.some(t => !durations[t.id])) return null;
+    return counted.reduce((n, t) => n + durations[t.id], 0);
+  }
+  if (mode.startsWith('rating-')) {
+    const rated = list.map(t => ratings[t.id] || 0).filter(r => r > 0);
+    return rated.length ? Math.max(...rated) : null;
+  }
+  if (mode === 'collection') {
+    const playable = item.bubbles
+      ? list.some(t => hasSource(t) && bubbleEnabled(t)) : hasSource(item.track);
+    if (playable) return 0;
+    return list.some(hasSource) ? 1 : 2;
+  }
+  return null;
+}
+function sortedBubbleDisplayItems(list, mode = 'original', group = true) {
+  const items = bubbleDisplayItems(list, group);
+  if (!SORT_MODES.has(mode) || mode === 'original') return items;
+  const decorated = items.map((item, i) => ({ item, i, value: sortItemValue(item, mode) }));
+  decorated.sort((a, b) => {
+    if (mode === 'title-asc' || mode === 'title-desc') {
+      const cmp = sortTitleCompare(a.item, b.item);
+      return (mode === 'title-asc' ? cmp : -cmp) || (a.i - b.i);
+    }
+    if (a.value === null && b.value === null)
+      return sortTitleCompare(a.item, b.item) || (a.i - b.i);
+    if (a.value === null) return 1;
+    if (b.value === null) return -1;
+    const dir = mode.endsWith('-desc') ? -1 : 1;
+    return dir * (a.value - b.value)
+      || sortTitleCompare(a.item, b.item) || (a.i - b.i);
+  });
+  return decorated.map(x => x.item);
+}
+/* lista de faixas já na ordem escolhida, com cada grupo de
+   bolhas junto e na ordem das bolhas — é a lista que tocar,
+   aleatório, clique na linha e + Playlist enxergam */
+function sortedTrackList(list, mode = 'original', group = true) {
+  if (!SORT_MODES.has(mode) || mode === 'original') return [...list];
+  const originalById = new Map(list.map(t => [t.id, t]));
+  return sortedBubbleDisplayItems(list, mode, group)
+    .flatMap(item => sortItemTracks(item).map(t => originalById.get(t.id) || t));
+}
 /* grupo global de uma faixa (p/ tocar em seguida mesmo quando a
    lista atual não traz toda a família) */
 function bubbleGroupFor(t) {
@@ -911,7 +1046,8 @@ function refreshBubbleButtons(id = null) {
 function trackRows(list, header = true, opts = {}) {
   const fmtSec = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   const fmtDur = id => durations[id] ? fmtSec(durations[id]) : '—';
-  const items = bubbleDisplayItems(list, !opts.playlistId && opts.groupBubbles !== false);
+  const items = sortedBubbleDisplayItems(list, opts.sortMode || 'original',
+    !opts.playlistId && opts.groupBubbles !== false);
   return `${header ? `<div class="tracks-head"><span class="th-num">#</span><span>Título</span><span class="th-clock" title="Duração">${ICON.clock}</span></div>` : ''}<table class="tracks"><tbody>${items.map((item, i) => {
     const t = item.track, bubbles = item.bubbles;
     const ids = bubbles ? bubbles.map(x => x.id) : [t.id];
@@ -1068,23 +1204,31 @@ function syncAlbumCurrentList() {
   if (!albumState) return;
   const main = isExtrasName(albumState.versionName)
     ? extrasTabList(albumState.list, albumState.extrasTab) : albumState.list;
-  currentList = [...main, ...(albumState.blocksExcl || [])];
+  currentList = [...sortedTrackList(main, albumState.sortMode),
+    ...(albumState.blocksExcl || [])];
+}
+function renderAlbumTracks() {
+  if (!albumState) return;
+  const box = $('#album-tracks');
+  if (!box) return;
+  box.innerHTML = isExtrasName(albumState.versionName)
+    ? extrasTabsHTML(albumState.list, albumState.extrasTab, 'data-extras-tab')
+      + trackRows(extrasTabList(albumState.list, albumState.extrasTab),
+        true, { sortMode: albumState.sortMode })
+    : trackRows(albumState.list, true, { sortMode: albumState.sortMode });
+  syncAlbumCurrentList();
+  hydrateCovers(box);
 }
 function renderExtrasTab() {
   if (!albumState || !isExtrasName(albumState.versionName)) return;
-  const box = $('#extras-tracks');
-  if (!box) return;
-  box.innerHTML = extrasTabsHTML(albumState.list, albumState.extrasTab, 'data-extras-tab')
-    + trackRows(extrasTabList(albumState.list, albumState.extrasTab));
-  syncAlbumCurrentList();
-  hydrateCovers(box);
+  renderAlbumTracks();
 }
 function albumDetail(baseAlbum, versionName = baseAlbum) {
   document.body.classList.remove('on-home');
   const list = editionTracks(versionName).length ? editionTracks(versionName) : albumTracks(baseAlbum);
   const versions = (EDITIONS[baseAlbum] || [baseAlbum]).filter(v => v !== versionName && editionTracks(v).length);
-  albumState = { baseAlbum, versionName, list, active: new Set(), extrasTab: 'todas', blockExtrasTab: 'todas', blocksExcl: [] };
-  currentList = list;
+  albumState = { baseAlbum, versionName, list, active: new Set(), extrasTab: 'todas', blockExtrasTab: 'todas', blocksExcl: [], sortMode: sortModeForAlbum(versionName) };
+  currentList = sortedTrackList(list, albumState.sortMode);
   currentViewRefresh = () => {
     const prev = albumState || {};
     const active = new Set(prev.active || []);
@@ -1096,7 +1240,7 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
       albumState.blockExtrasTab = blockExtrasTab;
       document.querySelectorAll('[data-version-chip]').forEach(chip =>
         chip.classList.toggle('on', active.has(chip.dataset.versionChip)));
-      renderExtrasTab();
+      renderAlbumTracks();
       renderVersionBlocks();
     }
   };
@@ -1104,11 +1248,9 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
     const excl = editionTracks(v).filter(t => !list.some(x => x.id === t.id));
     const short = pickerLabel(baseAlbum, v);
     return excl.length ? `<button class="chip version-chip" data-version-chip="${esc(v)}">${esc(short)}</button>` : '';
-  }).join('');
-  const body = isExtrasName(versionName)
-    ? '<div id="extras-tracks"></div>' : trackRows(list);
-  setView(heroHTML(versionName, 'Álbum', list, chips, versionName === baseAlbum ? 'album' : 'edition') + body + '<div id="version-blocks"></div></div>');
-  renderExtrasTab();
+  }).join('') + sortControlHTML(albumState.sortMode);
+  setView(heroHTML(versionName, 'Álbum', list, chips, versionName === baseAlbum ? 'album' : 'edition') + '<div id="album-tracks"></div><div id="version-blocks"></div></div>');
+  renderAlbumTracks();
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 function renderVersionBlocks() {
@@ -1122,8 +1264,10 @@ function renderVersionBlocks() {
     excl.forEach(t => seen.add(t.id));
     if (excl.length) blocks.push({ v, excl });
   }
-  albumState.blocksExcl = blocks.flatMap(b => b.v.endsWith(': Unreleased')
-    ? extrasTabList(b.excl, albumState.blockExtrasTab) : b.excl);
+  albumState.blocksExcl = blocks.flatMap(b => sortedTrackList(
+    b.v.endsWith(': Unreleased')
+      ? extrasTabList(b.excl, albumState.blockExtrasTab) : b.excl,
+    albumState.sortMode));
   syncAlbumCurrentList();
   $('#version-blocks').innerHTML = blocks.map(b => {
     const short = pickerLabel(albumState.baseAlbum, b.v);
@@ -1132,7 +1276,12 @@ function renderVersionBlocks() {
     let body;
     if (b.v.endsWith(': Unreleased')) {
       body = extrasTabsHTML(b.excl, albumState.blockExtrasTab, 'data-extras-tab-block')
-        + trackRows(extrasTabList(b.excl, albumState.blockExtrasTab), false);
+        + trackRows(extrasTabList(b.excl, albumState.blockExtrasTab),
+          false, { sortMode: albumState.sortMode });
+    } else if (albumState.sortMode !== 'original') {
+      /* organizado: o bloco vira uma lista só na ordem escolhida,
+         sem as seções Demos/Snippets/Remixes/Bônus */
+      body = trackRows(b.excl, false, { sortMode: albumState.sortMode });
     } else {
       const groups = {};
       for (const t of b.excl) { const g = /demo/i.test(t.type + t.title) ? 'Demos' : /snippet/i.test(t.type + t.title) ? 'Snippets' : /remix|mix/i.test(t.type + t.title) ? 'Remixes' : 'Conteúdo bônus'; (groups[g] ||= []).push(t); }
@@ -2633,6 +2782,34 @@ $('#search').addEventListener('input', e => e.target.value.trim() ? searchView(e
 
 /* ---------- cliques ---------- */
 document.addEventListener('click', async e => {
+  if (!e.target.closest('.sort-control')) closeSortMenu();
+  const sortToggle = e.target.closest('[data-sort-toggle]');
+  if (sortToggle) {
+    const menu = sortToggle.closest('.sort-control')?.querySelector('.sort-menu');
+    if (menu) {
+      menu.hidden = !menu.hidden;
+      if (!menu.hidden) {
+        const rect = sortToggle.getBoundingClientRect();
+        menu.classList.toggle('align-right', rect.left + 320 > window.innerWidth);
+      }
+      sortToggle.setAttribute('aria-expanded', String(!menu.hidden));
+    }
+    return;
+  }
+  const sortOption = e.target.closest('[data-sort-mode]');
+  if (sortOption && albumState) {
+    const mode = sortOption.dataset.sortMode;
+    if (SORT_MODES.has(mode)) {
+      albumState.sortMode = mode;
+      saveSortModeForAlbum(albumState.versionName, mode);
+      refreshSortControl(mode);
+      closeSortMenu();
+      renderAlbumTracks();
+      renderVersionBlocks();
+      document.querySelector('[data-sort-toggle]')?.focus();
+    }
+    return;
+  }
   const close = e.target.closest('[data-close]'); if (close) { closeModal(); return; }
   if (e.target.id === 'modal') { closeModal(); return; }
   const statsPeriodBtn = e.target.closest('[data-statsperiod]');
@@ -2896,7 +3073,7 @@ document.addEventListener('click', async e => {
     renderVersionBlocks(); const blk = $('#version-blocks .version-block:last-child'); if (chip.classList.contains('on') && blk) blk.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
   }
   const playBlock = e.target.closest('[data-playblock]');
-  if (playBlock && albumState) { let excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); if (playBlock.dataset.playblock.endsWith(': Unreleased')) excl = extrasTabList(excl, albumState.blockExtrasTab); const pool = bubblePlayableList(excl); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
+  if (playBlock && albumState) { let excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); if (playBlock.dataset.playblock.endsWith(': Unreleased')) excl = extrasTabList(excl, albumState.blockExtrasTab); excl = sortedTrackList(excl, albumState.sortMode); const pool = bubblePlayableList(excl); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
   const kop = e.target.closest('[data-kop]');
   if (kop) { $('#modal').hidden = true; kopDetail(kop.dataset.kop); return; }
   const version = e.target.closest('[data-version]');
@@ -3206,7 +3383,7 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeModal();
+  if (e.key === 'Escape') { closeSortMenu(); closeModal(); }
   if (e.key === 'Enter' && e.target.id === 'playlist-name') {
     const btn = document.querySelector('[data-createplaylist-add],[data-createplaylist],[data-saverename]');
     if (btn) btn.click();
