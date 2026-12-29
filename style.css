@@ -835,6 +835,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .snippet-bubble.off:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.55);color:rgba(255,255,255,.75)}
 .snippet-bubble.on{background:#e30613;border-color:#e30613;border-style:solid;color:#fff;text-decoration:none}
 .snippet-bubble.on.off{background:rgba(227,6,19,.3);border-color:#e30613;border-style:dashed;color:rgba(255,255,255,.65);text-decoration:line-through}
+.snippet-bubble.remix-bubble{max-width:min(calc(230px * var(--ui-scale,1)),72vw);white-space:normal;text-align:center;line-height:1.2;padding-top:calc(5px * var(--ui-scale,1));padding-bottom:calc(5px * var(--ui-scale,1))}
 .snippet-bubble.dim{opacity:.45}
 .snippet-bubble.dim:hover{opacity:1}
 .tracks tr.bubbles-off strong{color:#a7a7b8}

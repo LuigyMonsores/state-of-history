@@ -437,13 +437,17 @@ function ratingWindow(t) {
   modal.hidden = false;
 }
 
-/* ---------- bolhas: snippets, demos e comentários ----------
+/* ---------- bolhas: snippets, demos, comentários e remixes ----------
    Família com vários snippets, demos ou comentários da mesma
    música (ex.: Rocker #1–#12, Quincy Jones Commentary #1–#4,
    Smooth Criminal (Demo) #1 e #2) vira uma linha só nas
    listagens: título com bolhas #1, #2, #3… no lado direito
    superior, uma por faixa, e a reprodução toca uma em seguida
    da outra (a fila expande o grupo na ordem das bolhas).
+   Remixes/mixes da mesma música também agrupam (ex.: os dois
+   Bad do Afrojack no Bad 25, We Be Ballin Master/Street), mas
+   a bolha traz o nome do remix em vez de só #1/#2 — nome
+   repetido ganha o número junto (Tempamental Remix #1/#2).
    As bolhas são ativáveis: clicar numa bolha liga/desliga aquela
    faixa (desligada fica vazia/tracejada e é pulada no sequencial
    e no aleatório; nenhuma ligada, o grupo inteiro é pulado).
@@ -457,10 +461,30 @@ function ratingWindow(t) {
    faixa segue individual p/ upar arquivo. O agrupamento é
    opcional: interruptor na engrenagem, aba Configurações. */
 const BUBBLE_TYPES = {
-  'Snippet': { singular: 'snippet', plural: 'snippets', aria: 'Snippets' },
-  'Demo': { singular: 'demo', plural: 'demos', aria: 'Demos' },
-  'Entrevista/Comentário': { singular: 'comentário', plural: 'comentários', aria: 'Comentários' },
+  'Snippet': { kind: 'snippet', singular: 'snippet', plural: 'snippets', aria: 'Snippets' },
+  'Demo': { kind: 'demo', singular: 'demo', plural: 'demos', aria: 'Demos' },
+  'Entrevista/Comentário': { kind: 'comentario', singular: 'comentário', plural: 'comentários', aria: 'Comentários' },
+  'Remix': { kind: 'remix', singular: 'remix', plural: 'remixes', aria: 'Remixes' },
+  'Mix': { kind: 'remix', singular: 'remix', plural: 'remixes', aria: 'Remixes' },
 };
+const isRemixBubble = t => (bubbleKind(t) || {}).kind === 'remix';
+/* nome do remix p/ a bolha: o qualificador do título, limpo
+   ("Remix By Afrojack - Club Mix" vira "Afrojack - Club Mix",
+   "with Akon" fica "with Akon"); sem qualificador, vale o
+   álbum/edição da versão (Love Never Felt So Good do Xscape) */
+function remixBubbleName(t) {
+  let title = String(t.title).trim().replace(/\s*#\d+\s*$/, '');
+  let name = '';
+  const paren = title.match(/\(([^()]*)\)\s*$/);
+  if (paren) name = paren[1].trim();
+  else {
+    const dash = title.match(/\s[-–—]\s+([^-–—]*(?:mix|remix)[^-–—]*)$/i);
+    if (dash) name = dash[1].trim();
+  }
+  name = name.replace(/^remix by\s+/i, '').replace(/\s+featuring\s+/i, ' feat. ')
+    .replace(/\s+/g, ' ').trim();
+  return name || split(t.album)[0] || 'Remix';
+}
 const bubbleKind = t => BUBBLE_TYPES[t.type] || null;
 const bubbleExplicitNumber = t => {
   const title = String(t.title);
@@ -479,6 +503,11 @@ function bubbleBaseTitle(t) {
     title = title.replace(/\s*\|\s*.*$/, '');
     const stripped = title.replace(/\s*\([^)]*demo[^)]*\)\s*$/i, '').trim();
     return stripped !== title ? `${stripped} (Demo)` : title;
+  }
+  if (isRemixBubble(t)) {
+    title = title.replace(/\s*\([^()]*\)\s*$/, '').trim();
+    title = title.replace(/\s[-–—]\s+[^-–—]*(?:mix|remix)[^-–—]*$/i, '').trim();
+    return title;
   }
   if (t.type === 'Snippet') {
     title = title.replace(/\s*\|\s*[^|]*snippet[^|]*$/i, '');
@@ -645,12 +674,27 @@ function extrasTabsHTML(list, activeTab, attr) {
   return `<div class="extras-tabs" role="tablist" aria-label="Classificações dos extras">${tabs.map(([key, label, n]) =>
     `<button class="chip version-chip extras-tab${key === activeTab ? ' on' : ''}" ${attr}="${key}" role="tab" aria-selected="${key === activeTab}">${esc(label)} <span class="extras-tab-count">${n}</span></button>`).join('')}</div>`;
 }
-/* família = mesmo tipo + mesma música no mesmo álbum: demo não
-   mistura com snippet, e Hollywood Tonight (2002 Snippet) no
+/* família = mesmo tipo de bolha + mesma música no mesmo álbum:
+   demo não mistura com snippet nem com remix, Remix e Mix são
+   a mesma família, e Hollywood Tonight (2002 Snippet) no
    Invincible: Unreleased não mistura com os snippets do Neff-U
    no MJ11 */
 const bubbleFamilyKey = t =>
-  t.type + '|' + songBaseKey(t) + '|' + (split(t.album)[0] || t.era || '');
+  ((bubbleKind(t) || {}).kind || t.type) + '|' + songBaseKey(t) + '|' + (split(t.album)[0] || t.era || '');
+/* mesma família? Remix agrupa quando as versões dividem alguma
+   edição (Wanna Be Startin' Somethin' com Akon é do Thriller 25
+   e do 40, o Tommy D's Main Mix só do 40 — no Thriller 40 os
+   dois são remixes da mesma música); demo/snippet/comentário
+   seguem presos ao primeiro álbum, como antes */
+const sameBubbleFamily = (a, b) => {
+  const ka = (bubbleKind(a) || {}).kind, kb = (bubbleKind(b) || {}).kind;
+  if (!ka || ka !== kb || songBaseKey(a) !== songBaseKey(b)) return false;
+  if (ka === 'remix') {
+    const albums = new Set(split(a.album));
+    return split(b.album).some(x => albums.has(x));
+  }
+  return (split(a.album)[0] || a.era || '') === (split(b.album)[0] || b.era || '');
+};
 /* músicas em que TODA entrada do catálogo é snippet (Boy No,
    Dark Lady, Red Eye…): mesmo um snippet só ganha bolha */
 const snippetOnlyBases = (() => {
@@ -674,7 +718,17 @@ function sortedBubbleItems(items) {
      #9 que falta no catálogo); grupo sem nenhum número ganha
      #1, #2, #3… na ordem da lista */
   let next = Math.max(0, ...withIndex.map(x => x.n || 0)) + 1;
-  return withIndex.map(x => ({ ...x.t, bubbleLabel: x.n || next++ }));
+  const itemsOut = withIndex.map(x => ({ ...x.t, bubbleLabel: x.n || next++ }));
+  /* bolha de remix traz o nome do remix; nome repetido no grupo
+     ganha o número junto p/ diferenciar (Tempamental #1/#2) */
+  if (itemsOut.length && isRemixBubble(itemsOut[0])) {
+    const names = itemsOut.map(remixBubbleName);
+    itemsOut.forEach((t, i) => {
+      t.bubbleLabelText = names.filter(n => n === names[i]).length > 1
+        ? `${names[i]} #${t.bubbleLabel}` : names[i];
+    });
+  }
+  return itemsOut;
 }
 function bubbleGroupTitle(items) {
   const candidates = items.map(bubbleBaseTitle);
@@ -687,23 +741,23 @@ function bubbleGroupTitle(items) {
    bolhas (na posição da primeira faixa da família na lista) */
 function bubbleDisplayItems(list, group = true) {
   if (!group || !bubbleGroups) return list.map(t => ({ track: t, bubbles: null }));
-  const families = new Map();
+  const families = [], familyOf = new Map();
   for (const t of list) {
     if (!bubbleKind(t) || t.placeholder) continue;
-    const key = bubbleFamilyKey(t);
-    if (!families.has(key)) families.set(key, []);
-    families.get(key).push(t);
+    let family = families.find(f => sameBubbleFamily(t, f[0]));
+    if (!family) { family = []; families.push(family); }
+    family.push(t);
+    familyOf.set(t, family);
   }
   const seen = new Set(), items = [];
   for (const t of list) {
     if (!bubbleKind(t) || t.placeholder) { items.push({ track: t, bubbles: null }); continue; }
-    const key = bubbleFamilyKey(t);
-    const family = families.get(key) || [t];
+    const family = familyOf.get(t) || [t];
     if (!bubbleGroupable(t, family)) {
       items.push({ track: t, bubbles: null }); continue;
     }
-    if (seen.has(key)) continue;
-    seen.add(key);
+    if (seen.has(family)) continue;
+    seen.add(family);
     const bubbles = sortedBubbleItems(family);
     items.push({ track: bubbles[0], bubbles, title: bubbleGroupTitle(bubbles), kind: bubbleKind(t) });
   }
@@ -719,8 +773,7 @@ const bubbleQueueList = (list, group = true) =>
    lista atual não traz toda a família) */
 function bubbleGroupFor(t) {
   if (!bubbleGroups || !t || !bubbleKind(t)) return null;
-  const key = bubbleFamilyKey(t);
-  const family = tracks.filter(x => bubbleFamilyKey(x) === key);
+  const family = tracks.filter(x => sameBubbleFamily(t, x));
   if (!bubbleGroupable(t, family)) return null;
   return sortedBubbleItems(family);
 }
@@ -787,7 +840,7 @@ function trackRows(list, header = true, opts = {}) {
     const titleHTML = bubbles
       ? `<span class="track-title-row"><strong>${qual(item.title)}</strong><span class="snippet-bubbles" aria-label="${item.kind.aria} de ${esc(item.title)}">${bubbles.map(sn => {
           const enabled = bubbleEnabled(sn);
-          return `<button class="snippet-bubble${hasSource(sn) ? '' : ' dim'}${enabled ? '' : ' off'}${currentId === sn.id ? ' on' : ''}" data-bubble-track="${sn.id}" aria-pressed="${enabled}" title="${esc(sn.title)} — ${enabled ? 'ligada, clique para desligar' : 'desligada, clique para ligar'}${hasSource(sn) ? '' : ' · ainda não está na coleção'}" aria-label="${enabled ? 'Desligar' : 'Ligar'} ${esc(sn.title)}">#${sn.bubbleLabel}</button>`;
+          return `<button class="snippet-bubble${sn.bubbleLabelText ? ' remix-bubble' : ''}${hasSource(sn) ? '' : ' dim'}${enabled ? '' : ' off'}${currentId === sn.id ? ' on' : ''}" data-bubble-track="${sn.id}" aria-pressed="${enabled}" title="${esc(sn.title)} — ${enabled ? 'ligada, clique para desligar' : 'desligada, clique para ligar'}${hasSource(sn) ? '' : ' · ainda não está na coleção'}" aria-label="${enabled ? 'Desligar' : 'Ligar'} ${esc(sn.title)}">${esc(sn.bubbleLabelText || '#' + sn.bubbleLabel)}</button>`;
         }).join('')}</span></span>`
       : `<strong>${qual(t.title)}</strong>`;
     /* sem aviso embaixo do nome: quem diz é o balão lateral
@@ -1121,7 +1174,7 @@ function nextQueueIndex(d = 1) {
     if (cur && bubbleKind(cur)) {
       for (let n = 1; n < queue.length; n++) {
         const idx = (qi + n) % queue.length, nxt = queue[idx];
-        if (!bubbleKind(nxt) || bubbleFamilyKey(cur) !== bubbleFamilyKey(nxt)) break;
+        if (!bubbleKind(nxt) || !sameBubbleFamily(cur, nxt)) break;
         if (queueTrackPlayable(nxt)) return idx;
       }
     }
@@ -1964,8 +2017,8 @@ function renderGeneralSettings() {
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
     <h3 class="stats-title">Bolhas nas listagens</h3>
-    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. As bolhas são <strong>ativáveis</strong>: clicar numa bolha liga/desliga aquela faixa — desligada, ela fica vazia e é pulada ao reproduzir o álbum, no sequencial e no aleatório; se nenhuma bolha do grupo estiver ligada, o grupo inteiro é pulado. Desligado o agrupamento, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
-    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos e comentários em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos e comentários em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
+    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. Remixes da mesma música também agrupam, com <strong>o nome do remix</strong> na bolha. As bolhas são <strong>ativáveis</strong>: clicar numa bolha liga/desliga aquela faixa — desligada, ela fica vazia e é pulada ao reproduzir o álbum, no sequencial e no aleatório; se nenhuma bolha do grupo estiver ligada, o grupo inteiro é pulado. Desligado o agrupamento, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
+    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos, comentários e remixes em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos, comentários e remixes em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
     ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
     <h3 class="stats-title">Transição entre músicas</h3>
     <p class="notice">Como o reprodutor passa de uma música para a outra: <strong>fade in</strong> a próxima entra subindo o volume, <strong>fade out</strong> a atual sai baixando o volume, e <strong>crossfade</strong> cruza as duas ao mesmo tempo. Vale na hora e fica guardado só neste navegador.</p>
