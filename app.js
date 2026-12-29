@@ -529,7 +529,7 @@ function extrasBucket(t) {
   return 0;
 }
 /* ordem manual de um Unreleased Extras que Luigy já organizou
-   faixa a faixa (Dangerous em 29/12/2026): vale a sequência
+   faixa a faixa (Dangerous e HIStory em 29/12/2026): vale a sequência
    dele, mesmo misturando os blocos acima (snippet no meio das
    demos, writer's demo por último). Faixa nova que entrar
    depois e não estiver na lista cai no fim, na ordem dos
@@ -543,6 +543,11 @@ const EXTRAS_CUSTOM_ORDER = {
     'IND46','IND47','IND48','IND62','IND33','IND32','IND38','IND44','DAN30',
     'DAN31','DAN32','IND29','IND50','IND30','IND31','DAN33','IND45','IND40',
     'IND41','IND42','IND37','IND36','DAN25','IND43',
+  ],
+  'HIStory: Unreleased': [
+    'HIS25','IND76','IND77','HIS20','HIS19','HIS21','MIC8','MIC9','HIS23',
+    'HIS24','IND69','HIS26','IND68','IND75','IND73','IND74','HIS29','HIS28',
+    'HIS27','IND71','HIS22','IND70','IND72',
   ],
 };
 function extrasOrder(list, name) {
