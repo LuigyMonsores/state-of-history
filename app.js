@@ -246,16 +246,18 @@ function qual(title) {
   const segments = [];
   for (;;) {
     let m;
-    if ((m = base.match(/\s*\|\s*([^|]+)$/))) {
-      segments.unshift(m[1].trim().replace(/[()]/g, ''));
-    } else if ((m = base.match(/\s*\(([^()]*)\)\s*(#\d+)?$/))) {
-      const inside = m[1].trim();
+    if ((m = base.match(/\s*\(([^()]*)\)\s*(#\d+)?$/))) {
+      /* parêntese antes da barra: "(Feat. Paul Anka | Demo)" é um
+         qualificador só, inteiro sobrescrito, sem a barra */
+      const inside = m[1].trim().replace(/\s*\|\s*/g, ' ');
       if (!inside || QUAL_TITLE_PARENS.has(inside.toLowerCase()) || /^\d{4}$/.test(inside)) break;
       segments.unshift(m[2] ? `${inside} ${m[2]}` : inside);
     } else if ((m = base.match(/\s*\[([^\[\]]*)\]\s*(#\d+)?$/))) {
-      const inside = m[1].trim();
+      const inside = m[1].trim().replace(/\s*\|\s*/g, ' ');
       if (!inside) break;
       segments.unshift(m[2] ? `${inside} ${m[2]}` : inside);
+    } else if ((m = base.match(/\s*\|\s*([^|]+)$/))) {
+      segments.unshift(m[1].trim().replace(/[()]/g, ''));
     } else if ((m = base.match(/\s*-\s+([^()]+)$/)) &&
         (segments.length || base.slice(0, m.index).trimEnd().endsWith(')') ||
          /\b(?:feat|live|mix|remix|edit|demo|version|instrumental|snippet)\b/i.test(m[1]))) {
