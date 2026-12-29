@@ -529,7 +529,7 @@ function extrasBucket(t) {
   return 0;
 }
 /* ordem manual de um Unreleased Extras que Luigy já organizou
-   faixa a faixa (Dangerous, HIStory e Invincible em 29/12/2026): vale a sequência
+   faixa a faixa (Dangerous, HIStory, Invincible e MJ11 em 29/12/2026): vale a sequência
    dele, mesmo misturando os blocos acima (snippet no meio das
    demos, writer's demo por último). Faixa nova que entrar
    depois e não estiver na lista cai no fim, na ordem dos
@@ -557,6 +557,16 @@ const EXTRAS_CUSTOM_ORDER = {
     'HIS25','IND76','IND77','HIS20','HIS19','HIS21','MIC8','MIC9','HIS23',
     'HIS24','IND69','HIS26','IND68','IND75','IND73','IND74','HIS29','HIS28',
     'HIS27','IND71','HIS22','IND70','IND72',
+  ],
+  'MJ11': [
+    'MJ112','MJ119','MJ1110','IND126','IND127','IND106','IND107','MJ111','MIC12',
+    'MIC13','IND101','IND128','IND142','IND105','IND102','IND103','IND104','IND144',
+    'IND117','IND118','IND147','IND115','IND116','IND108','IND109','IND110','IND111',
+    'IND112','IND113','IND114','MJ1112','MJ1111','MJ1113','MJ1114','IND119','IND120',
+    'IND121','IND122','IND123','IND124','IND125','IND133','IND134','IND135','IND136',
+    'IND137','IND138','IND139','IND145','MJ115','MJ114','IND141','MJ116','IND149',
+    'IND140','MJ117','MJ118','IND129','IND130','IND131','IND132','MJ113','MJ1115',
+    'IND146','IND148',
   ],
 };
 function extrasOrder(list, name) {
