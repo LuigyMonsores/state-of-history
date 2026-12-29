@@ -396,6 +396,10 @@ body.recents-hidden main{margin-left:calc(4px * var(--ui-scale,1))}
 .version-chip{min-height:calc(36px * var(--ui-scale,1));margin:0;padding:calc(6px * var(--ui-scale,1)) calc(14px * var(--ui-scale,1));border:0;background:rgba(255,255,255,.1);color:#fff;font-size:calc(14px * var(--ui-scale,1));font-weight:700}
 .version-chip:hover{background:rgba(255,255,255,.2)}
 .version-chip.on{background:#fff;color:#000}
+.extras-tabs{display:flex;flex-wrap:wrap;gap:calc(8px * var(--ui-scale,1));padding:calc(4px * var(--ui-scale,1)) calc(24px * var(--ui-scale,1)) calc(14px * var(--ui-scale,1))}
+.version-block .extras-tabs{padding-top:calc(8px * var(--ui-scale,1))}
+.extras-tab-count{opacity:.55;font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:760px){.extras-tabs{padding-left:calc(16px * var(--ui-scale,1));padding-right:calc(16px * var(--ui-scale,1))}}
 .tocaveis{margin-left:auto;font-size:calc(12px * var(--ui-scale,1));font-weight:600;color:#a7a7b8}
 .tracks-head{display:grid;grid-template-columns:2rem minmax(0,1fr) auto;align-items:center;gap:calc(12px * var(--ui-scale,1));padding:0 calc(24px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.1);font-size:calc(14px * var(--ui-scale,1));color:#a7a7b8}
 .tracks-head .th-num{text-align:center}

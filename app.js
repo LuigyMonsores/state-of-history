@@ -584,6 +584,51 @@ function extrasOrder(list, name) {
     .sort((a, b) => (a.bucket - b.bucket) || (a.i - b.i))
     .map(x => x.t);
 }
+/* abas de classificação dentro de cada Unreleased Extras e do
+   MJ11 (pedidas por Luigy em 29/12/2026): Mix e remix, Demos,
+   Instrumentais e Demos dos compositores, além de Todas (a
+   lista inteira, na ordem dele). Completas e snippets puros,
+   que não caem nas quatro, ganham aba própria quando existem,
+   para nenhuma faixa sumir da página. A classificação olha o
+   título além do tipo: Extended/Alternate Mix entra em Mix e
+   remix mesmo com tipo Extended/Alternate Version, demo de
+   compositor em snippet entra em Demos dos compositores,
+   instrumental em snippet entra em Instrumentais e snippet de
+   demo/mix entra na aba da demo/do mix. Dentro de cada aba vale
+   a ordem manual dele (a lista já vem ordenada e o filtro só
+   tira as outras), e as bolhas agrupam como antes. Tocar,
+   aleatório e + Playlist seguem a aba aberta, porque
+   currentList passa a ser a lista filtrada. */
+const EXTRAS_CATEGORIES = [
+  ['mix', 'Mix e remix'],
+  ['demos', 'Demos'],
+  ['instrumentais', 'Instrumentais'],
+  ['compositores', 'Demos dos compositores'],
+  ['completas', 'Completas'],
+  ['snippets', 'Snippets'],
+];
+const isExtrasName = name => name === 'MJ11' || name.endsWith(': Unreleased');
+function extrasCategory(t) {
+  if (isWriterDemo(t)) return 'compositores';
+  if (t.type === 'Instrumental' || /instrumental/i.test(t.title)) return 'instrumentais';
+  if (t.type === 'Mix' || t.type === 'Remix') return 'mix';
+  if (/\b(?:mix|remix)\b/i.test(t.title)
+    && !((t.type === 'Demo' || t.type === 'Early Version') && /\bdemo\b/i.test(t.title))) return 'mix';
+  if (t.type === 'Demo' || t.type === 'Early Version' || /\bdemo\b/i.test(t.title)) return 'demos';
+  if (t.type === 'Snippet') return 'snippets';
+  return 'completas';
+}
+const extrasTabList = (list, tab) =>
+  !tab || tab === 'todas' ? list : list.filter(t => extrasCategory(t) === tab);
+function extrasTabsHTML(list, activeTab, attr) {
+  const tabs = [['todas', 'Todas', list.length],
+    ...EXTRAS_CATEGORIES.map(([key, label]) =>
+      [key, label, list.filter(t => extrasCategory(t) === key).length])
+      .filter(([, , n]) => n > 0)];
+  if (tabs.length < 3) return '';
+  return `<div class="extras-tabs" role="tablist" aria-label="Classificações dos extras">${tabs.map(([key, label, n]) =>
+    `<button class="chip version-chip extras-tab${key === activeTab ? ' on' : ''}" ${attr}="${key}" role="tab" aria-selected="${key === activeTab}">${esc(label)} <span class="extras-tab-count">${n}</span></button>`).join('')}</div>`;
+}
 /* família = mesmo tipo + mesma música no mesmo álbum: demo não
    mistura com snippet, e Hollywood Tonight (2002 Snippet) no
    Invincible: Unreleased não mistura com os snippets do Neff-U
@@ -808,23 +853,55 @@ function detail(name, sub, list, cat = 'album') {
 const versionLabel = v => (v.endsWith(': Unreleased') ? v.replace(': Unreleased', ': Unreleased Extras') : v).replace(/ \(\d{4}\)$/, '');
 const baseAlbumOf = v => Object.keys(EDITIONS).find(a => EDITIONS[a].includes(v)) || v;
 let albumState = null;
+/* lista que tocar/aleatório/+ Playlist enxergam na página do
+   álbum: a aba de classificação aberta nos extras (ou a lista
+   inteira) mais as exclusivas dos chips de versão abertos,
+   também filtradas pela aba do bloco de extras */
+function syncAlbumCurrentList() {
+  if (!albumState) return;
+  const main = isExtrasName(albumState.versionName)
+    ? extrasTabList(albumState.list, albumState.extrasTab) : albumState.list;
+  currentList = [...main, ...(albumState.blocksExcl || [])];
+}
+function renderExtrasTab() {
+  if (!albumState || !isExtrasName(albumState.versionName)) return;
+  const box = $('#extras-tracks');
+  if (!box) return;
+  box.innerHTML = extrasTabsHTML(albumState.list, albumState.extrasTab, 'data-extras-tab')
+    + trackRows(extrasTabList(albumState.list, albumState.extrasTab));
+  syncAlbumCurrentList();
+  hydrateCovers(box);
+}
 function albumDetail(baseAlbum, versionName = baseAlbum) {
   document.body.classList.remove('on-home');
   const list = editionTracks(versionName).length ? editionTracks(versionName) : albumTracks(baseAlbum);
   const versions = (EDITIONS[baseAlbum] || [baseAlbum]).filter(v => v !== versionName && editionTracks(v).length);
-  albumState = { baseAlbum, versionName, list, active: new Set() };
+  albumState = { baseAlbum, versionName, list, active: new Set(), extrasTab: 'todas', blockExtrasTab: 'todas', blocksExcl: [] };
   currentList = list;
   currentViewRefresh = () => {
-    const active = new Set(albumState ? albumState.active : []);
+    const prev = albumState || {};
+    const active = new Set(prev.active || []);
+    const { extrasTab = 'todas', blockExtrasTab = 'todas' } = prev;
     albumDetail(baseAlbum, versionName);
-    if (albumState) { albumState.active = active; renderVersionBlocks(); }
+    if (albumState) {
+      albumState.active = active;
+      albumState.extrasTab = extrasTab;
+      albumState.blockExtrasTab = blockExtrasTab;
+      document.querySelectorAll('[data-version-chip]').forEach(chip =>
+        chip.classList.toggle('on', active.has(chip.dataset.versionChip)));
+      renderExtrasTab();
+      renderVersionBlocks();
+    }
   };
   const chips = versions.map(v => {
     const excl = editionTracks(v).filter(t => !list.some(x => x.id === t.id));
     const short = pickerLabel(baseAlbum, v);
     return excl.length ? `<button class="chip version-chip" data-version-chip="${esc(v)}">${esc(short)}</button>` : '';
   }).join('');
-  setView(heroHTML(versionName, 'Álbum', list, chips, versionName === baseAlbum ? 'album' : 'edition') + trackRows(list) + '<div id="version-blocks"></div></div>');
+  const body = isExtrasName(versionName)
+    ? '<div id="extras-tracks"></div>' : trackRows(list);
+  setView(heroHTML(versionName, 'Álbum', list, chips, versionName === baseAlbum ? 'album' : 'edition') + body + '<div id="version-blocks"></div></div>');
+  renderExtrasTab();
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 function renderVersionBlocks() {
@@ -838,16 +915,17 @@ function renderVersionBlocks() {
     excl.forEach(t => seen.add(t.id));
     if (excl.length) blocks.push({ v, excl });
   }
-  currentList = [...list, ...blocks.flatMap(b => b.excl)];
+  albumState.blocksExcl = blocks.flatMap(b => b.v.endsWith(': Unreleased')
+    ? extrasTabList(b.excl, albumState.blockExtrasTab) : b.excl);
+  syncAlbumCurrentList();
   $('#version-blocks').innerHTML = blocks.map(b => {
     const short = pickerLabel(albumState.baseAlbum, b.v);
     /* Unreleased Extras aberto pelo chip segue a mesma ordem da
-       página dele (completas → remixes → demos → demos de
-       escritores → instrumentais → snippets), sem reagrupar
-       por tipo aqui */
+       página dele e ganha as mesmas abas de classificação */
     let body;
     if (b.v.endsWith(': Unreleased')) {
-      body = trackRows(b.excl, false);
+      body = extrasTabsHTML(b.excl, albumState.blockExtrasTab, 'data-extras-tab-block')
+        + trackRows(extrasTabList(b.excl, albumState.blockExtrasTab), false);
     } else {
       const groups = {};
       for (const t of b.excl) { const g = /demo/i.test(t.type + t.title) ? 'Demos' : /snippet/i.test(t.type + t.title) ? 'Snippets' : /remix|mix/i.test(t.type + t.title) ? 'Remixes' : 'Conteúdo bônus'; (groups[g] ||= []).push(t); }
@@ -2566,6 +2644,16 @@ document.addEventListener('click', async e => {
     }
     return;
   }
+  const extrasTabBtn = e.target.closest('[data-extras-tab]');
+  if (extrasTabBtn && albumState) {
+    albumState.extrasTab = extrasTabBtn.dataset.extrasTab;
+    renderExtrasTab(); return;
+  }
+  const extrasTabBlockBtn = e.target.closest('[data-extras-tab-block]');
+  if (extrasTabBlockBtn && albumState) {
+    albumState.blockExtrasTab = extrasTabBlockBtn.dataset.extrasTabBlock;
+    renderVersionBlocks(); return;
+  }
   const chip = e.target.closest('[data-version-chip]');
   if (chip && albumState) {
     const v = chip.dataset.versionChip;
@@ -2574,7 +2662,7 @@ document.addEventListener('click', async e => {
     renderVersionBlocks(); const blk = $('#version-blocks .version-block:last-child'); if (chip.classList.contains('on') && blk) blk.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
   }
   const playBlock = e.target.closest('[data-playblock]');
-  if (playBlock && albumState) { const excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); const pool = excl.filter(hasSource); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
+  if (playBlock && albumState) { let excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); if (playBlock.dataset.playblock.endsWith(': Unreleased')) excl = extrasTabList(excl, albumState.blockExtrasTab); const pool = excl.filter(hasSource); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
   const kop = e.target.closest('[data-kop]');
   if (kop) { $('#modal').hidden = true; kopDetail(kop.dataset.kop); return; }
   const version = e.target.closest('[data-version]');
