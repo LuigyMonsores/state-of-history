@@ -437,7 +437,7 @@ function ratingWindow(t) {
   modal.hidden = false;
 }
 
-/* ---------- bolhas: snippets, demos, comentários e remixes ----------
+/* ---------- bolhas: snippets, demos, comentários, remixes e versões ----------
    Família com vários snippets, demos ou comentários da mesma
    música (ex.: Rocker #1–#12, Quincy Jones Commentary #1–#4,
    Smooth Criminal (Demo) #1 e #2) vira uma linha só nas
@@ -448,6 +448,16 @@ function ratingWindow(t) {
    Bad do Afrojack no Bad 25, We Be Ballin Master/Street), mas
    a bolha traz o nome do remix em vez de só #1/#2 — nome
    repetido ganha o número junto (Tempamental Remix #1/#2).
+   Versões diferentes da mesma música nos Unreleased Extras e
+   no MJ11 também agrupam em bolhas nomeadas (pedido de Luigy
+   em 29/12/2026: We Are Here to Change the World Captain EO
+   Version / 1985 Session / 1985 Mix numa linha só) — só nos
+   extras/MJ11, para a tracklist oficial de uma edição (o Bad
+   original ao lado dos remixes do Bad 25, o bônus da edição
+   australiana do Dangerous, cada música do Xscape Deluxe ao
+   lado da demo) continuar linha a linha, como o disco é.
+   Demo/snippet/comentário seguem família própria, sem misturar
+   com as versões; coletânea e playlist não agrupam nada.
    As bolhas são ativáveis: clicar numa bolha liga/desliga aquela
    faixa (desligada fica vazia/tracejada e é pulada no sequencial
    e no aleatório; nenhuma ligada, o grupo inteiro é pulado).
@@ -468,6 +478,17 @@ const BUBBLE_TYPES = {
   'Mix': { kind: 'remix', singular: 'remix', plural: 'remixes', aria: 'Remixes' },
 };
 const isRemixBubble = t => (bubbleKind(t) || {}).kind === 'remix';
+/* versões inteiras que podem virar bolha nomeada nos extras/MJ11:
+   completa, alternate/extended, edit, early, live, instrumental
+   e o mix/remix quando ele é uma das versões (We Are Here 1985
+   Mix). Família só de mix/remix continua família de remix
+   (Blue Gangsta Tempamental #1/#2, We Be Ballin Master/Street). */
+const VERSION_BUBBLE_TYPES = new Set(['Completa', 'Alternate Version',
+  'Extended Version', 'Edit', 'Early Version', 'Live', 'Instrumental',
+  'Mix', 'Remix']);
+const VERSION_BUBBLE_KIND = { kind: 'versao', singular: 'versão', plural: 'versões', aria: 'Versões' };
+const isVersionTrack = t => VERSION_BUBBLE_TYPES.has(t.type);
+const extrasAlbumOf = t => split(t.album).find(isExtrasName) || null;
 /* nome do remix p/ a bolha: o qualificador do título, limpo
    ("Remix By Afrojack - Club Mix" vira "Afrojack - Club Mix",
    "with Akon" fica "with Akon"); sem qualificador, vale o
@@ -484,6 +505,19 @@ function remixBubbleName(t) {
   name = name.replace(/^remix by\s+/i, '').replace(/\s+featuring\s+/i, ' feat. ')
     .replace(/\s+/g, ' ').trim();
   return name || split(t.album)[0] || 'Remix';
+}
+/* nome da versão p/ a bolha: o qualificador do título
+   ("Captain EO Version", "1985 Session", "Justin Bieber duet"
+   sem o #3); sem qualificador, o tipo da faixa */
+function versionBubbleName(t) {
+  const title = String(t.title).trim().replace(/\s*#\d+\s*$/, '');
+  const paren = title.match(/\(([^()]*)\)\s*$/);
+  if (paren) return paren[1].trim().replace(/\s+/g, ' ');
+  const bar = title.match(/\|\s*([^|]+)$/);
+  if (bar) return bar[1].trim().replace(/[()]/g, '').replace(/\s+/g, ' ');
+  const dash = title.match(/\s[-–—]\s+([^-–—]+)$/);
+  if (dash) return dash[1].trim().replace(/\s+/g, ' ');
+  return t.type === 'Completa' ? 'Completa' : t.type;
 }
 const bubbleKind = t => BUBBLE_TYPES[t.type] || null;
 const bubbleExplicitNumber = t => {
@@ -503,6 +537,11 @@ function bubbleBaseTitle(t) {
     title = title.replace(/\s*\|\s*.*$/, '');
     const stripped = title.replace(/\s*\([^)]*demo[^)]*\)\s*$/i, '').trim();
     return stripped !== title ? `${stripped} (Demo)` : title;
+  }
+  if (isVersionTrack(t) && extrasAlbumOf(t)) {
+    title = title.replace(/\s*\|\s*.*$/, '');
+    while (/\s*\([^)]*\)\s*$/.test(title)) title = title.replace(/\s*\([^)]*\)\s*$/, '');
+    return title.trim();
   }
   if (isRemixBubble(t)) {
     title = title.replace(/\s*\([^()]*\)\s*$/, '').trim();
@@ -672,7 +711,7 @@ function extrasTabsHTML(list, activeTab, attr) {
       .filter(([, , n]) => n > 0)];
   if (tabs.length < 3) return '';
   return `<div class="extras-tabs" role="tablist" aria-label="Classificações dos extras">${tabs.map(([key, label, n]) =>
-    `<button class="chip version-chip extras-tab${key === activeTab ? ' on' : ''}" ${attr}="${key}" role="tab" aria-selected="${key === activeTab}">${esc(label)} <span class="extras-tab-count">${n}</span></button>`).join('')}</div>`;
+    `<button class="extras-tab${key === activeTab ? ' on' : ''}" ${attr}="${key}" role="tab" aria-selected="${key === activeTab}">${esc(label)} <span class="extras-tab-count">${n}</span></button>`).join('')}</div>`;
 }
 /* família = mesmo tipo de bolha + mesma música no mesmo álbum:
    demo não mistura com snippet nem com remix, Remix e Mix são
@@ -681,14 +720,33 @@ function extrasTabsHTML(list, activeTab, attr) {
    no MJ11 */
 const bubbleFamilyKey = t =>
   ((bubbleKind(t) || {}).kind || t.type) + '|' + songBaseKey(t) + '|' + (split(t.album)[0] || t.era || '');
+/* família de versões de uma faixa dentro de um conjunto: mesma
+   música, mesmo Unreleased Extras/MJ11, só versões inteiras, e
+   pelo menos uma que não seja mix/remix (senão é família de
+   remix, como antes). Fora dos extras/MJ11 não há família de
+   versões: edição oficial, coletânea e playlist ficam intactas. */
+function versionFamily(t, pool) {
+  const album = t && extrasAlbumOf(t);
+  if (!album || !isVersionTrack(t) || t.placeholder) return [];
+  const family = pool.filter(x => !x.placeholder && isVersionTrack(x)
+    && extrasAlbumOf(x) === album && songBaseKey(x) === songBaseKey(t));
+  return family.length >= 2
+    && family.some(x => x.type !== 'Mix' && x.type !== 'Remix') ? family : [];
+}
 /* mesma família? Remix agrupa quando as versões dividem alguma
    edição (Wanna Be Startin' Somethin' com Akon é do Thriller 25
    e do 40, o Tommy D's Main Mix só do 40 — no Thriller 40 os
    dois são remixes da mesma música); demo/snippet/comentário
    seguem presos ao primeiro álbum, como antes */
 const sameBubbleFamily = (a, b) => {
+  if (songBaseKey(a) !== songBaseKey(b)) return false;
+  /* versões dos extras/MJ11: Captain EO Version, 1985 Session e
+     1985 Mix são a mesma família, mesmo com tipos diferentes */
+  if (isVersionTrack(a) && isVersionTrack(b)
+    && extrasAlbumOf(a) && extrasAlbumOf(a) === extrasAlbumOf(b)
+    && versionFamily(a, tracks).length) return true;
   const ka = (bubbleKind(a) || {}).kind, kb = (bubbleKind(b) || {}).kind;
-  if (!ka || ka !== kb || songBaseKey(a) !== songBaseKey(b)) return false;
+  if (!ka || ka !== kb) return false;
   if (ka === 'remix') {
     const albums = new Set(split(a.album));
     return split(b.album).some(x => albums.has(x));
@@ -710,19 +768,25 @@ const snippetOnlyBases = (() => {
 })();
 const bubbleGroupable = (t, family) =>
   family.length >= 2 || (t.type === 'Snippet' && snippetOnlyBases.has(songBaseKey(t)));
-function sortedBubbleItems(items) {
+function sortedBubbleItems(items, kind = null) {
   const withIndex = items.map((t, i) => ({ t, i, n: bubbleExplicitNumber(t) }));
-  withIndex.sort((a, b) => ((a.n ?? 999) - (b.n ?? 999)) || (a.i - b.i));
+  /* versão nomeada segue a ordem da lista (o #2/#3 do título é
+     parte do nome da versão, não a ordem das bolhas) */
+  if (!kind || kind.kind !== 'versao')
+    withIndex.sort((a, b) => ((a.n ?? 999) - (b.n ?? 999)) || (a.i - b.i));
   /* sem número no título: entra depois do maior número explícito
      (ex.: Rocker (Semi-leak) vira #13, depois do #12 — não ocupa o
      #9 que falta no catálogo); grupo sem nenhum número ganha
      #1, #2, #3… na ordem da lista */
   let next = Math.max(0, ...withIndex.map(x => x.n || 0)) + 1;
   const itemsOut = withIndex.map(x => ({ ...x.t, bubbleLabel: x.n || next++ }));
-  /* bolha de remix traz o nome do remix; nome repetido no grupo
-     ganha o número junto p/ diferenciar (Tempamental #1/#2) */
-  if (itemsOut.length && isRemixBubble(itemsOut[0])) {
-    const names = itemsOut.map(remixBubbleName);
+  /* bolha de remix/versão traz o nome do remix/da versão; nome
+     repetido no grupo ganha o número junto p/ diferenciar
+     (Tempamental #1/#2) */
+  if (itemsOut.length && (isRemixBubble(itemsOut[0])
+      || (kind && kind.kind === 'versao'))) {
+    const names = itemsOut.map(t => kind && kind.kind === 'versao'
+      ? versionBubbleName(t) : remixBubbleName(t));
     itemsOut.forEach((t, i) => {
       t.bubbleLabelText = names.filter(n => n === names[i]).length > 1
         ? `${names[i]} #${t.bubbleLabel}` : names[i];
@@ -741,25 +805,41 @@ function bubbleGroupTitle(items) {
    bolhas (na posição da primeira faixa da família na lista) */
 function bubbleDisplayItems(list, group = true) {
   if (!group || !bubbleGroups) return list.map(t => ({ track: t, bubbles: null }));
-  const families = [], familyOf = new Map();
+  const families = [], familyOf = new Map(), kindOf = new Map();
   for (const t of list) {
-    if (!bubbleKind(t) || t.placeholder) continue;
-    let family = families.find(f => sameBubbleFamily(t, f[0]));
+    if (t.placeholder) continue;
+    /* versão dos extras/MJ11 com irmãs na lista agrupa como
+       versão nomeada, mesmo o mix/remix dela; sem irmã de
+       versão, vale a família de sempre (remix/demo/snippet) */
+    const versions = versionFamily(t, list);
+    if (versions.length) {
+      let family = families.find(f => kindOf.get(f) === VERSION_BUBBLE_KIND
+        && extrasAlbumOf(f[0]) === extrasAlbumOf(t)
+        && songBaseKey(f[0]) === songBaseKey(t));
+      if (!family) { family = []; families.push(family); kindOf.set(family, VERSION_BUBBLE_KIND); }
+      family.push(t);
+      familyOf.set(t, family);
+      continue;
+    }
+    if (!bubbleKind(t)) continue;
+    let family = families.find(f => kindOf.get(f) !== VERSION_BUBBLE_KIND
+      && sameBubbleFamily(t, f[0]));
     if (!family) { family = []; families.push(family); }
     family.push(t);
     familyOf.set(t, family);
   }
   const seen = new Set(), items = [];
   for (const t of list) {
-    if (!bubbleKind(t) || t.placeholder) { items.push({ track: t, bubbles: null }); continue; }
-    const family = familyOf.get(t) || [t];
-    if (!bubbleGroupable(t, family)) {
+    const family = familyOf.get(t);
+    if (!family || t.placeholder) { items.push({ track: t, bubbles: null }); continue; }
+    const kind = kindOf.get(family) || bubbleKind(t);
+    if (kind !== VERSION_BUBBLE_KIND && !bubbleGroupable(t, family)) {
       items.push({ track: t, bubbles: null }); continue;
     }
     if (seen.has(family)) continue;
     seen.add(family);
-    const bubbles = sortedBubbleItems(family);
-    items.push({ track: bubbles[0], bubbles, title: bubbleGroupTitle(bubbles), kind: bubbleKind(t) });
+    const bubbles = sortedBubbleItems(family, kind);
+    items.push({ track: bubbles[0], bubbles, title: bubbleGroupTitle(bubbles), kind });
   }
   return items;
 }
@@ -772,7 +852,11 @@ const bubbleQueueList = (list, group = true) =>
 /* grupo global de uma faixa (p/ tocar em seguida mesmo quando a
    lista atual não traz toda a família) */
 function bubbleGroupFor(t) {
-  if (!bubbleGroups || !t || !bubbleKind(t)) return null;
+  if (!bubbleGroups || !t) return null;
+  const versions = versionFamily(t, tracks);
+  if (versions.length)
+    return sortedBubbleItems(extrasOrder(versions, extrasAlbumOf(t)), VERSION_BUBBLE_KIND);
+  if (!bubbleKind(t)) return null;
   const family = tracks.filter(x => sameBubbleFamily(t, x));
   if (!bubbleGroupable(t, family)) return null;
   return sortedBubbleItems(family);
@@ -1171,10 +1255,10 @@ function nextQueueIndex(d = 1) {
     /* grupo de bolhas toca em seguida mesmo no aleatório,
        pulando as bolhas desligadas do grupo */
     const cur = queue[qi];
-    if (cur && bubbleKind(cur)) {
+    if (cur && (bubbleKind(cur) || versionFamily(cur, tracks).length)) {
       for (let n = 1; n < queue.length; n++) {
         const idx = (qi + n) % queue.length, nxt = queue[idx];
-        if (!bubbleKind(nxt) || !sameBubbleFamily(cur, nxt)) break;
+        if (!sameBubbleFamily(cur, nxt)) break;
         if (queueTrackPlayable(nxt)) return idx;
       }
     }
@@ -2017,8 +2101,8 @@ function renderGeneralSettings() {
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
     <h3 class="stats-title">Bolhas nas listagens</h3>
-    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. Remixes da mesma música também agrupam, com <strong>o nome do remix</strong> na bolha. As bolhas são <strong>ativáveis</strong>: clicar numa bolha liga/desliga aquela faixa — desligada, ela fica vazia e é pulada ao reproduzir o álbum, no sequencial e no aleatório; se nenhuma bolha do grupo estiver ligada, o grupo inteiro é pulado. Desligado o agrupamento, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
-    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos, comentários e remixes em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos, comentários e remixes em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
+    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. Remixes da mesma música também agrupam, com <strong>o nome do remix</strong> na bolha, e nos Unreleased Extras e no MJ11 as <strong>versões diferentes</strong> da mesma música (como We Are Here to Change the World Captain EO Version, 1985 Session e 1985 Mix) agrupam com o nome de cada versão. As bolhas são <strong>ativáveis</strong>: clicar numa bolha liga/desliga aquela faixa — desligada, ela fica vazia e é pulada ao reproduzir o álbum, no sequencial e no aleatório; se nenhuma bolha do grupo estiver ligada, o grupo inteiro é pulado. Desligado o agrupamento, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
+    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos, comentários, remixes e versões em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos, comentários, remixes e versões em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
     ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
     <h3 class="stats-title">Transição entre músicas</h3>
     <p class="notice">Como o reprodutor passa de uma música para a outra: <strong>fade in</strong> a próxima entra subindo o volume, <strong>fade out</strong> a atual sai baixando o volume, e <strong>crossfade</strong> cruza as duas ao mesmo tempo. Vale na hora e fica guardado só neste navegador.</p>
