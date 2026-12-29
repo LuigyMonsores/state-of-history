@@ -35,16 +35,19 @@ Faixas sem arquivo aparecem esmaecidas como “ainda não está na sua
 coleção” e não tocam até você upar o arquivo.
 
 Música que só tem **snippets** (como *Boy No*, *Dark Lady* e
-*Rampage*) — e família com vários snippets da mesma música (como
-*Rocker* #1–#12) — aparece numa linha só, com **bolhas #1, #2,
-#3…** no lado direito superior do título, uma por snippet. Clicar
-na linha toca o primeiro snippet que estiver na coleção e os
-seguintes tocam um em seguida do outro; clicar numa bolha toca
-aquele snippet e segue para os próximos. Snippet avulso de música
-que também tem versão completa ou demo continua linha própria, sem
-bolha. Na playlist e na tracklist oficial das coletâneas cada
-snippet segue individual, na ordem da lista; nas configurações,
-cada snippet tem seu próprio botão de upar arquivo.
+*Rampage*) — e família com vários snippets, **demos** ou
+**comentários** da mesma música (como *Rocker* #1–#12,
+*Quincy Jones Commentary* #1–#4 e *Smooth Criminal (Demo)* #1 e
+#2) — aparece numa linha só, com **bolhas #1, #2, #3…** no lado
+direito superior do título, uma por faixa. Clicar na linha toca a
+primeira faixa que estiver na coleção e as seguintes tocam uma em
+seguida da outra; clicar numa bolha toca aquela faixa e segue para
+as próximas. Faixa avulsa continua linha própria, sem bolha. Na
+playlist e na tracklist oficial das coletâneas cada faixa segue
+individual, na ordem da lista; nas configurações, cada uma tem seu
+próprio botão de upar arquivo. O agrupamento em bolhas é opcional:
+interruptor na engrenagem, aba **Configurações** — desligado, cada
+faixa volta a ser uma linha própria.
 
 O botão de **estatísticas** (ao lado do de informações) mostra o que
 você mais ouviu — músicas, álbuns, eras, tempo total e os últimos

@@ -84,6 +84,13 @@ let currentPlaylistId = null;
    das informações — padrão) ou 'home' (seção na tela inicial, embaixo
    dos álbuns). A escolha é na engrenagem, aba Configurações. */
 let playlistPos = localStorage.getItem('soh-playlist-pos') === 'home' ? 'home' : 'topbar';
+/* bolhas de snippets/demos/comentários (engrenagem, aba
+   Configurações): ligado por padrão; desligado, cada faixa volta
+   a ser uma linha própria, na ordem da lista. Guardado só neste
+   navegador. currentViewRefresh redesenha a tela atrás das
+   configurações para a troca valer na hora. */
+let bubbleGroups = localStorage.getItem('soh-bubble-groups') !== '0';
+let currentViewRefresh = null;
 const applyPlaylistPos = () => { const b = $('#open-playlists'); if (b) b.hidden = playlistPos !== 'topbar'; };
 /* transição entre músicas (engrenagem, aba Configurações):
    'none' = corte seco (padrão, como era), 'fade-in' = a próxima
@@ -239,8 +246,9 @@ function compDetail(name) {
   const discs = COMP_DATA[name] ? compilationDiscs(name) : [{ section: '', list: compTracks(name) }];
   const list = discs.flatMap(d => d.list);
   currentList = list;
+  currentViewRefresh = () => compDetail(name);
   setView(heroHTML(name, 'Coletânea', list, '', 'compilation')
-    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupSnippets: false })}`).join('')
+    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupBubbles: false })}`).join('')
     + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
@@ -335,8 +343,9 @@ function kopDetail(label) {
   const discs = v.discs.map(d => ({ section: d.section, list: d.tracks.map(kopResolve) }));
   const list = discs.flatMap(d => d.list);
   currentList = list;
+  currentViewRefresh = () => kopDetail(label);
   setView(heroHTML(v.name, 'Coletânea', list, '', 'kingofpop')
-    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupSnippets: false })}`).join('')
+    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupBubbles: false })}`).join('')
     + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
@@ -366,58 +375,84 @@ function ratingWindow(t) {
   modal.hidden = false;
 }
 
-/* ---------- snippets agrupados ----------
-   Música que só tem snippets (ex.: Boy No #1–#7) e família com
-   vários snippets da mesma música (ex.: Rocker #1–#12) viram uma
-   linha só nas listagens: título com bolhas #1, #2, #3… no lado
-   direito superior, uma por snippet, e a reprodução toca um em
-   seguida do outro (a fila expande o grupo na ordem das bolhas).
-   Clicar numa bolha toca aquele snippet e segue para os próximos;
-   clicar na linha toca o primeiro snippet que estiver na coleção.
-   Snippet avulso de música que também tem versão completa/demo
-   continua linha própria, sem bolha. Playlist e tracklist oficial
-   de coletânea não agrupam (a ordem ali é a da pessoa/do disco);
-   nas configurações cada snippet segue individual p/ upar arquivo. */
-const snippetExplicitNumber = t => {
-  const m = String(t.title).match(/#(\d+)\s*$/);
-  return m ? +m[1] : null;
+/* ---------- bolhas: snippets, demos e comentários ----------
+   Família com vários snippets, demos ou comentários da mesma
+   música (ex.: Rocker #1–#12, Quincy Jones Commentary #1–#4,
+   Smooth Criminal (Demo) #1 e #2) vira uma linha só nas
+   listagens: título com bolhas #1, #2, #3… no lado direito
+   superior, uma por faixa, e a reprodução toca uma em seguida
+   da outra (a fila expande o grupo na ordem das bolhas).
+   Clicar numa bolha toca aquela faixa e segue para as próximas;
+   clicar na linha toca a primeira que estiver na coleção.
+   Música que só tem snippets (Boy No, Dark Lady…) ganha bolha
+   mesmo com um snippet só. Demo/comentário avulso e snippet
+   avulso de música com versão completa continuam linha própria.
+   Playlist e tracklist oficial de coletânea não agrupam (a
+   ordem ali é a da pessoa/do disco); nas configurações cada
+   faixa segue individual p/ upar arquivo. O agrupamento é
+   opcional: interruptor na engrenagem, aba Configurações. */
+const BUBBLE_TYPES = {
+  'Snippet': { singular: 'snippet', plural: 'snippets', aria: 'Snippets' },
+  'Demo': { singular: 'demo', plural: 'demos', aria: 'Demos' },
+  'Entrevista/Comentário': { singular: 'comentário', plural: 'comentários', aria: 'Comentários' },
 };
-function snippetBaseTitle(t) {
-  let title = String(t.title).trim();
-  title = title.replace(/\s*#\d+\s*$/, '');
-  title = title.replace(/\s*\|\s*[^|]*snippet[^|]*$/i, '');
-  title = title.replace(/\s*\(([^)]*)\)\s*$/, (m, inside) => {
-    if (!/snippet/i.test(inside)) return m;
-    const rest = inside.replace(/snippet/ig, '')
-      .replace(/\s*[-–—]\s*$/, '').replace(/^\s*[-–—]\s*/, '')
-      .trim().replace(/\s+/g, ' ');
-    return rest ? ` (${rest})` : '';
-  });
+const bubbleKind = t => BUBBLE_TYPES[t.type] || null;
+const bubbleExplicitNumber = t => {
+  const title = String(t.title);
+  const hash = title.match(/#(\d+)\b/);
+  if (hash) return +hash[1];
+  const part = title.match(/\bPart\s+(I{1,3}|IV|V)\s*$/i);
+  if (part) return { I: 1, II: 2, III: 3, IV: 4, V: 5 }[part[1].toUpperCase()] || null;
+  return null;
+};
+function bubbleBaseTitle(t) {
+  let title = String(t.title).trim()
+    .replace(/\s*#\d+\s*(?=\))/, '')
+    .replace(/\s*#\d+\s*$/, '')
+    .replace(/\s+Part\s+(?:I{1,3}|IV|V)\s*$/i, '');
+  if (t.type === 'Demo') {
+    title = title.replace(/\s*\|\s*.*$/, '');
+    const stripped = title.replace(/\s*\([^)]*demo[^)]*\)\s*$/i, '').trim();
+    return stripped !== title ? `${stripped} (Demo)` : title;
+  }
+  if (t.type === 'Snippet') {
+    title = title.replace(/\s*\|\s*[^|]*snippet[^|]*$/i, '');
+    title = title.replace(/\s*\(([^)]*)\)\s*$/, (m, inside) => {
+      if (!/snippet/i.test(inside)) return m;
+      const rest = inside.replace(/snippet/ig, '')
+        .replace(/\s*[-–—]\s*$/, '').replace(/^\s*[-–—]\s*/, '')
+        .trim().replace(/\s+/g, ' ');
+      return rest ? ` (${rest})` : '';
+    });
+  }
   return title.trim();
 }
-const snippetBaseKey = title => String(title).toLowerCase()
+const bubbleBaseKey = title => String(title).toLowerCase()
   .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, "'")
   .replace(/[^a-z0-9]+/g, ' ').trim();
-/* família = mesma música (sem o qualificador entre parênteses) no
-   mesmo álbum: Hollywood Tonight (2002 Snippet) no Invincible:
-   Unreleased não mistura com os snippets do Neff-U no MJ11 */
 /* base da música p/ comparar versões: sem trecho depois do |,
-   sem número e sem qualificadores entre parênteses no fim
+   sem número/parte e sem qualificadores entre parênteses no fim
    (Family Thing (Demo) | July 1993 e Family Thing (Bryan Loren's
    Mix Snippet) são a mesma música) */
 const songBaseKey = t => {
-  let title = String(t.title).replace(/\s*\|\s*.*$/, '').replace(/\s*#\d+\s*$/, '');
+  let title = String(t.title).replace(/\s*\|\s*.*$/, '')
+    .replace(/\s*#\d+\s*$/, '')
+    .replace(/\s+Part\s+(?:I{1,3}|IV|V)\s*$/i, '');
   while (/\s*\([^)]*\)\s*$/.test(title)) title = title.replace(/\s*\([^)]*\)\s*$/, '');
-  return snippetBaseKey(title.replace(/\s+feat\..*$/i, ''));
+  return bubbleBaseKey(title.replace(/\s+feat\..*$/i, ''));
 };
-const snippetFamilyKey = t =>
-  songBaseKey(t) + '|' + (split(t.album)[0] || t.era || '');
+/* família = mesmo tipo + mesma música no mesmo álbum: demo não
+   mistura com snippet, e Hollywood Tonight (2002 Snippet) no
+   Invincible: Unreleased não mistura com os snippets do Neff-U
+   no MJ11 */
+const bubbleFamilyKey = t =>
+  t.type + '|' + songBaseKey(t) + '|' + (split(t.album)[0] || t.era || '');
 /* músicas em que TODA entrada do catálogo é snippet (Boy No,
    Dark Lady, Red Eye…): mesmo um snippet só ganha bolha */
 const snippetOnlyBases = (() => {
   const byBase = new Map();
   for (const t of tracks) {
-    const base = snippetFamilyKey(t).split('|')[0];
+    const base = songBaseKey(t);
     if (!byBase.has(base)) byBase.set(base, []);
     byBase.get(base).push(t);
   }
@@ -425,90 +460,91 @@ const snippetOnlyBases = (() => {
     .filter(([, list]) => list.every(t => t.type === 'Snippet'))
     .map(([base]) => base));
 })();
-function sortedSnippets(snippets) {
-  const withIndex = snippets.map((t, i) => ({ t, i, n: snippetExplicitNumber(t) }));
+const bubbleGroupable = (t, family) =>
+  family.length >= 2 || (t.type === 'Snippet' && snippetOnlyBases.has(songBaseKey(t)));
+function sortedBubbleItems(items) {
+  const withIndex = items.map((t, i) => ({ t, i, n: bubbleExplicitNumber(t) }));
   withIndex.sort((a, b) => ((a.n ?? 999) - (b.n ?? 999)) || (a.i - b.i));
   /* sem número no título: entra depois do maior número explícito
      (ex.: Rocker (Semi-leak) vira #13, depois do #12 — não ocupa o
      #9 que falta no catálogo); grupo sem nenhum número ganha
      #1, #2, #3… na ordem da lista */
   let next = Math.max(0, ...withIndex.map(x => x.n || 0)) + 1;
-  return withIndex.map(x => {
-    const label = x.n || next++;
-    return { ...x.t, snippetLabel: label };
-  });
+  return withIndex.map(x => ({ ...x.t, bubbleLabel: x.n || next++ }));
 }
-function snippetGroupTitle(snippets) {
-  const candidates = snippets.map(snippetBaseTitle);
+function bubbleGroupTitle(items) {
+  const candidates = items.map(bubbleBaseTitle);
   const first = candidates[0];
-  if (candidates.every(c => snippetBaseKey(c) === snippetBaseKey(first))) return first;
-  return first.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (candidates.every(c => bubbleBaseKey(c) === bubbleBaseKey(first))) return first;
+  const bare = first.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  return items[0].type === 'Demo' ? `${bare} (Demo)` : bare;
 }
-/* itens de exibição de uma listagem: faixa normal ou grupo de
-   snippets (na posição do primeiro snippet da família na lista) */
-function snippetDisplayItems(list, group = true) {
-  if (!group) return list.map(t => ({ track: t, snippets: null }));
+/* itens de exibição de uma listagem: faixa normal ou grupo com
+   bolhas (na posição da primeira faixa da família na lista) */
+function bubbleDisplayItems(list, group = true) {
+  if (!group || !bubbleGroups) return list.map(t => ({ track: t, bubbles: null }));
   const families = new Map();
   for (const t of list) {
-    if (t.type !== 'Snippet' || t.placeholder) continue;
-    const key = snippetFamilyKey(t);
+    if (!bubbleKind(t) || t.placeholder) continue;
+    const key = bubbleFamilyKey(t);
     if (!families.has(key)) families.set(key, []);
     families.get(key).push(t);
   }
   const seen = new Set(), items = [];
   for (const t of list) {
-    if (t.type !== 'Snippet' || t.placeholder) { items.push({ track: t, snippets: null }); continue; }
-    const key = snippetFamilyKey(t);
+    if (!bubbleKind(t) || t.placeholder) { items.push({ track: t, bubbles: null }); continue; }
+    const key = bubbleFamilyKey(t);
     const family = families.get(key) || [t];
-    if (family.length < 2 && !snippetOnlyBases.has(key.split('|')[0])) {
-      items.push({ track: t, snippets: null }); continue;
+    if (!bubbleGroupable(t, family)) {
+      items.push({ track: t, bubbles: null }); continue;
     }
     if (seen.has(key)) continue;
     seen.add(key);
-    const snippets = sortedSnippets(family);
-    items.push({ track: snippets[0], snippets, title: snippetGroupTitle(snippets) });
+    const bubbles = sortedBubbleItems(family);
+    items.push({ track: bubbles[0], bubbles, title: bubbleGroupTitle(bubbles), kind: bubbleKind(t) });
   }
   return items;
 }
-/* fila de reprodução: grupo expandido na ordem das bolhas, para um
-   snippet tocar em seguida do outro mesmo se no catálogo eles
-   estiverem espalhados entre outras faixas (ex.: Rocker no MJ11) */
-const snippetQueueList = (list, group = true) =>
-  snippetDisplayItems(list, group).flatMap(item => item.snippets || [item.track]);
-/* grupo global de um snippet (p/ tocar em seguida mesmo quando a
-   lista atual não traz todos os snippets da família) */
-function snippetGroupFor(t) {
-  if (!t || t.type !== 'Snippet') return null;
-  const key = snippetFamilyKey(t);
-  const family = tracks.filter(x => x.type === 'Snippet' && snippetFamilyKey(x) === key);
-  if (family.length < 2 && !snippetOnlyBases.has(key.split('|')[0])) return null;
-  return sortedSnippets(family);
+/* fila de reprodução: grupo expandido na ordem das bolhas, para
+   uma faixa tocar em seguida da outra mesmo se no catálogo elas
+   estiverem espalhadas entre outras faixas (ex.: Rocker no MJ11,
+   Quincy Jones Commentary na Special Edition) */
+const bubbleQueueList = (list, group = true) =>
+  bubbleDisplayItems(list, group).flatMap(item => item.bubbles || [item.track]);
+/* grupo global de uma faixa (p/ tocar em seguida mesmo quando a
+   lista atual não traz toda a família) */
+function bubbleGroupFor(t) {
+  if (!bubbleGroups || !t || !bubbleKind(t)) return null;
+  const key = bubbleFamilyKey(t);
+  const family = tracks.filter(x => bubbleFamilyKey(x) === key);
+  if (!bubbleGroupable(t, family)) return null;
+  return sortedBubbleItems(family);
 }
 
 function trackRows(list, header = true, opts = {}) {
   const fmtSec = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   const fmtDur = id => durations[id] ? fmtSec(durations[id]) : '—';
-  const items = snippetDisplayItems(list, !opts.playlistId && opts.groupSnippets !== false);
+  const items = bubbleDisplayItems(list, !opts.playlistId && opts.groupBubbles !== false);
   return `${header ? `<div class="tracks-head"><span class="th-num">#</span><span>Título</span><span class="th-clock" title="Duração">${ICON.clock}</span></div>` : ''}<table class="tracks"><tbody>${items.map((item, i) => {
-    const t = item.track, snippets = item.snippets;
-    const ids = snippets ? snippets.map(x => x.id) : [t.id];
-    const playable = snippets ? snippets.filter(hasSource) : (hasSource(t) ? [t] : []);
+    const t = item.track, bubbles = item.bubbles;
+    const ids = bubbles ? bubbles.map(x => x.id) : [t.id];
+    const playable = bubbles ? bubbles.filter(hasSource) : (hasSource(t) ? [t] : []);
     const anySource = playable.length > 0;
     const isPlaying = ids.includes(currentId);
     const durText = ids.every(id => durations[id])
-      ? fmtSec(ids.reduce((n, id) => n + durations[id], 0)) : fmtDur(t.id) === '—' ? '—' : (snippets ? '—' : fmtDur(t.id));
-    const titleHTML = snippets
-      ? `<span class="track-title-row"><strong>${qual(item.title)}</strong><span class="snippet-bubbles" aria-label="Snippets de ${esc(item.title)}">${snippets.map(sn =>
-          `<button class="snippet-bubble${hasSource(sn) ? '' : ' dim'}${currentId === sn.id ? ' on' : ''}" data-snippet-track="${sn.id}" title="${esc(sn.title)}${hasSource(sn) ? '' : ' — ainda não está na coleção'}" aria-label="Tocar ${esc(sn.title)}">#${sn.snippetLabel}</button>`).join('')}</span></span>`
+      ? fmtSec(ids.reduce((n, id) => n + durations[id], 0)) : fmtDur(t.id) === '—' ? '—' : (bubbles ? '—' : fmtDur(t.id));
+    const titleHTML = bubbles
+      ? `<span class="track-title-row"><strong>${qual(item.title)}</strong><span class="snippet-bubbles" aria-label="${item.kind.aria} de ${esc(item.title)}">${bubbles.map(sn =>
+          `<button class="snippet-bubble${hasSource(sn) ? '' : ' dim'}${currentId === sn.id ? ' on' : ''}" data-bubble-track="${sn.id}" title="${esc(sn.title)}${hasSource(sn) ? '' : ' — ainda não está na coleção'}" aria-label="Tocar ${esc(sn.title)}">#${sn.bubbleLabel}</button>`).join('')}</span></span>`
       : `<strong>${qual(t.title)}</strong>`;
-    const sub = snippets
-      ? `${esc(t.artist)} · ${snippets.length} ${snippets.length === 1 ? 'snippet' : 'snippets'}${anySource && playable.length < snippets.length ? ` · ${playable.length} na coleção` : ''}${anySource ? '' : ' · ainda não está na coleção'}`
+    const sub = bubbles
+      ? `${esc(t.artist)} · ${bubbles.length} ${bubbles.length === 1 ? item.kind.singular : item.kind.plural}${anySource && playable.length < bubbles.length ? ` · ${playable.length} na coleção` : ''}${anySource ? '' : ' · ainda não está na coleção'}`
       : `${esc(t.artist)}${hasSource(t) ? '' : ' · ainda não está na coleção'}`;
     return `
-    <tr class="${anySource ? '' : 'dim'}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${i + 1}"${snippets ? ` data-snippet-group="${esc(item.title)}"` : ''}>
+    <tr class="${anySource ? '' : 'dim'}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${i + 1}"${bubbles ? ` data-bubble-group="${esc(item.title)}"` : ''}>
       <td class="num"><span class="n">${isPlaying ? '<span class="row-eq"><i></i><i></i><i></i></span>' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
       <td class="t-main">${titleHTML}<div class="muted">${sub}</div></td>
-      <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(snippets ? item.title : t.title)} à playlist">${ICON.plus}</button>` + (snippets ? '' : stars(t)) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
+      <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(bubbles ? item.title : t.title)} à playlist">${ICON.plus}</button>` + (bubbles ? '' : stars(t)) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
     </tr>`;
   }).join('')}</tbody></table>`;
 }
@@ -589,6 +625,7 @@ function setView(html, dir = 'forward') {
 
 function home() {
   document.body.classList.add('on-home');
+  currentViewRefresh = () => home();
   setView(`
     <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('')}</div>
     ${playlistPos === 'home' ? `<h2>Suas playlists</h2><div class="row playlists-row">${playlists.map(playlistCard).join('')}${newPlaylistCard()}</div>${playlists.length ? '' : '<p class="muted playlists-hint">Crie uma playlist e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}` : ''}
@@ -617,6 +654,7 @@ function heroHTML(name, kind, list, chips = '', cat = 'album') {
 function detail(name, sub, list, cat = 'album') {
   document.body.classList.remove('on-home');
   currentList = list;
+  currentViewRefresh = () => detail(name, sub, list, cat);
   setView(heroHTML(name, sub, list, '', cat) + trackRows(list) + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
@@ -631,6 +669,11 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
   const versions = (EDITIONS[baseAlbum] || [baseAlbum]).filter(v => v !== versionName && editionTracks(v).length);
   albumState = { baseAlbum, versionName, list, active: new Set() };
   currentList = list;
+  currentViewRefresh = () => {
+    const active = new Set(albumState ? albumState.active : []);
+    albumDetail(baseAlbum, versionName);
+    if (albumState) { albumState.active = active; renderVersionBlocks(); }
+  };
   const chips = versions.map(v => {
     const excl = editionTracks(v).filter(t => !list.some(x => x.id === t.id));
     const short = pickerLabel(baseAlbum, v);
@@ -662,6 +705,13 @@ function renderVersionBlocks() {
 }
 function searchView(q) {
   document.body.classList.remove('on-home');
+  currentViewRefresh = () => {
+    const only = $('#only-playable');
+    const checked = Boolean(only && only.checked);
+    searchView(q);
+    const box = $('#only-playable');
+    if (checked && box) { box.checked = true; box.onchange(); }
+  };
   const needle = q.toLowerCase();
   const list = tracks.filter(t => [t.title, t.album, t.producers, t.composers, t.artist].join(' ').toLowerCase().includes(needle));
   currentList = list;
@@ -736,11 +786,11 @@ setGain(audio, 1); setGain(inactiveAudio, 0);
 async function playTrack(t, list, opts = {}) {
   if (!t) return;
   if (!hasSource(t)) { openSettings(t.title); return; }
-  queue = snippetQueueList(list || currentList, !opts.preserveOrder).filter(hasSource);
-  /* snippet de família agrupada: garante os outros snippets da
-     família logo em seguida na fila, mesmo se a lista atual não
+  queue = bubbleQueueList(list || currentList, !opts.preserveOrder).filter(hasSource);
+  /* faixa de família agrupada: garante as outras da família
+     logo em seguida na fila, mesmo se a lista atual não
      trouxer todos (ex.: tocando pelo i, recentes ou estatísticas) */
-  const group = snippetGroupFor(t);
+  const group = bubbleGroupFor(t);
   if (group && !opts.preserveOrder) {
     const playableGroup = group.filter(hasSource);
     const groupIds = new Set(playableGroup.map(x => x.id));
@@ -761,10 +811,10 @@ async function playTrack(t, list, opts = {}) {
 function nextQueueIndex(d = 1) {
   if (!queue.length) return -1;
   if (d > 0 && shuffleOn) {
-    /* snippet agrupado toca em seguida do outro mesmo no aleatório */
+    /* grupo de bolhas toca em seguida mesmo no aleatório */
     const cur = queue[qi], nxt = queue[qi + 1];
-    if (cur && nxt && cur.type === 'Snippet' && nxt.type === 'Snippet'
-      && snippetFamilyKey(cur) === snippetFamilyKey(nxt)) return qi + 1;
+    if (cur && nxt && bubbleKind(cur) && bubbleKind(nxt)
+      && bubbleFamilyKey(cur) === bubbleFamilyKey(nxt)) return qi + 1;
     if (queue.length === 1) return 0;
     let idx;
     do { idx = Math.floor(Math.random() * queue.length); } while (idx === qi);
@@ -804,8 +854,8 @@ function updatePlayingRows() {
       ? '<span class="row-eq"><i></i><i></i><i></i></span>'
       : esc(r.dataset.rowNum || '');
   });
-  document.querySelectorAll('[data-snippet-track]').forEach(b =>
-    b.classList.toggle('on', b.dataset.snippetTrack === currentId));
+  document.querySelectorAll('[data-bubble-track]').forEach(b =>
+    b.classList.toggle('on', b.dataset.bubbleTrack === currentId));
 }
 async function load(t, opts = {}) {
   const token = opts.token ?? ++transitionToken;
@@ -1315,6 +1365,7 @@ function playlistDetail(id) {
     </div>`);
   currentPlaylistId = pl.id;
   currentList = list;
+  currentViewRefresh = () => playlistDetail(pl.id);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 function createPlaylist(name) {
@@ -1595,6 +1646,9 @@ function renderGeneralSettings() {
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
+    <h3 class="stats-title">Bolhas nas listagens</h3>
+    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. Desligado, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
+    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos e comentários em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos e comentários em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
     <h3 class="stats-title">Transição entre músicas</h3>
     <p class="notice">Como o reprodutor passa de uma música para a outra: <strong>fade in</strong> a próxima entra subindo o volume, <strong>fade out</strong> a atual sai baixando o volume, e <strong>crossfade</strong> cruza as duas ao mesmo tempo. Vale na hora e fica guardado só neste navegador.</p>
     <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
@@ -2169,7 +2223,7 @@ document.addEventListener('click', async e => {
     const ids = addToPl.dataset.addtoplaylist.split(',').filter(id => byId(id));
     if (!ids.length) return;
     const label = ids.length > 1
-      ? `${snippetGroupTitle(ids.map(byId))} (${ids.length} snippets)`
+      ? `${bubbleGroupTitle(ids.map(byId))} (${ids.length} ${(bubbleKind(byId(ids[0])) || {}).plural || 'faixas'})`
       : byId(ids[0]).title;
     openPlaylistPicker(ids, label); return;
   }
@@ -2241,6 +2295,16 @@ document.addEventListener('click', async e => {
     localStorage.setItem('soh-playlist-pos', playlistPos);
     applyPlaylistPos(); renderGeneralSettings();
     if (document.body.classList.contains('on-home')) home();
+    return;
+  }
+  if (e.target.closest('[data-bubblegroups]')) {
+    bubbleGroups = !bubbleGroups;
+    localStorage.setItem('soh-bubble-groups', bubbleGroups ? '1' : '0');
+    const main = document.querySelector('main');
+    const scroll = main ? main.scrollTop : 0;
+    if (currentViewRefresh) currentViewRefresh();
+    if (main) main.scrollTop = scroll;
+    renderGeneralSettings();
     return;
   }
   const transBtn = e.target.closest('[data-transitionmode]');
@@ -2370,19 +2434,19 @@ document.addEventListener('click', async e => {
   }
   const recent = e.target.closest('[data-recent]');
   if (recent) { playTrack(tracks.find(t => t.id === recent.dataset.recent)); return; }
-  const snippetBtn = e.target.closest('[data-snippet-track]');
-  if (snippetBtn) {
-    const t = byId(snippetBtn.dataset.snippetTrack);
+  const bubbleBtn = e.target.closest('[data-bubble-track]');
+  if (bubbleBtn) {
+    const t = byId(bubbleBtn.dataset.bubbleTrack);
     if (t) { if (!hasSource(t)) openSettings(t.title); else playTrack(t, currentList); }
     return;
   }
   const row = e.target.closest('[data-track]');
   if (row) {
-    if (row.dataset.snippetGroup) {
-      const snippets = (row.dataset.trackIds || '').split(',').map(byId).filter(Boolean);
-      const first = snippets.find(hasSource);
+    if (row.dataset.bubbleGroup) {
+      const group = (row.dataset.trackIds || '').split(',').map(byId).filter(Boolean);
+      const first = group.find(hasSource);
       if (first) playTrack(first, currentList);
-      else openSettings(row.dataset.snippetGroup);
+      else openSettings(row.dataset.bubbleGroup);
       return;
     }
     const t = tracks.find(t => t.id === row.dataset.track) || currentList.find(t => t.id === row.dataset.track);
