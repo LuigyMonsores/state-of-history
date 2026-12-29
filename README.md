@@ -31,8 +31,8 @@ incluindo demos, snippets, remixes e demais versões no catálogo.
    fica guardado **só no seu navegador** — nada é enviado para servidor
    nenhum. Limpar os dados do navegador apaga a sua coleção local.
 
-Faixas sem arquivo aparecem esmaecidas como “ainda não está na sua
-coleção” e não tocam até você upar o arquivo.
+Faixas sem arquivo aparecem esmaecidas, com o selo “ainda não
+tenho” ao lado, e não tocam até você upar o arquivo.
 
 Música que só tem **snippets** (como *Boy No*, *Dark Lady* e
 *Rampage*) — e família com vários snippets, **demos** ou

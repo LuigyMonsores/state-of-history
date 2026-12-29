@@ -578,9 +578,11 @@ function trackRows(list, header = true, opts = {}) {
       ? `<span class="track-title-row"><strong>${qual(item.title)}</strong><span class="snippet-bubbles" aria-label="${item.kind.aria} de ${esc(item.title)}">${bubbles.map(sn =>
           `<button class="snippet-bubble${hasSource(sn) ? '' : ' dim'}${currentId === sn.id ? ' on' : ''}" data-bubble-track="${sn.id}" title="${esc(sn.title)}${hasSource(sn) ? '' : ' — ainda não está na coleção'}" aria-label="Tocar ${esc(sn.title)}">#${sn.bubbleLabel}</button>`).join('')}</span></span>`
       : `<strong>${qual(t.title)}</strong>`;
+    /* sem aviso embaixo do nome: quem diz é o balão lateral
+       ("ainda não tenho") e o esmaecimento da linha */
     const sub = bubbles
-      ? `${esc(t.artist)} · ${bubbles.length} ${bubbles.length === 1 ? item.kind.singular : item.kind.plural}${anySource && playable.length < bubbles.length ? ` · ${playable.length} na coleção` : ''}${anySource ? '' : ' · ainda não está na coleção'}`
-      : `${esc(t.artist)}${hasSource(t) ? '' : ' · ainda não está na coleção'}`;
+      ? `${esc(t.artist)} · ${bubbles.length} ${bubbles.length === 1 ? item.kind.singular : item.kind.plural}${anySource && playable.length < bubbles.length ? ` · ${playable.length} na coleção` : ''}`
+      : `${esc(t.artist)}`;
     return `
     <tr class="${anySource ? '' : 'dim'}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${i + 1}"${bubbles ? ` data-bubble-group="${esc(item.title)}"` : ''}>
       <td class="num"><span class="n">${isPlaying ? '<span class="row-eq"><i></i><i></i><i></i></span>' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
