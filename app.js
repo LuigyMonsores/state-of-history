@@ -90,6 +90,19 @@ let playlistPos = localStorage.getItem('soh-playlist-pos') === 'home' ? 'home' :
    navegador. currentViewRefresh redesenha a tela atrás das
    configurações para a troca valer na hora. */
 let bubbleGroups = localStorage.getItem('soh-bubble-groups') !== '0';
+/* bolhas ativáveis (pedido de Luigy em 29/12/2026): cada bolha
+   #1, #2… pode ser ligada/desligada clicando nela. Ligada é o
+   padrão; desligada fica vazia/tracejada e é pulada ao reproduzir
+   o álbum/extras, no sequencial e no aleatório — se nenhuma
+   bolha do grupo estiver ligada, o grupo inteiro é pulado.
+   Guardado só neste navegador, pelo id da faixa. */
+let bubbleDisabled = new Set();
+try {
+  const raw = JSON.parse(localStorage.getItem('soh-bubble-disabled') || '[]');
+  if (Array.isArray(raw)) bubbleDisabled = new Set(raw.filter(id => typeof id === 'string' && tracks.some(t => t.id === id)));
+} catch {}
+const bubbleEnabled = t => !bubbleDisabled.has(typeof t === 'string' ? t : t.id);
+const saveBubbleDisabled = () => save('soh-bubble-disabled', [...bubbleDisabled]);
 let currentViewRefresh = null;
 const applyPlaylistPos = () => { const b = $('#open-playlists'); if (b) b.hidden = playlistPos !== 'topbar'; };
 /* transição entre músicas (engrenagem, aba Configurações):
@@ -431,8 +444,11 @@ function ratingWindow(t) {
    listagens: título com bolhas #1, #2, #3… no lado direito
    superior, uma por faixa, e a reprodução toca uma em seguida
    da outra (a fila expande o grupo na ordem das bolhas).
-   Clicar numa bolha toca aquela faixa e segue para as próximas;
-   clicar na linha toca a primeira que estiver na coleção.
+   As bolhas são ativáveis: clicar numa bolha liga/desliga aquela
+   faixa (desligada fica vazia/tracejada e é pulada no sequencial
+   e no aleatório; nenhuma ligada, o grupo inteiro é pulado).
+   Clicar na linha toca a primeira bolha ligada que estiver na
+   coleção. A escolha fica guardada só neste navegador.
    Música que só tem snippets (Boy No, Dark Lady…) ganha bolha
    mesmo com um snippet só. Demo/comentário avulso e snippet
    avulso de música com versão completa continuam linha própria.
@@ -708,6 +724,50 @@ function bubbleGroupFor(t) {
   if (!bubbleGroupable(t, family)) return null;
   return sortedBubbleItems(family);
 }
+/* faixas que podem começar a tocar numa lista: na coleção e, fora
+   de playlist (ordem preservada, sem bolhas), só bolhas ligadas */
+const bubblePlayableList = (list, preserveOrder = false) =>
+  bubbleQueueList(list, !preserveOrder)
+    .filter(t => hasSource(t) && (preserveOrder || !bubbleGroups || bubbleEnabled(t)));
+/* redesenha o estado das bolhas na tela depois de ligar/desligar,
+   sem recarregar a página (a mesma faixa pode aparecer em mais
+   de uma listagem aberta) */
+function refreshBubbleButtons(id = null) {
+  document.querySelectorAll('[data-bubble-track]').forEach(b => {
+    if (id && b.dataset.bubbleTrack !== id) return;
+    const t = byId(b.dataset.bubbleTrack);
+    if (!t) return;
+    const enabled = bubbleEnabled(t);
+    b.classList.toggle('off', !enabled);
+    b.setAttribute('aria-pressed', String(enabled));
+    b.title = `${t.title} — ${enabled ? 'ligada, clique para desligar' : 'desligada, clique para ligar'}${hasSource(t) ? '' : ' · ainda não está na coleção'}`;
+    b.setAttribute('aria-label', `${enabled ? 'Desligar' : 'Ligar'} ${t.title}`);
+  });
+  document.querySelectorAll('tr[data-bubble-group]').forEach(r => {
+    const group = (r.dataset.trackIds || '').split(',').map(byId).filter(Boolean);
+    if (!group.length) return;
+    const enabled = group.filter(bubbleEnabled);
+    const playable = enabled.filter(hasSource);
+    r.classList.toggle('bubbles-off', enabled.length === 0);
+    r.classList.toggle('dim', playable.length === 0);
+    const badge = r.querySelector('.src-badge');
+    if (badge) badge.textContent = playable.length ? 'Na coleção'
+      : group.some(hasSource) ? 'bolhas desligadas' : 'ainda não tenho';
+    const sub = r.querySelector('.t-main .muted');
+    if (sub && r.dataset.bubbleSub) {
+      sub.textContent = r.dataset.bubbleSub
+        + (enabled.length < group.length
+          ? ` · ${enabled.length ? `${enabled.length} ${enabled.length === 1 ? 'ligada' : 'ligadas'}` : 'nenhuma ligada'}` : '')
+        + (playable.length && playable.length < enabled.length ? ` · ${playable.length} na coleção` : '');
+    }
+    const dur = r.querySelector('.t-dur');
+    if (dur) {
+      const fmtSec = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+      dur.textContent = enabled.length && enabled.every(t => durations[t.id])
+        ? fmtSec(enabled.reduce((n, t) => n + durations[t.id], 0)) : '—';
+    }
+  });
+}
 
 function trackRows(list, header = true, opts = {}) {
   const fmtSec = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
@@ -716,25 +776,33 @@ function trackRows(list, header = true, opts = {}) {
   return `${header ? `<div class="tracks-head"><span class="th-num">#</span><span>Título</span><span class="th-clock" title="Duração">${ICON.clock}</span></div>` : ''}<table class="tracks"><tbody>${items.map((item, i) => {
     const t = item.track, bubbles = item.bubbles;
     const ids = bubbles ? bubbles.map(x => x.id) : [t.id];
-    const playable = bubbles ? bubbles.filter(hasSource) : (hasSource(t) ? [t] : []);
+    const enabledBubbles = bubbles ? bubbles.filter(bubbleEnabled) : [];
+    const playable = bubbles ? enabledBubbles.filter(hasSource) : (hasSource(t) ? [t] : []);
     const anySource = playable.length > 0;
+    const hasAnySource = bubbles ? bubbles.some(hasSource) : hasSource(t);
     const isPlaying = ids.includes(currentId);
-    const durText = ids.every(id => durations[id])
-      ? fmtSec(ids.reduce((n, id) => n + durations[id], 0)) : fmtDur(t.id) === '—' ? '—' : (bubbles ? '—' : fmtDur(t.id));
+    const durIds = bubbles ? enabledBubbles.map(x => x.id) : ids;
+    const durText = durIds.length && durIds.every(id => durations[id])
+      ? fmtSec(durIds.reduce((n, id) => n + durations[id], 0)) : bubbles ? '—' : fmtDur(t.id);
     const titleHTML = bubbles
-      ? `<span class="track-title-row"><strong>${qual(item.title)}</strong><span class="snippet-bubbles" aria-label="${item.kind.aria} de ${esc(item.title)}">${bubbles.map(sn =>
-          `<button class="snippet-bubble${hasSource(sn) ? '' : ' dim'}${currentId === sn.id ? ' on' : ''}" data-bubble-track="${sn.id}" title="${esc(sn.title)}${hasSource(sn) ? '' : ' — ainda não está na coleção'}" aria-label="Tocar ${esc(sn.title)}">#${sn.bubbleLabel}</button>`).join('')}</span></span>`
+      ? `<span class="track-title-row"><strong>${qual(item.title)}</strong><span class="snippet-bubbles" aria-label="${item.kind.aria} de ${esc(item.title)}">${bubbles.map(sn => {
+          const enabled = bubbleEnabled(sn);
+          return `<button class="snippet-bubble${hasSource(sn) ? '' : ' dim'}${enabled ? '' : ' off'}${currentId === sn.id ? ' on' : ''}" data-bubble-track="${sn.id}" aria-pressed="${enabled}" title="${esc(sn.title)} — ${enabled ? 'ligada, clique para desligar' : 'desligada, clique para ligar'}${hasSource(sn) ? '' : ' · ainda não está na coleção'}" aria-label="${enabled ? 'Desligar' : 'Ligar'} ${esc(sn.title)}">#${sn.bubbleLabel}</button>`;
+        }).join('')}</span></span>`
       : `<strong>${qual(t.title)}</strong>`;
     /* sem aviso embaixo do nome: quem diz é o balão lateral
-       ("ainda não tenho") e o esmaecimento da linha */
+       ("ainda não tenho") e o esmaecimento da linha; bolha
+       desligada aparece na contagem de ligadas */
+    const bubbleSub = bubbles
+      ? `${t.artist} · ${bubbles.length} ${bubbles.length === 1 ? item.kind.singular : item.kind.plural}` : '';
     const sub = bubbles
-      ? `${esc(t.artist)} · ${bubbles.length} ${bubbles.length === 1 ? item.kind.singular : item.kind.plural}${anySource && playable.length < bubbles.length ? ` · ${playable.length} na coleção` : ''}`
+      ? `${esc(bubbleSub)}${enabledBubbles.length < bubbles.length ? ` · ${enabledBubbles.length ? `${enabledBubbles.length} ${enabledBubbles.length === 1 ? 'ligada' : 'ligadas'}` : 'nenhuma ligada'}` : ''}${anySource && playable.length < enabledBubbles.length ? ` · ${playable.length} na coleção` : ''}`
       : `${esc(t.artist)}`;
     return `
-    <tr class="${anySource ? '' : 'dim'}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${i + 1}"${bubbles ? ` data-bubble-group="${esc(item.title)}"` : ''}>
+    <tr class="${anySource ? '' : 'dim'}${bubbles && !enabledBubbles.length ? ' bubbles-off' : ''}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${i + 1}"${bubbles ? ` data-bubble-group="${esc(item.title)}" data-bubble-sub="${esc(bubbleSub)}"` : ''}>
       <td class="num"><span class="n">${isPlaying ? '<span class="row-eq"><i></i><i></i><i></i></span>' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
       <td class="t-main">${titleHTML}<div class="muted">${sub}</div></td>
-      <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(bubbles ? item.title : t.title)} à playlist">${ICON.plus}</button>` + (bubbles ? '' : stars(t)) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
+      <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : hasAnySource ? '<span class="src-badge">bolhas desligadas</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(bubbles ? item.title : t.title)} à playlist">${ICON.plus}</button>` + (bubbles ? '' : stars(t)) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
     </tr>`;
   }).join('')}</tbody></table>`;
 }
@@ -831,7 +899,7 @@ function home() {
 const yearOf = name => name.startsWith('King of Pop —') ? 2008 : EDITION_YEARS[name] || (albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
 function heroHTML(name, kind, list, chips = '', cat = 'album') {
   const year = yearOf(name);
-  const playable = list.filter(hasSource).length;
+  const playable = list.filter(t => hasSource(t) && (!bubbleGroups || bubbleEnabled(t))).length;
   return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(coverKey(cat, name))}"></div><div class="hero-veil"></div>
     <button class="page-close" data-home aria-label="Fechar" title="Fechar">✕</button>
     <div class="hero-row">${coverHTML(name, '', cat)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
@@ -975,6 +1043,7 @@ reserveAudio.preload = 'auto'; reserveAudio.hidden = true;
 document.body.appendChild(reserveAudio);
 let inactiveAudio = reserveAudio; /* o elemento que não está tocando agora */
 let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = 0, currentId = null;
+let queueRespectBubbles = true; /* fila de álbum/extras pula bolha desligada; playlist não */
 let baseVolume = Math.min(1, Math.max(0, (parseInt($('#volume').value, 10) || 90) / 100));
 const fadeTimers = new Map();
 let loadToken = 0, transitionToken = 0, transitionPending = false;
@@ -1019,6 +1088,7 @@ setGain(audio, 1); setGain(inactiveAudio, 0);
 async function playTrack(t, list, opts = {}) {
   if (!t) return;
   if (!hasSource(t)) { openSettings(t.title); return; }
+  queueRespectBubbles = !opts.preserveOrder && bubbleGroups;
   queue = bubbleQueueList(list || currentList, !opts.preserveOrder).filter(hasSource);
   /* faixa de família agrupada: garante as outras da família
      logo em seguida na fila, mesmo se a lista atual não
@@ -1041,19 +1111,33 @@ async function playTrack(t, list, opts = {}) {
   qi = queue.findIndex(x => x.id === t.id);
   await transitionToTrack(t, { manual: true });
 }
+const queueTrackPlayable = t => !queueRespectBubbles || bubbleEnabled(t);
 function nextQueueIndex(d = 1) {
   if (!queue.length) return -1;
   if (d > 0 && shuffleOn) {
-    /* grupo de bolhas toca em seguida mesmo no aleatório */
-    const cur = queue[qi], nxt = queue[qi + 1];
-    if (cur && nxt && bubbleKind(cur) && bubbleKind(nxt)
-      && bubbleFamilyKey(cur) === bubbleFamilyKey(nxt)) return qi + 1;
-    if (queue.length === 1) return 0;
-    let idx;
-    do { idx = Math.floor(Math.random() * queue.length); } while (idx === qi);
-    return idx;
+    /* grupo de bolhas toca em seguida mesmo no aleatório,
+       pulando as bolhas desligadas do grupo */
+    const cur = queue[qi];
+    if (cur && bubbleKind(cur)) {
+      for (let n = 1; n < queue.length; n++) {
+        const idx = (qi + n) % queue.length, nxt = queue[idx];
+        if (!bubbleKind(nxt) || bubbleFamilyKey(cur) !== bubbleFamilyKey(nxt)) break;
+        if (queueTrackPlayable(nxt)) return idx;
+      }
+    }
+    const candidates = queue.map((t, i) => i)
+      .filter(i => i !== qi && queueTrackPlayable(queue[i]));
+    if (!candidates.length) return qi >= 0 ? qi : 0;
+    return candidates[Math.floor(Math.random() * candidates.length)];
   }
-  return (qi + d + queue.length) % queue.length;
+  /* sequencial (e anterior): avança pulando bolha desligada;
+     se só a atual estiver ligada, volta para ela */
+  const dir = d < 0 ? -1 : 1;
+  for (let n = 1; n <= queue.length; n++) {
+    const idx = ((qi + dir * n) % queue.length + queue.length) % queue.length;
+    if (queueTrackPlayable(queue[idx])) return idx;
+  }
+  return qi;
 }
 function step(d, opts = {}) {
   if (!queue.length) return;
@@ -1242,7 +1326,7 @@ function attachAudio(el) {
 }
 attachAudio(audio); attachAudio(reserveAudio);
 $('#play').onclick = () => {
-  if (!audio.src) { const pool = tracks.filter(hasSource); if (pool.length) playTrack(pool[Math.floor(Math.random() * pool.length)], pool); else openSettings(); return; }
+  if (!audio.src) { const pool = tracks.filter(t => hasSource(t) && (!bubbleGroups || bubbleEnabled(t))); if (pool.length) playTrack(pool[Math.floor(Math.random() * pool.length)], pool); else openSettings(); return; }
   if (audio.paused) {
     cancelFade(audio); cancelFade(inactiveAudio);
     inactiveAudio.pause(); setGain(inactiveAudio, 0); setGain(audio, 1);
@@ -1880,8 +1964,9 @@ function renderGeneralSettings() {
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
     <h3 class="stats-title">Bolhas nas listagens</h3>
-    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. Desligado, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
+    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. As bolhas são <strong>ativáveis</strong>: clicar numa bolha liga/desliga aquela faixa — desligada, ela fica vazia e é pulada ao reproduzir o álbum, no sequencial e no aleatório; se nenhuma bolha do grupo estiver ligada, o grupo inteiro é pulado. Desligado o agrupamento, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
     <p class="sync-row"><span class="sync-label">Agrupar snippets, demos e comentários em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos e comentários em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
+    ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
     <h3 class="stats-title">Transição entre músicas</h3>
     <p class="notice">Como o reprodutor passa de uma música para a outra: <strong>fade in</strong> a próxima entra subindo o volume, <strong>fade out</strong> a atual sai baixando o volume, e <strong>crossfade</strong> cruza as duas ao mesmo tempo. Vale na hora e fica guardado só neste navegador.</p>
     <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
@@ -2447,7 +2532,7 @@ document.addEventListener('click', async e => {
     $('#modal').hidden = true;
     const pl = playlistById(playPlaylist.dataset.playplaylist);
     const list = pl ? playlistTracks(pl) : [];
-    const pool = list.filter(hasSource);
+    const pool = bubblePlayableList(list, true);
     if (pool.length) playTrack(pool[0], list, { preserveOrder: true }); else if (pl) playlistDetail(pl.id);
     return;
   }
@@ -2540,6 +2625,16 @@ document.addEventListener('click', async e => {
     renderGeneralSettings();
     return;
   }
+  if (e.target.closest('[data-bubblereset]')) {
+    bubbleDisabled.clear();
+    saveBubbleDisabled();
+    const main = document.querySelector('main');
+    const scroll = main ? main.scrollTop : 0;
+    if (currentViewRefresh) currentViewRefresh();
+    if (main) main.scrollTop = scroll;
+    renderGeneralSettings();
+    return;
+  }
   const transBtn = e.target.closest('[data-transitionmode]');
   if (transBtn) {
     transitionMode = TRANSITION_MODES.includes(transBtn.dataset.transitionmode)
@@ -2605,8 +2700,8 @@ document.addEventListener('click', async e => {
     renderSettings(); return;
   }
   if (e.target.closest('[data-home]')) { home(); return; }
-  if (e.target.closest('[data-playall]')) { const pool = currentList.filter(hasSource); if (pool.length) playTrack(pool[0], currentList, { preserveOrder: Boolean(currentPlaylistId) }); else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
-  if (e.target.closest('[data-shuffleall]')) { const pool = currentList.filter(hasSource); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList, { preserveOrder: Boolean(currentPlaylistId) }); } else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
+  if (e.target.closest('[data-playall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) playTrack(pool[0], currentList, { preserveOrder: preserve }); else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
+  if (e.target.closest('[data-shuffleall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList, { preserveOrder: preserve }); } else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
   const flip = e.target.closest('[data-flip]');
   if (flip) {
     const single = [...singles, ...promos].find(x => x.id === flip.dataset.flip);
@@ -2662,7 +2757,7 @@ document.addEventListener('click', async e => {
     renderVersionBlocks(); const blk = $('#version-blocks .version-block:last-child'); if (chip.classList.contains('on') && blk) blk.scrollIntoView({ behavior: 'smooth', block: 'start' }); return;
   }
   const playBlock = e.target.closest('[data-playblock]');
-  if (playBlock && albumState) { let excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); if (playBlock.dataset.playblock.endsWith(': Unreleased')) excl = extrasTabList(excl, albumState.blockExtrasTab); const pool = excl.filter(hasSource); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
+  if (playBlock && albumState) { let excl = editionTracks(playBlock.dataset.playblock).filter(t => !albumState.list.some(x => x.id === t.id)); if (playBlock.dataset.playblock.endsWith(': Unreleased')) excl = extrasTabList(excl, albumState.blockExtrasTab); const pool = bubblePlayableList(excl); if (pool.length) playTrack(pool[0], excl); else openSettings(); return; }
   const kop = e.target.closest('[data-kop]');
   if (kop) { $('#modal').hidden = true; kopDetail(kop.dataset.kop); return; }
   const version = e.target.closest('[data-version]');
@@ -2679,17 +2774,24 @@ document.addEventListener('click', async e => {
   if (recent) { playTrack(tracks.find(t => t.id === recent.dataset.recent)); return; }
   const bubbleBtn = e.target.closest('[data-bubble-track]');
   if (bubbleBtn) {
+    /* bolha ativável: clicar liga/desliga, não toca direto —
+       quem toca é a linha (primeira bolha ligada) ou o álbum */
     const t = byId(bubbleBtn.dataset.bubbleTrack);
-    if (t) { if (!hasSource(t)) openSettings(t.title); else playTrack(t, currentList); }
+    if (t) {
+      if (bubbleEnabled(t)) bubbleDisabled.add(t.id); else bubbleDisabled.delete(t.id);
+      saveBubbleDisabled();
+      refreshBubbleButtons(t.id);
+    }
     return;
   }
   const row = e.target.closest('[data-track]');
   if (row) {
     if (row.dataset.bubbleGroup) {
       const group = (row.dataset.trackIds || '').split(',').map(byId).filter(Boolean);
-      const first = group.find(hasSource);
+      const first = group.find(t => hasSource(t) && bubbleEnabled(t));
       if (first) playTrack(first, currentList);
-      else openSettings(row.dataset.bubbleGroup);
+      else if (!group.some(hasSource)) openSettings(row.dataset.bubbleGroup);
+      /* nenhuma bolha ligada: o grupo é pulado, não toca */
       return;
     }
     const t = tracks.find(t => t.id === row.dataset.track) || currentList.find(t => t.id === row.dataset.track);

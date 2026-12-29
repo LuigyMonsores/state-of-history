@@ -822,16 +822,22 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 
 /* ===== snippets agrupados: bolhas #1, #2, #3… no lado direito
    superior do título da música que só tem snippets (ou família com
-   vários snippets). Clicar numa bolha toca aquele snippet e segue
-   para os próximos; a bolha da que está tocando fica vermelha e a
-   de snippet sem arquivo fica esmaecida. ===== */
+   vários snippets). As bolhas são ativáveis: ligada é preenchida,
+   desligada fica vazia, tracejada e riscada (é pulada ao
+   reproduzir); a bolha da que está tocando fica vermelha e a de
+   snippet sem arquivo fica esmaecida. ===== */
 .track-title-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:calc(2px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1))}
 .snippet-bubbles{display:inline-flex;flex-wrap:wrap;gap:calc(4px * var(--ui-scale,1));transform:translateY(calc(-3px * var(--ui-scale,1)))}
-.snippet-bubble{display:inline-flex;align-items:center;justify-content:center;min-width:calc(32px * var(--ui-scale,1));padding:calc(4px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));border-radius:999px;border:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font-size:calc(11px * var(--ui-scale,1));font-weight:700;line-height:1;font-variant-numeric:tabular-nums;transition:background .15s,color .15s,border-color .15s}
+.snippet-bubble{display:inline-flex;align-items:center;justify-content:center;min-width:calc(32px * var(--ui-scale,1));padding:calc(4px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));border-radius:999px;border:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.65);background:rgba(255,255,255,.18);color:#fff;font-size:calc(11px * var(--ui-scale,1));font-weight:700;line-height:1;font-variant-numeric:tabular-nums;transition:background .15s,color .15s,border-color .15s,opacity .15s}
 .snippet-bubble:hover{background:#fff;border-color:#fff;color:#000;opacity:1}
-.snippet-bubble.on{background:#e30613;border-color:#e30613;color:#fff}
+.snippet-bubble:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(2px * var(--ui-scale,1))}
+.snippet-bubble.off{background:transparent;border-style:dashed;border-color:rgba(255,255,255,.3);color:rgba(255,255,255,.38);text-decoration:line-through}
+.snippet-bubble.off:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.55);color:rgba(255,255,255,.75)}
+.snippet-bubble.on{background:#e30613;border-color:#e30613;border-style:solid;color:#fff;text-decoration:none}
+.snippet-bubble.on.off{background:rgba(227,6,19,.3);border-color:#e30613;border-style:dashed;color:rgba(255,255,255,.65);text-decoration:line-through}
 .snippet-bubble.dim{opacity:.45}
 .snippet-bubble.dim:hover{opacity:1}
+.tracks tr.bubbles-off strong{color:#a7a7b8}
 #transition-seconds:disabled{opacity:.35}
 @media(max-width:760px){
   .snippet-bubble{min-width:calc(36px * var(--ui-scale,1));padding:calc(6px * var(--ui-scale,1)) calc(9px * var(--ui-scale,1))}
