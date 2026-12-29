@@ -34,6 +34,18 @@ incluindo demos, snippets, remixes e demais versões no catálogo.
 Faixas sem arquivo aparecem esmaecidas como “ainda não está na sua
 coleção” e não tocam até você upar o arquivo.
 
+Música que só tem **snippets** (como *Boy No*, *Dark Lady* e
+*Rampage*) — e família com vários snippets da mesma música (como
+*Rocker* #1–#12) — aparece numa linha só, com **bolhas #1, #2,
+#3…** no lado direito superior do título, uma por snippet. Clicar
+na linha toca o primeiro snippet que estiver na coleção e os
+seguintes tocam um em seguida do outro; clicar numa bolha toca
+aquele snippet e segue para os próximos. Snippet avulso de música
+que também tem versão completa ou demo continua linha própria, sem
+bolha. Na playlist e na tracklist oficial das coletâneas cada
+snippet segue individual, na ordem da lista; nas configurações,
+cada snippet tem seu próprio botão de upar arquivo.
+
 O botão de **estatísticas** (ao lado do de informações) mostra o que
 você mais ouviu — músicas, álbuns, eras, tempo total e os últimos
 14 dias, por período (tudo, 30 dias, 7 dias ou hoje) — e um
@@ -42,7 +54,12 @@ você escutou nele, com navegação entre os meses. Tem opção de
 apagar os dados. As **playlists** ficam no botão da barra superior,
 ao lado do de informações — ou, se preferir, na tela inicial, embaixo
 dos álbuns: a escolha é na engrenagem, aba **Configurações**. Na mesma
-aba, o **tamanho da interface** aumenta ou diminui elementos, textos,
+aba, a **transição entre músicas** pode ser sem transição (padrão),
+**fade in** (a próxima entra subindo o volume), **fade out** (a
+atual sai baixando o volume) ou **fade in + fade out (crossfade)**
+(as duas se cruzam ao mesmo tempo), com duração de 1 a 12 segundos
+— a escolha fica guardada naquele navegador. Na mesma aba, o
+**tamanho da interface** aumenta ou diminui elementos, textos,
 capas e botões de uma vez (70–130%, padrão 100%) — útil no celular,
 se estiver tudo grande demais; a escolha fica guardada naquele
 navegador. Crie uma,

@@ -815,3 +815,20 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .ui-scale-btn:disabled{opacity:.25;cursor:default}
 .ui-scale-val{font-weight:700;min-width:calc(52px * var(--ui-scale,1));text-align:center;font-variant-numeric:tabular-nums}
 .ui-scale-presets{display:flex;gap:calc(8px * var(--ui-scale,1));flex-wrap:wrap;margin:0 0 calc(6px * var(--ui-scale,1))}
+
+/* ===== snippets agrupados: bolhas #1, #2, #3… no lado direito
+   superior do título da música que só tem snippets (ou família com
+   vários snippets). Clicar numa bolha toca aquele snippet e segue
+   para os próximos; a bolha da que está tocando fica vermelha e a
+   de snippet sem arquivo fica esmaecida. ===== */
+.track-title-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:calc(2px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1))}
+.snippet-bubbles{display:inline-flex;flex-wrap:wrap;gap:calc(4px * var(--ui-scale,1));transform:translateY(calc(-3px * var(--ui-scale,1)))}
+.snippet-bubble{display:inline-flex;align-items:center;justify-content:center;min-width:calc(32px * var(--ui-scale,1));padding:calc(4px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));border-radius:999px;border:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font-size:calc(11px * var(--ui-scale,1));font-weight:700;line-height:1;font-variant-numeric:tabular-nums;transition:background .15s,color .15s,border-color .15s}
+.snippet-bubble:hover{background:#fff;border-color:#fff;color:#000;opacity:1}
+.snippet-bubble.on{background:#e30613;border-color:#e30613;color:#fff}
+.snippet-bubble.dim{opacity:.45}
+.snippet-bubble.dim:hover{opacity:1}
+#transition-seconds:disabled{opacity:.35}
+@media(max-width:760px){
+  .snippet-bubble{min-width:calc(36px * var(--ui-scale,1));padding:calc(6px * var(--ui-scale,1)) calc(9px * var(--ui-scale,1))}
+}

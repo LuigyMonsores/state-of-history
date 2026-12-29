@@ -85,6 +85,17 @@ let currentPlaylistId = null;
    dos álbuns). A escolha é na engrenagem, aba Configurações. */
 let playlistPos = localStorage.getItem('soh-playlist-pos') === 'home' ? 'home' : 'topbar';
 const applyPlaylistPos = () => { const b = $('#open-playlists'); if (b) b.hidden = playlistPos !== 'topbar'; };
+/* transição entre músicas (engrenagem, aba Configurações):
+   'none' = corte seco (padrão, como era), 'fade-in' = a próxima
+   entra subindo o volume, 'fade-out' = a atual sai baixando o
+   volume antes da próxima, 'crossfade' = as duas se cruzam
+   (fade out da atual + fade in da próxima ao mesmo tempo).
+   Duração de 1 a 12s; escolha guardada só neste navegador. */
+const TRANSITION_MODES = ['none', 'fade-in', 'fade-out', 'crossfade'];
+let transitionMode = TRANSITION_MODES.includes(localStorage.getItem('soh-transition-mode'))
+  ? localStorage.getItem('soh-transition-mode') : 'none';
+let transitionSeconds = Math.min(12, Math.max(1,
+  parseInt(localStorage.getItem('soh-transition-seconds') || '4', 10) || 4));
 /* tamanho da interface: 70–130% (padrão 100%), na engrenagem, aba
    Configurações. Multiplica os tamanhos do CSS inteiro via
    --ui-scale (textos, cartões, capas, botões, player), valendo na
@@ -229,7 +240,7 @@ function compDetail(name) {
   const list = discs.flatMap(d => d.list);
   currentList = list;
   setView(heroHTML(name, 'Coletânea', list, '', 'compilation')
-    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section)}`).join('')
+    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupSnippets: false })}`).join('')
     + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
@@ -325,7 +336,7 @@ function kopDetail(label) {
   const list = discs.flatMap(d => d.list);
   currentList = list;
   setView(heroHTML(v.name, 'Coletânea', list, '', 'kingofpop')
-    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section)}`).join('')
+    + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupSnippets: false })}`).join('')
     + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
@@ -354,14 +365,152 @@ function ratingWindow(t) {
       `<button data-rate="${t.id}:${v}" class="${r >= v ? 'on' : ''}" title="${String(v).replace('.', ',')}">${Number.isInteger(v) ? '★' : '☆'}</button>`).join('')}</div></div>`;
   modal.hidden = false;
 }
+
+/* ---------- snippets agrupados ----------
+   Música que só tem snippets (ex.: Boy No #1–#7) e família com
+   vários snippets da mesma música (ex.: Rocker #1–#12) viram uma
+   linha só nas listagens: título com bolhas #1, #2, #3… no lado
+   direito superior, uma por snippet, e a reprodução toca um em
+   seguida do outro (a fila expande o grupo na ordem das bolhas).
+   Clicar numa bolha toca aquele snippet e segue para os próximos;
+   clicar na linha toca o primeiro snippet que estiver na coleção.
+   Snippet avulso de música que também tem versão completa/demo
+   continua linha própria, sem bolha. Playlist e tracklist oficial
+   de coletânea não agrupam (a ordem ali é a da pessoa/do disco);
+   nas configurações cada snippet segue individual p/ upar arquivo. */
+const snippetExplicitNumber = t => {
+  const m = String(t.title).match(/#(\d+)\s*$/);
+  return m ? +m[1] : null;
+};
+function snippetBaseTitle(t) {
+  let title = String(t.title).trim();
+  title = title.replace(/\s*#\d+\s*$/, '');
+  title = title.replace(/\s*\|\s*[^|]*snippet[^|]*$/i, '');
+  title = title.replace(/\s*\(([^)]*)\)\s*$/, (m, inside) => {
+    if (!/snippet/i.test(inside)) return m;
+    const rest = inside.replace(/snippet/ig, '')
+      .replace(/\s*[-–—]\s*$/, '').replace(/^\s*[-–—]\s*/, '')
+      .trim().replace(/\s+/g, ' ');
+    return rest ? ` (${rest})` : '';
+  });
+  return title.trim();
+}
+const snippetBaseKey = title => String(title).toLowerCase()
+  .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’']/g, "'")
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+/* família = mesma música (sem o qualificador entre parênteses) no
+   mesmo álbum: Hollywood Tonight (2002 Snippet) no Invincible:
+   Unreleased não mistura com os snippets do Neff-U no MJ11 */
+/* base da música p/ comparar versões: sem trecho depois do |,
+   sem número e sem qualificadores entre parênteses no fim
+   (Family Thing (Demo) | July 1993 e Family Thing (Bryan Loren's
+   Mix Snippet) são a mesma música) */
+const songBaseKey = t => {
+  let title = String(t.title).replace(/\s*\|\s*.*$/, '').replace(/\s*#\d+\s*$/, '');
+  while (/\s*\([^)]*\)\s*$/.test(title)) title = title.replace(/\s*\([^)]*\)\s*$/, '');
+  return snippetBaseKey(title.replace(/\s+feat\..*$/i, ''));
+};
+const snippetFamilyKey = t =>
+  songBaseKey(t) + '|' + (split(t.album)[0] || t.era || '');
+/* músicas em que TODA entrada do catálogo é snippet (Boy No,
+   Dark Lady, Red Eye…): mesmo um snippet só ganha bolha */
+const snippetOnlyBases = (() => {
+  const byBase = new Map();
+  for (const t of tracks) {
+    const base = snippetFamilyKey(t).split('|')[0];
+    if (!byBase.has(base)) byBase.set(base, []);
+    byBase.get(base).push(t);
+  }
+  return new Set([...byBase.entries()]
+    .filter(([, list]) => list.every(t => t.type === 'Snippet'))
+    .map(([base]) => base));
+})();
+function sortedSnippets(snippets) {
+  const withIndex = snippets.map((t, i) => ({ t, i, n: snippetExplicitNumber(t) }));
+  withIndex.sort((a, b) => ((a.n ?? 999) - (b.n ?? 999)) || (a.i - b.i));
+  /* sem número no título: entra depois do maior número explícito
+     (ex.: Rocker (Semi-leak) vira #13, depois do #12 — não ocupa o
+     #9 que falta no catálogo); grupo sem nenhum número ganha
+     #1, #2, #3… na ordem da lista */
+  let next = Math.max(0, ...withIndex.map(x => x.n || 0)) + 1;
+  return withIndex.map(x => {
+    const label = x.n || next++;
+    return { ...x.t, snippetLabel: label };
+  });
+}
+function snippetGroupTitle(snippets) {
+  const candidates = snippets.map(snippetBaseTitle);
+  const first = candidates[0];
+  if (candidates.every(c => snippetBaseKey(c) === snippetBaseKey(first))) return first;
+  return first.replace(/\s*\([^)]*\)\s*$/, '').trim();
+}
+/* itens de exibição de uma listagem: faixa normal ou grupo de
+   snippets (na posição do primeiro snippet da família na lista) */
+function snippetDisplayItems(list, group = true) {
+  if (!group) return list.map(t => ({ track: t, snippets: null }));
+  const families = new Map();
+  for (const t of list) {
+    if (t.type !== 'Snippet' || t.placeholder) continue;
+    const key = snippetFamilyKey(t);
+    if (!families.has(key)) families.set(key, []);
+    families.get(key).push(t);
+  }
+  const seen = new Set(), items = [];
+  for (const t of list) {
+    if (t.type !== 'Snippet' || t.placeholder) { items.push({ track: t, snippets: null }); continue; }
+    const key = snippetFamilyKey(t);
+    const family = families.get(key) || [t];
+    if (family.length < 2 && !snippetOnlyBases.has(key.split('|')[0])) {
+      items.push({ track: t, snippets: null }); continue;
+    }
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const snippets = sortedSnippets(family);
+    items.push({ track: snippets[0], snippets, title: snippetGroupTitle(snippets) });
+  }
+  return items;
+}
+/* fila de reprodução: grupo expandido na ordem das bolhas, para um
+   snippet tocar em seguida do outro mesmo se no catálogo eles
+   estiverem espalhados entre outras faixas (ex.: Rocker no MJ11) */
+const snippetQueueList = (list, group = true) =>
+  snippetDisplayItems(list, group).flatMap(item => item.snippets || [item.track]);
+/* grupo global de um snippet (p/ tocar em seguida mesmo quando a
+   lista atual não traz todos os snippets da família) */
+function snippetGroupFor(t) {
+  if (!t || t.type !== 'Snippet') return null;
+  const key = snippetFamilyKey(t);
+  const family = tracks.filter(x => x.type === 'Snippet' && snippetFamilyKey(x) === key);
+  if (family.length < 2 && !snippetOnlyBases.has(key.split('|')[0])) return null;
+  return sortedSnippets(family);
+}
+
 function trackRows(list, header = true, opts = {}) {
-  const fmtDur = id => durations[id] ? `${Math.floor(durations[id] / 60)}:${String(Math.floor(durations[id] % 60)).padStart(2, '0')}` : '—';
-  return `${header ? `<div class="tracks-head"><span class="th-num">#</span><span>Título</span><span class="th-clock" title="Duração">${ICON.clock}</span></div>` : ''}<table class="tracks"><tbody>${list.map((t, i) => `
-    <tr class="${hasSource(t) ? '' : 'dim'}${currentId === t.id ? ' playing' : ''}" data-track="${t.id}">
-      <td class="num"><span class="n">${currentId === t.id ? '<span class="row-eq"><i></i><i></i><i></i></span>' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
-      <td class="t-main"><strong>${qual(t.title)}</strong><div class="muted">${esc(t.artist)}${hasSource(t) ? '' : ' · ainda não está na coleção'}</div></td>
-      <td class="t-side">${hasSource(t) ? '<span class="src-badge">Na coleção</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur">${fmtDur(t.id)}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${t.id}" title="Adicionar à playlist" aria-label="Adicionar ${esc(t.title)} à playlist">${ICON.plus}</button>` + stars(t) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === list.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
-    </tr>`).join('')}</tbody></table>`;
+  const fmtSec = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const fmtDur = id => durations[id] ? fmtSec(durations[id]) : '—';
+  const items = snippetDisplayItems(list, !opts.playlistId && opts.groupSnippets !== false);
+  return `${header ? `<div class="tracks-head"><span class="th-num">#</span><span>Título</span><span class="th-clock" title="Duração">${ICON.clock}</span></div>` : ''}<table class="tracks"><tbody>${items.map((item, i) => {
+    const t = item.track, snippets = item.snippets;
+    const ids = snippets ? snippets.map(x => x.id) : [t.id];
+    const playable = snippets ? snippets.filter(hasSource) : (hasSource(t) ? [t] : []);
+    const anySource = playable.length > 0;
+    const isPlaying = ids.includes(currentId);
+    const durText = ids.every(id => durations[id])
+      ? fmtSec(ids.reduce((n, id) => n + durations[id], 0)) : fmtDur(t.id) === '—' ? '—' : (snippets ? '—' : fmtDur(t.id));
+    const titleHTML = snippets
+      ? `<span class="track-title-row"><strong>${qual(item.title)}</strong><span class="snippet-bubbles" aria-label="Snippets de ${esc(item.title)}">${snippets.map(sn =>
+          `<button class="snippet-bubble${hasSource(sn) ? '' : ' dim'}${currentId === sn.id ? ' on' : ''}" data-snippet-track="${sn.id}" title="${esc(sn.title)}${hasSource(sn) ? '' : ' — ainda não está na coleção'}" aria-label="Tocar ${esc(sn.title)}">#${sn.snippetLabel}</button>`).join('')}</span></span>`
+      : `<strong>${qual(t.title)}</strong>`;
+    const sub = snippets
+      ? `${esc(t.artist)} · ${snippets.length} ${snippets.length === 1 ? 'snippet' : 'snippets'}${anySource && playable.length < snippets.length ? ` · ${playable.length} na coleção` : ''}${anySource ? '' : ' · ainda não está na coleção'}`
+      : `${esc(t.artist)}${hasSource(t) ? '' : ' · ainda não está na coleção'}`;
+    return `
+    <tr class="${anySource ? '' : 'dim'}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${i + 1}"${snippets ? ` data-snippet-group="${esc(item.title)}"` : ''}>
+      <td class="num"><span class="n">${isPlaying ? '<span class="row-eq"><i></i><i></i><i></i></span>' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
+      <td class="t-main">${titleHTML}<div class="muted">${sub}</div></td>
+      <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(snippets ? item.title : t.title)} à playlist">${ICON.plus}</button>` + (snippets ? '' : stars(t)) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
+    </tr>`;
+  }).join('')}</tbody></table>`;
 }
 const PREVIEW = { 'Off the Wall': "Don't Stop 'Til You Get Enough", 'Thriller': 'Billie Jean', 'Bad': 'Smooth Criminal',
   'Dangerous': 'Remember the Time', 'HIStory': "They Don't Care About Us", 'Blood on the Dance Floor': 'Blood on the Dance Floor',
@@ -531,30 +680,201 @@ function searchView(q) {
     const tbl = document.querySelector('#view .tracks'); if (tbl) tbl.outerHTML = trackRows(rows); };
 }
 
-/* ---------- player ---------- */
-const audio = $('#audio');
-let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = 0, objectURL = null, currentId = null;
-async function playTrack(t, list) {
-  if (!hasSource(t)) { openSettings(t.title); return; }
-  queue = (list || currentList).filter(hasSource);
-  qi = queue.findIndex(x => x.id === t.id);
-  await load(t);
+/* ---------- player ----------
+   Dois elementos de áudio: o ativo (`audio`) e um reserva. Com
+   fade in/crossfade, a próxima faixa entra no reserva e os dois
+   trocam de papel, para a atual poder sair baixando o volume
+   enquanto a próxima entra subindo. Sem transição (padrão), tudo
+   toca no elemento ativo, como era. */
+let audio = $('#audio');
+const reserveAudio = document.createElement('audio');
+reserveAudio.preload = 'auto'; reserveAudio.hidden = true;
+document.body.appendChild(reserveAudio);
+let inactiveAudio = reserveAudio; /* o elemento que não está tocando agora */
+let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = 0, currentId = null;
+let baseVolume = Math.min(1, Math.max(0, (parseInt($('#volume').value, 10) || 90) / 100));
+const fadeTimers = new Map();
+let loadToken = 0, transitionToken = 0, transitionPending = false;
+let scheduledTransitionFor = null, fadeOutStartedFor = null;
+const currentGain = el => {
+  const g = parseFloat(el.dataset.gain || '1');
+  return isFinite(g) ? Math.min(1, Math.max(0, g)) : 1;
+};
+function setGain(el, gain) {
+  const g = Math.min(1, Math.max(0, gain));
+  el.dataset.gain = String(g);
+  el.volume = Math.min(1, Math.max(0, baseVolume * g));
 }
-async function load(t) {
-  flushStatsSeconds(); statsLoadToken += 1; statsLastTime = null;
-  if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = null; }
-  if (uploads.has(t.id)) {
-    const blob = await idb('get', 'audio:' + t.id).catch(() => null);
-    if (blob) { objectURL = URL.createObjectURL(blob); audio.src = objectURL; }
+function cancelFade(el) {
+  if (fadeTimers.has(el)) { clearInterval(fadeTimers.get(el)); fadeTimers.delete(el); }
+}
+/* rampa de volume (ganho 0–1 sobre o volume da pessoa).
+   shape 'cross-in'/'cross-out' usa curva senoidal complementar,
+   para o cruzamento não dar barriga nem pico de volume. */
+function fadeGain(el, from, to, seconds, onDone = null, shape = 'linear') {
+  cancelFade(el);
+  if (!seconds || seconds <= 0.05) { setGain(el, to); if (onDone) onDone(); return; }
+  const start = performance.now();
+  const timer = setInterval(() => {
+    const p = Math.min(1, (performance.now() - start) / (seconds * 1000));
+    const gain = shape === 'cross-in' ? Math.sin(p * Math.PI / 2)
+      : shape === 'cross-out' ? Math.cos(p * Math.PI / 2)
+      : from + (to - from) * p;
+    setGain(el, gain);
+    if (p >= 1) { cancelFade(el); setGain(el, to); if (onDone) onDone(); }
+  }, 40);
+  fadeTimers.set(el, timer);
+}
+function resetTransitionFades() {
+  cancelFade(audio); cancelFade(inactiveAudio);
+  setGain(audio, 1); setGain(inactiveAudio, 0);
+  if (!inactiveAudio.paused) inactiveAudio.pause();
+  scheduledTransitionFor = null; fadeOutStartedFor = null;
+}
+setGain(audio, 1); setGain(inactiveAudio, 0);
+
+async function playTrack(t, list, opts = {}) {
+  if (!t) return;
+  if (!hasSource(t)) { openSettings(t.title); return; }
+  queue = snippetQueueList(list || currentList, !opts.preserveOrder).filter(hasSource);
+  /* snippet de família agrupada: garante os outros snippets da
+     família logo em seguida na fila, mesmo se a lista atual não
+     trouxer todos (ex.: tocando pelo i, recentes ou estatísticas) */
+  const group = snippetGroupFor(t);
+  if (group && !opts.preserveOrder) {
+    const playableGroup = group.filter(hasSource);
+    const groupIds = new Set(playableGroup.map(x => x.id));
+    const without = queue.filter(x => !groupIds.has(x.id));
+    const pos = queue.findIndex(x => x.id === t.id);
+    let insertAt = 0;
+    if (pos >= 0) {
+      const beforeIds = new Set(queue.slice(0, pos).filter(x => !groupIds.has(x.id)).map(x => x.id));
+      insertAt = without.findIndex(x => !beforeIds.has(x.id));
+      if (insertAt < 0) insertAt = without.length;
+    }
+    queue = [...without.slice(0, insertAt), ...playableGroup, ...without.slice(insertAt)];
   }
-  if (!objectURL) audio.removeAttribute('src');
-  currentId = t.id; $('#player').classList.remove('empty'); stopPreview();
+  if (!queue.some(x => x.id === t.id)) queue = [t, ...queue];
+  qi = queue.findIndex(x => x.id === t.id);
+  await transitionToTrack(t, { manual: true });
+}
+function nextQueueIndex(d = 1) {
+  if (!queue.length) return -1;
+  if (d > 0 && shuffleOn) {
+    /* snippet agrupado toca em seguida do outro mesmo no aleatório */
+    const cur = queue[qi], nxt = queue[qi + 1];
+    if (cur && nxt && cur.type === 'Snippet' && nxt.type === 'Snippet'
+      && snippetFamilyKey(cur) === snippetFamilyKey(nxt)) return qi + 1;
+    if (queue.length === 1) return 0;
+    let idx;
+    do { idx = Math.floor(Math.random() * queue.length); } while (idx === qi);
+    return idx;
+  }
+  return (qi + d + queue.length) % queue.length;
+}
+function step(d, opts = {}) {
+  if (!queue.length) return;
+  const idx = nextQueueIndex(d);
+  if (idx < 0) return;
+  qi = idx;
+  transitionToTrack(queue[qi], { manual: !opts.auto, auto: Boolean(opts.auto) });
+}
+async function transitionToTrack(t, opts = {}) {
+  const token = ++transitionToken;
+  transitionPending = true;
+  const playing = Boolean(audio.src && currentId && currentId !== t.id && !audio.paused);
+  /* fade out manual: a atual baixa o volume e só então a próxima
+     entra (no automático, a rampa acontece no fim da faixa) */
+  if (transitionMode === 'fade-out' && playing && opts.manual) {
+    fadeGain(audio, currentGain(audio), 0, Math.min(transitionSeconds, 2.5), async () => {
+      if (token !== transitionToken) return;
+      await load(t, { ...opts, token });
+    });
+    return;
+  }
+  await load(t, { ...opts, token, transition: playing || Boolean(opts.auto) });
+}
+function updatePlayingRows() {
+  document.querySelectorAll('tr[data-track]').forEach(r => {
+    const ids = (r.dataset.trackIds || r.dataset.track || '').split(',');
+    const playing = ids.includes(currentId);
+    r.classList.toggle('playing', playing);
+    const n = r.querySelector('.n');
+    if (n) n.innerHTML = playing
+      ? '<span class="row-eq"><i></i><i></i><i></i></span>'
+      : esc(r.dataset.rowNum || '');
+  });
+  document.querySelectorAll('[data-snippet-track]').forEach(b =>
+    b.classList.toggle('on', b.dataset.snippetTrack === currentId));
+}
+async function load(t, opts = {}) {
+  const token = opts.token ?? ++transitionToken;
+  const myLoad = ++loadToken;
+  let blob = null;
+  if (uploads.has(t.id)) blob = await idb('get', 'audio:' + t.id).catch(() => null);
+  if (token !== transitionToken || myLoad !== loadToken) return;
+  const oldAudio = audio;
+  const oldPlaying = Boolean(oldAudio.src && currentId && currentId !== t.id && !oldAudio.paused);
+  const useStandby = Boolean(blob && currentId !== t.id
+    && (transitionMode === 'crossfade' || transitionMode === 'fade-in'));
+  const target = useStandby ? inactiveAudio : oldAudio;
+  /* estatísticas: no crossfade, o restinho da faixa atual ainda
+     toca durante o cruzamento — conta esses segundos antes de fechar */
+  if (transitionMode === 'crossfade' && oldPlaying && isFinite(oldAudio.duration)) {
+    const remaining = Math.max(0, oldAudio.duration - oldAudio.currentTime);
+    if (remaining > 0 && statsPendingId === currentId) {
+      statsPendingSec += Math.min(remaining, opts.fadeSeconds || transitionSeconds);
+    }
+  }
+  flushStatsSeconds(); statsLoadToken += 1; statsLastTime = null;
+  scheduledTransitionFor = null; fadeOutStartedFor = null;
+  cancelFade(target);
+  if (target !== oldAudio && !target.paused) target.pause();
+  if (target.dataset.objectUrl) { URL.revokeObjectURL(target.dataset.objectUrl); delete target.dataset.objectUrl; }
+  let objectURL = null;
+  if (blob) {
+    objectURL = URL.createObjectURL(blob);
+    target.dataset.objectUrl = objectURL;
+    target.src = objectURL;
+  } else {
+    target.removeAttribute('src');
+  }
+  target.dataset.trackId = t.id;
+  currentId = t.id; audio = target;
+  if (target !== oldAudio) inactiveAudio = oldAudio;
+  $('#player').classList.remove('empty'); stopPreview();
   $('#now-title').textContent = t.title;
   $('#now-album').textContent = objectURL ? (split(t.album)[0] || t.era || '')
     : 'Arquivo não encontrado neste navegador — upe de novo na engrenagem.';
   const nc = $('#now-cover'); nc.outerHTML = coverHTML(split(t.album)[0] || t.title, 'small', 'album').replace('class="cover', 'id="now-cover" class="cover');
   hydrateCovers($('.player'));
-  if (objectURL) audio.play().catch(() => {});
+  const fadeSeconds = opts.fadeSeconds
+    || (opts.auto ? transitionSeconds : Math.min(transitionSeconds, 4));
+  if (objectURL) {
+    if (transitionMode === 'crossfade' && oldPlaying && target !== oldAudio) {
+      setGain(target, 0);
+      target.play().catch(() => {});
+      fadeGain(target, 0, 1, fadeSeconds, null, 'cross-in');
+      fadeGain(oldAudio, currentGain(oldAudio), 0, fadeSeconds, () => {
+        oldAudio.pause(); setGain(oldAudio, 0);
+      }, 'cross-out');
+    } else if ((transitionMode === 'fade-in' || transitionMode === 'crossfade') && target !== oldAudio) {
+      cancelFade(oldAudio); oldAudio.pause(); setGain(oldAudio, 0);
+      setGain(target, 0);
+      target.play().catch(() => {});
+      fadeGain(target, 0, 1, fadeSeconds);
+    } else {
+      if (target === oldAudio) cancelFade(oldAudio);
+      if (inactiveAudio !== target) { cancelFade(inactiveAudio); inactiveAudio.pause(); setGain(inactiveAudio, 0); }
+      setGain(target, 1);
+      target.play().catch(() => {});
+    }
+  } else {
+    cancelFade(oldAudio); cancelFade(inactiveAudio);
+    setGain(target, 1);
+  }
+  if (token === transitionToken) transitionPending = false;
+  updatePlayingRows();
   updateBgSync();
   if (objectURL) {
     const recents = JSON.parse(localStorage.getItem('soh-recents') || '[]').filter(id => id !== t.id);
@@ -562,32 +882,95 @@ async function load(t) {
   }
 }
 const fmt = s => isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00';
-audio.addEventListener('loadedmetadata', () => { if (currentId && isFinite(audio.duration) && audio.duration > 0) { durations[currentId] = Math.round(audio.duration); save('soh-durations', durations); document.querySelectorAll(`tr[data-track="${currentId}"] .t-dur`).forEach(el => el.textContent = fmt(audio.duration)); } });
-audio.addEventListener('timeupdate', () => {
-  if (!audio.paused && currentId && statsLastTime !== null) {
-    const delta = audio.currentTime - statsLastTime;
-    if (delta > 0 && delta <= 1.5) { statsPendingId = currentId; statsPendingSec += delta; if (statsPendingSec >= 5) flushStatsSeconds(); }
-  }
-  statsLastTime = audio.currentTime;
-  $('#cur').textContent = fmt(audio.currentTime); $('#dur').textContent = fmt(audio.duration);
-  if (audio.duration) { const v = audio.currentTime / audio.duration * 100; $('#seek').value = v; $('#seek').style.background = `linear-gradient(90deg,#fff ${v}%,#3a3a4a ${v}%)`; }
-});
-audio.addEventListener('error', () => {
-  if (!currentId || !audio.src) return;
-  $('#now-album').textContent = 'Não consegui tocar este arquivo neste navegador.';
-});
-audio.addEventListener('seeking', () => { statsLastTime = null; });
-audio.addEventListener('play', () => { recordPlayStart(); statsLastTime = audio.currentTime; $('#play').innerHTML = ICON.pause; document.querySelectorAll('tr[data-track]').forEach(r => r.classList.toggle('playing', r.dataset.track === currentId)); });
-audio.addEventListener('pause', () => { flushStatsSeconds(); statsLastTime = null; $('#play').innerHTML = ICON.play; });
-audio.addEventListener('ended', () => { flushStatsSeconds(); statsLastTime = null; if (repeatOn === 2) { statsLoadToken += 1; audio.currentTime = 0; audio.play(); } else if (repeatOn === 1 && qi >= queue.length - 1) { qi = -1; step(1); } else step(1); });
-function step(d) {
-  if (!queue.length) return;
-  qi = shuffleOn ? Math.floor(Math.random() * queue.length) : (qi + d + queue.length) % queue.length;
-  load(queue[qi]);
+function attachAudio(el) {
+  el.addEventListener('loadedmetadata', () => {
+    const id = el.dataset.trackId;
+    if (id && isFinite(el.duration) && el.duration > 0) {
+      durations[id] = Math.round(el.duration); save('soh-durations', durations);
+      document.querySelectorAll('.t-dur[data-duration-ids]').forEach(cell => {
+        const ids = cell.dataset.durationIds.split(',');
+        if (ids.includes(id) && ids.every(x => durations[x])) {
+          cell.textContent = fmt(ids.reduce((n, x) => n + durations[x], 0));
+        }
+      });
+    }
+  });
+  el.addEventListener('timeupdate', () => {
+    if (el !== audio) return;
+    if (!audio.paused && currentId && statsLastTime !== null) {
+      const delta = audio.currentTime - statsLastTime;
+      if (delta > 0 && delta <= 1.5) { statsPendingId = currentId; statsPendingSec += delta; if (statsPendingSec >= 5) flushStatsSeconds(); }
+    }
+    statsLastTime = audio.currentTime;
+    $('#cur').textContent = fmt(audio.currentTime); $('#dur').textContent = fmt(audio.duration);
+    if (audio.duration) { const v = audio.currentTime / audio.duration * 100; $('#seek').value = v; $('#seek').style.background = `linear-gradient(90deg,#fff ${v}%,#3a3a4a ${v}%)`; }
+    /* transição automática no fim da faixa: crossfade começa a
+       próxima antes de a atual acabar; fade out baixa o volume da
+       atual até o fim (a próxima entra no 'ended'). A duração é
+       limitada a 45% da faixa, para snippet curto não virar só fade. */
+    if (!audio.paused && transitionMode !== 'none' && repeatOn !== 2 && queue.length > 1
+      && isFinite(audio.duration) && audio.duration > 0) {
+      const remaining = audio.duration - audio.currentTime;
+      const effective = Math.min(transitionSeconds, audio.duration * 0.45);
+      if (remaining <= effective && remaining > 0.25) {
+        if (transitionMode === 'crossfade' && scheduledTransitionFor !== statsLoadToken) {
+          scheduledTransitionFor = statsLoadToken;
+          const idx = nextQueueIndex(1);
+          if (idx >= 0) { qi = idx; transitionToTrack(queue[qi], { auto: true, fadeSeconds: remaining }); }
+        } else if (transitionMode === 'fade-out' && fadeOutStartedFor !== statsLoadToken) {
+          fadeOutStartedFor = statsLoadToken;
+          fadeGain(audio, currentGain(audio), 0, remaining);
+        }
+      }
+    }
+  });
+  el.addEventListener('error', () => {
+    if (el !== audio || !currentId || !audio.src) return;
+    $('#now-album').textContent = 'Não consegui tocar este arquivo neste navegador.';
+  });
+  el.addEventListener('seeking', () => {
+    if (el !== audio) return;
+    statsLastTime = null;
+    /* voltou para antes do trecho de fade out: cancela a rampa */
+    if (fadeOutStartedFor !== null && isFinite(audio.duration) && audio.duration > 0) {
+      const remaining = audio.duration - audio.currentTime;
+      const effective = Math.min(transitionSeconds, audio.duration * 0.45);
+      if (remaining > effective) { cancelFade(audio); setGain(audio, 1); fadeOutStartedFor = null; }
+    }
+  });
+  el.addEventListener('play', () => {
+    if (el !== audio) return;
+    recordPlayStart(); statsLastTime = audio.currentTime;
+    $('#play').innerHTML = ICON.pause; updatePlayingRows();
+  });
+  el.addEventListener('pause', () => {
+    if (el !== audio) return;
+    flushStatsSeconds(); statsLastTime = null; $('#play').innerHTML = ICON.play;
+  });
+  el.addEventListener('ended', () => {
+    if (el !== audio) return;
+    flushStatsSeconds(); statsLastTime = null;
+    if (transitionPending) return; /* a próxima já está a caminho */
+    if (repeatOn === 2) {
+      statsLoadToken += 1; cancelFade(audio); setGain(audio, 1);
+      audio.currentTime = 0; audio.play().catch(() => {});
+    } else step(1, { auto: true });
+  });
 }
+attachAudio(audio); attachAudio(reserveAudio);
 $('#play').onclick = () => {
   if (!audio.src) { const pool = tracks.filter(hasSource); if (pool.length) playTrack(pool[Math.floor(Math.random() * pool.length)], pool); else openSettings(); return; }
-  audio.paused ? audio.play() : audio.pause();
+  if (audio.paused) {
+    cancelFade(audio); cancelFade(inactiveAudio);
+    inactiveAudio.pause(); setGain(inactiveAudio, 0); setGain(audio, 1);
+    fadeOutStartedFor = null;
+    audio.play().catch(() => {});
+  } else {
+    cancelFade(audio); cancelFade(inactiveAudio);
+    audio.pause(); inactiveAudio.pause();
+    setGain(audio, 1); setGain(inactiveAudio, 0);
+    fadeOutStartedFor = null;
+  }
 };
 $('#next').onclick = () => step(1); $('#prev').onclick = () => step(-1);
 $('#shuffle').onclick = e => { shuffleOn = !shuffleOn; e.currentTarget.classList.toggle('on', shuffleOn); };
@@ -595,7 +978,12 @@ $('#repeat').onclick = e => { repeatOn = (repeatOn + 1) % 3; e.currentTarget.cla
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushStatsSeconds(); });
 window.addEventListener('beforeunload', flushStatsSeconds);
-$('#volume').oninput = e => { audio.volume = e.target.value / 100; e.target.style.background = `linear-gradient(90deg,#fff ${e.target.value}%,#3a3a4a ${e.target.value}%)`; };
+$('#volume').oninput = e => {
+  baseVolume = Math.min(1, Math.max(0, e.target.value / 100));
+  e.target.style.background = `linear-gradient(90deg,#fff ${e.target.value}%,#3a3a4a ${e.target.value}%)`;
+  if (!fadeTimers.has(audio)) setGain(audio, currentGain(audio));
+  if (!fadeTimers.has(inactiveAudio)) setGain(inactiveAudio, currentGain(inactiveAudio));
+};
 
 /* ---------- informações ---------- */
 /* "Presente no álbum/coletânea" também é atalho, como produtores,
@@ -1195,12 +1583,30 @@ function renderGeneralSettings() {
       <span class="pos-dot" aria-hidden="true"></span>
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
+  const transOpt = (value, title, desc) => `
+    <button class="pos-option ${transitionMode === value ? 'on' : ''}" data-transitionmode="${value}" role="radio" aria-checked="${transitionMode === value}">
+      <span class="pos-dot" aria-hidden="true"></span>
+      <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
+    </button>`;
   $('#set-body').innerHTML = `
     <p class="notice">Aqui ficam as <strong>preferências</strong> do site. A escolha vale na hora e fica guardada só neste navegador.</p>
     <h3 class="stats-title">Onde você prefere as playlists?</h3>
     <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
+    </div>
+    <h3 class="stats-title">Transição entre músicas</h3>
+    <p class="notice">Como o reprodutor passa de uma música para a outra: <strong>fade in</strong> a próxima entra subindo o volume, <strong>fade out</strong> a atual sai baixando o volume, e <strong>crossfade</strong> cruza as duas ao mesmo tempo. Vale na hora e fica guardado só neste navegador.</p>
+    <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
+      ${transOpt('none', 'Sem transição', 'Corte seco de uma música para a outra, como era.')}
+      ${transOpt('fade-in', 'Fade in', 'A próxima música entra subindo o volume.')}
+      ${transOpt('fade-out', 'Fade out', 'A música atual sai baixando o volume antes da próxima.')}
+      ${transOpt('crossfade', 'Fade in + fade out (crossfade)', 'As duas se cruzam: a atual sai e a próxima entra ao mesmo tempo.')}
+    </div>
+    <div class="ui-scale-row">
+      <label for="transition-seconds"><strong>Duração da transição</strong></label>
+      <input type="range" id="transition-seconds" min="1" max="12" step="1" value="${transitionSeconds}" aria-label="Duração da transição em segundos" ${transitionMode === 'none' ? 'disabled' : ''}>
+      <span class="ui-scale-val" id="transition-seconds-val">${transitionSeconds}s</span>
     </div>
     <h3 class="stats-title">Tamanho da interface</h3>
     <p class="notice">Aumenta ou diminui <strong>elementos, textos, capas e botões</strong> de uma vez — útil no celular, se estiver tudo grande demais. Vale na hora e fica guardado só neste navegador; no computador a escolha é separada.</p>
@@ -1229,6 +1635,12 @@ function renderGeneralSettings() {
     const plus = $('#ui-scale-plus'); if (plus) plus.disabled = uiScale >= UI_SCALE_MAX;
     document.querySelectorAll('[data-uiscale]').forEach(b =>
       b.classList.toggle('on', parseInt(b.dataset.uiscale, 10) === uiScale));
+  };
+  const transSlider = $('#transition-seconds');
+  if (transSlider) transSlider.oninput = e => {
+    transitionSeconds = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 4));
+    localStorage.setItem('soh-transition-seconds', String(transitionSeconds));
+    const val = $('#transition-seconds-val'); if (val) val.textContent = transitionSeconds + 's';
   };
   const uiSlider = $('#ui-scale');
   if (uiSlider) uiSlider.oninput = e => setUiScale(parseInt(e.target.value, 10) || 100);
@@ -1749,11 +2161,18 @@ document.addEventListener('click', async e => {
     const pl = playlistById(playPlaylist.dataset.playplaylist);
     const list = pl ? playlistTracks(pl) : [];
     const pool = list.filter(hasSource);
-    if (pool.length) playTrack(pool[0], list); else if (pl) playlistDetail(pl.id);
+    if (pool.length) playTrack(pool[0], list, { preserveOrder: true }); else if (pl) playlistDetail(pl.id);
     return;
   }
   const addToPl = e.target.closest('[data-addtoplaylist]');
-  if (addToPl) { const t = byId(addToPl.dataset.addtoplaylist); openPlaylistPicker([t.id], t.title); return; }
+  if (addToPl) {
+    const ids = addToPl.dataset.addtoplaylist.split(',').filter(id => byId(id));
+    if (!ids.length) return;
+    const label = ids.length > 1
+      ? `${snippetGroupTitle(ids.map(byId))} (${ids.length} snippets)`
+      : byId(ids[0]).title;
+    openPlaylistPicker(ids, label); return;
+  }
   if (e.target.closest('[data-addlisttoplaylist]')) {
     const ids = currentList.filter(t => !t.placeholder).map(t => t.id);
     openPlaylistPicker(ids, `${ids.length} ${ids.length === 1 ? 'faixa' : 'faixas'} desta página`);
@@ -1824,6 +2243,15 @@ document.addEventListener('click', async e => {
     if (document.body.classList.contains('on-home')) home();
     return;
   }
+  const transBtn = e.target.closest('[data-transitionmode]');
+  if (transBtn) {
+    transitionMode = TRANSITION_MODES.includes(transBtn.dataset.transitionmode)
+      ? transBtn.dataset.transitionmode : 'none';
+    localStorage.setItem('soh-transition-mode', transitionMode);
+    if (transitionMode === 'none') resetTransitionFades();
+    renderGeneralSettings();
+    return;
+  }
   const photocat = e.target.closest('[data-photocat]');
   if (photocat) { photoCat = photocat.dataset.photocat; renderPhotoSettings(); return; }
   if (e.target.closest('[data-syncbg]')) {
@@ -1880,8 +2308,8 @@ document.addEventListener('click', async e => {
     renderSettings(); return;
   }
   if (e.target.closest('[data-home]')) { home(); return; }
-  if (e.target.closest('[data-playall]')) { const pool = currentList.filter(hasSource); if (pool.length) playTrack(pool[0], currentList); else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
-  if (e.target.closest('[data-shuffleall]')) { const pool = currentList.filter(hasSource); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList); } else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
+  if (e.target.closest('[data-playall]')) { const pool = currentList.filter(hasSource); if (pool.length) playTrack(pool[0], currentList, { preserveOrder: Boolean(currentPlaylistId) }); else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
+  if (e.target.closest('[data-shuffleall]')) { const pool = currentList.filter(hasSource); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList, { preserveOrder: Boolean(currentPlaylistId) }); } else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
   const flip = e.target.closest('[data-flip]');
   if (flip) {
     const single = [...singles, ...promos].find(x => x.id === flip.dataset.flip);
@@ -1942,9 +2370,25 @@ document.addEventListener('click', async e => {
   }
   const recent = e.target.closest('[data-recent]');
   if (recent) { playTrack(tracks.find(t => t.id === recent.dataset.recent)); return; }
+  const snippetBtn = e.target.closest('[data-snippet-track]');
+  if (snippetBtn) {
+    const t = byId(snippetBtn.dataset.snippetTrack);
+    if (t) { if (!hasSource(t)) openSettings(t.title); else playTrack(t, currentList); }
+    return;
+  }
   const row = e.target.closest('[data-track]');
-  if (row) { const t = tracks.find(t => t.id === row.dataset.track) || currentList.find(t => t.id === row.dataset.track);
-    if (t && t.placeholder) openSettings(t.title); else if (t) playTrack(t); }
+  if (row) {
+    if (row.dataset.snippetGroup) {
+      const snippets = (row.dataset.trackIds || '').split(',').map(byId).filter(Boolean);
+      const first = snippets.find(hasSource);
+      if (first) playTrack(first, currentList);
+      else openSettings(row.dataset.snippetGroup);
+      return;
+    }
+    const t = tracks.find(t => t.id === row.dataset.track) || currentList.find(t => t.id === row.dataset.track);
+    if (t && t.placeholder) openSettings(t.title);
+    else if (t) playTrack(t, currentList, { preserveOrder: Boolean(currentPlaylistId) });
+  }
 });
 document.addEventListener('change', async e => {
   const audioFile = e.target.closest('[data-audiofile]');
@@ -2190,8 +2634,11 @@ if (bgVideo) {
     else if (bgClips.length > 1) applyBgVideo(bgIndex + 1);
   });
   bgVideo.addEventListener('loadedmetadata', () => { if (!bgObjectURL && bgMode !== 'sync') { try { bgVideo.currentTime = 32; } catch {} } }, { once: true });
-  for (const ev of ['play', 'pause', 'seeking', 'seeked', 'timeupdate', 'ratechange'])
-    audio.addEventListener(ev, () => { if (bgMode === 'sync') syncBgPosition(ev !== 'timeupdate'); });
+  /* os dois elementos do reprodutor (fade in/crossfade troca o
+     ativo): só o ativo manda na posição do clipe de fundo */
+  for (const el of [audio, reserveAudio])
+    for (const ev of ['play', 'pause', 'seeking', 'seeked', 'timeupdate', 'ratechange'])
+      el.addEventListener(ev, () => { if (el === audio && bgMode === 'sync') syncBgPosition(ev !== 'timeupdate'); });
   bgVideo.addEventListener('seeked', () => { if (bgMode === 'sync') syncBgPosition(); });
   bgVideo.addEventListener('canplay', () => { if (bgMode === 'sync') syncBgPosition(); });
   bgVideo.addEventListener('loadeddata', () => { if (bgMode === 'sync') syncBgPosition(true); });
