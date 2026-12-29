@@ -274,7 +274,9 @@ const EDITIONS = {
 };
 const editionTracks = name => name === 'Michael (2022)'
   ? tracks.filter(t => split(t.album).includes('Michael') && !['Keep Your Head Up','Monster','Breaking News'].some(x => t.title.startsWith(x)))
-  : tracks.filter(t => split(t.album).includes(name));
+  : name.endsWith(': Unreleased')
+    ? extrasOrder(tracks.filter(t => split(t.album).includes(name)))
+    : tracks.filter(t => split(t.album).includes(name));
 const ALBUM_COLORS = {
   'Off the Wall': '#d9c29a',            /* bege dos tijolos */
   'Thriller': '#e3b341',                /* dourado das letras */
@@ -441,6 +443,45 @@ const songBaseKey = t => {
   while (/\s*\([^)]*\)\s*$/.test(title)) title = title.replace(/\s*\([^)]*\)\s*$/, '');
   return bubbleBaseKey(title.replace(/\s+feat\..*$/i, ''));
 };
+/* ordem do Unreleased Extras de cada álbum: demos primeiro,
+   depois remixes (remix/mix), depois as demais versões
+   completas (completa, alternate/extended, instrumental…) e
+   por último os snippets — dentro de cada grupo, a ordem do
+   catálogo. Exceção: música que tem demo E snippet na mesma
+   lista tem os snippets logo em seguida das demos dela (ex.:
+   Don't Believe It, Family Thing, Jungle), em vez de esperar
+   o bloco de snippets no fim. Versão antiga (Early Version)
+   conta como demo. A fila de reprodução segue esta ordem,
+   porque currentList nasce daqui. */
+function extrasOrder(list) {
+  const bucket = t => t.type === 'Demo' || t.type === 'Early Version' ? 0
+    : t.type === 'Remix' || t.type === 'Mix' ? 1
+    : t.type === 'Snippet' ? 3 : 2;
+  const demos = list.filter(t => bucket(t) === 0);
+  const remixes = list.filter(t => bucket(t) === 1);
+  const others = list.filter(t => bucket(t) === 2);
+  const snippets = list.filter(t => bucket(t) === 3);
+  const demoBases = new Set(demos.map(songBaseKey));
+  const attached = new Map();
+  const loose = [];
+  for (const t of snippets) {
+    const base = songBaseKey(t);
+    if (demoBases.has(base)) {
+      if (!attached.has(base)) attached.set(base, []);
+      attached.get(base).push(t);
+    } else loose.push(t);
+  }
+  const lastDemoAt = new Map();
+  demos.forEach((t, i) => lastDemoAt.set(songBaseKey(t), i));
+  const orderedDemos = [];
+  demos.forEach((t, i) => {
+    orderedDemos.push(t);
+    const base = songBaseKey(t);
+    if (lastDemoAt.get(base) === i && attached.has(base))
+      orderedDemos.push(...attached.get(base));
+  });
+  return [...orderedDemos, ...remixes, ...others, ...loose];
+}
 /* família = mesmo tipo + mesma música no mesmo álbum: demo não
    mistura com snippet, e Hollywood Tonight (2002 Snippet) no
    Invincible: Unreleased não mistura com os snippets do Neff-U
@@ -695,11 +736,21 @@ function renderVersionBlocks() {
   }
   currentList = [...list, ...blocks.flatMap(b => b.excl)];
   $('#version-blocks').innerHTML = blocks.map(b => {
-    const groups = {};
-    for (const t of b.excl) { const g = /demo/i.test(t.type + t.title) ? 'Demos' : /snippet/i.test(t.type + t.title) ? 'Snippets' : /remix|mix/i.test(t.type + t.title) ? 'Remixes' : 'Conteúdo bônus'; (groups[g] ||= []).push(t); }
     const short = pickerLabel(albumState.baseAlbum, b.v);
+    /* Unreleased Extras aberto pelo chip segue a mesma ordem da
+       página dele (demos → remixes → demais versões → snippets,
+       com snippet colado na demo da mesma música), sem reagrupar
+       por tipo aqui — reagrupar desfaria a adjacência */
+    let body;
+    if (b.v.endsWith(': Unreleased')) {
+      body = trackRows(b.excl, false);
+    } else {
+      const groups = {};
+      for (const t of b.excl) { const g = /demo/i.test(t.type + t.title) ? 'Demos' : /snippet/i.test(t.type + t.title) ? 'Snippets' : /remix|mix/i.test(t.type + t.title) ? 'Remixes' : 'Conteúdo bônus'; (groups[g] ||= []).push(t); }
+      body = Object.entries(groups).map(([g, list]) => `<h4 class="track-section">${g}</h4>${trackRows(list, false)}`).join('');
+    }
     return `<div class="version-block"><div class="version-block-head">${coverHTML(b.v, '', b.v === albumState.baseAlbum ? 'album' : 'edition')}<div class="vb-text"><h3>${esc(short)}</h3><div class="muted">${b.excl.length} ${b.excl.length === 1 ? 'música exclusiva' : 'músicas exclusivas'} desta versão</div></div><button class="vb-play" data-playblock="${esc(b.v)}" title="Tocar músicas exclusivas" aria-label="Tocar músicas exclusivas">${ICON.play}</button></div>
-    ${Object.entries(groups).map(([g, list]) => `<h4 class="track-section">${g}</h4>${trackRows(list, false)}`).join('')}</div>`;
+    ${body}</div>`;
   }).join('');
   hydrateCovers($('#version-blocks'));
 }

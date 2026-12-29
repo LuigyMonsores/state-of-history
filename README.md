@@ -49,6 +49,12 @@ próprio botão de upar arquivo. O agrupamento em bolhas é opcional:
 interruptor na engrenagem, aba **Configurações** — desligado, cada
 faixa volta a ser uma linha própria.
 
+O **Unreleased Extras** de cada álbum vem organizado assim:
+**demos** primeiro, depois **remixes**, depois as demais versões
+completas e por último os **snippets**. Se uma música tem demo e
+snippet na mesma lista, os snippets dela vêm logo em seguida das
+demos dela, em vez de esperar o fim da lista.
+
 O botão de **estatísticas** (ao lado do de informações) mostra o que
 você mais ouviu — músicas, álbuns, eras, tempo total e os últimos
 14 dias, por período (tudo, 30 dias, 7 dias ou hoje) — e um
