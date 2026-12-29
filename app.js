@@ -210,8 +210,11 @@ async function hydrateCovers(root=document) {
     else if (!el.classList.contains('hero-bg')) { const name = el.dataset.coverName || splitCoverKey(el.dataset.cover)[1]; let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; const [a, b] = PALETTES[Math.abs(h) % PALETTES.length]; el.style.backgroundImage = `linear-gradient(140deg,${a},${b})`; el.innerHTML = `<span>${esc(name)}</span>`; }
   }
 }
+/* qualificador no fim do título vai sobrescrito e sem os
+   parênteses: o sobrescrito já separa do nome (ex.: Childhood
+   com "1994 Mix Demo" sobrescrito) */
 const qual = title => esc(title).replace(/(\([^)]*(?:demo|intro|mix|remix|edit|live|instrumental|version|snippet|feat|with|duet)[^)]*\)|\[[^\]]*\]|\|[^|]+| (?:Long Version|Extended Version|Single Version|Radio Edit))$/i,
-  m => `<span class="qual">${m}</span>`);
+  m => `<span class="qual">${m.startsWith('(') && m.endsWith(')') ? m.slice(1, -1) : m}</span>`);
 
 /* ---------- pessoas ---------- */
 function people(field) {
