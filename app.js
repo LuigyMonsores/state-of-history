@@ -446,44 +446,51 @@ const songBaseKey = t => {
   while (/\s*\([^)]*\)\s*$/.test(title)) title = title.replace(/\s*\([^)]*\)\s*$/, '');
   return bubbleBaseKey(title.replace(/\s+feat\..*$/i, ''));
 };
-/* ordem do Unreleased Extras de cada álbum e do MJ11: demos primeiro,
-   depois remixes (remix/mix), depois as demais versões
-   completas (completa, alternate/extended, instrumental…) e
-   por último os snippets — dentro de cada grupo, a ordem do
-   catálogo. Exceção: música que tem demo E snippet na mesma
-   lista tem os snippets logo em seguida das demos dela (ex.:
-   Don't Believe It, Family Thing, Jungle), em vez de esperar
-   o bloco de snippets no fim. Versão antiga (Early Version)
-   conta como demo. A fila de reprodução segue esta ordem,
-   porque currentList nasce daqui. */
-function extrasOrder(list) {
-  const bucket = t => t.type === 'Demo' || t.type === 'Early Version' ? 0
-    : t.type === 'Remix' || t.type === 'Mix' ? 1
-    : t.type === 'Snippet' ? 3 : 2;
-  const demos = list.filter(t => bucket(t) === 0);
-  const remixes = list.filter(t => bucket(t) === 1);
-  const others = list.filter(t => bucket(t) === 2);
-  const snippets = list.filter(t => bucket(t) === 3);
-  const demoBases = new Set(demos.map(songBaseKey));
-  const attached = new Map();
-  const loose = [];
-  for (const t of snippets) {
-    const base = songBaseKey(t);
-    if (demoBases.has(base)) {
-      if (!attached.has(base)) attached.set(base, []);
-      attached.get(base).push(t);
-    } else loose.push(t);
+/* ordem do Unreleased Extras de cada álbum e do MJ11 (pedida
+   por Luigy em 29/12/2026): 1) músicas completas (completa,
+   alternate/extended e demais versões inteiras), 2) remixes
+   (remix/mix), 3) demos (versão antiga/Early Version conta
+   como demo), 4) demos de escritores, 5) instrumentais/demos
+   instrumentais e 6) snippets — dentro de cada grupo, a ordem
+   do catálogo. Demo de escritor é a que o título marca como
+   writer's/composer's demo (inclusive a grafia "Writter's" do
+   catálogo) ou a demo nomeada pelo compositor (ex.: Human
+   Nature (Steve Porcaro Demo), Man in the Mirror (Siedah
+   Garrett Demo), Rock with You (Demo) | Rod Temperton — nome
+   de compositor colado no "Demo" ou sozinho depois da barra;
+   "Demo feat. Akon" não conta). Instrumental é o tipo
+   Instrumental ou "Instrumental" no título de uma demo.
+   Snippet é sempre o último bloco, mesmo snippet de demo de
+   escritor/instrumental e mesmo quando a música tem demo na
+   mesma lista: nesta ordem o snippet não fica mais colado na
+   demo, porque isso quebraria os blocos. A fila de reprodução
+   segue esta ordem, porque currentList nasce daqui. */
+const extrasNorm = s => String(s || '').toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function isWriterDemo(t) {
+  const title = extrasNorm(t.title);
+  if (/\b(?:writer|writter|composer)'?s?\s+demo\b/.test(title)) return true;
+  const composers = split(t.composers)
+    .map(extrasNorm).filter(c => c && c !== 'michael jackson');
+  return composers.some(c =>
+    title.includes(c + ' demo') || title.endsWith('| ' + c));
+}
+function extrasBucket(t) {
+  if (t.type === 'Snippet') return 5;
+  if (t.type === 'Remix' || t.type === 'Mix') return 1;
+  if (t.type === 'Instrumental') return 4;
+  if (t.type === 'Demo' || t.type === 'Early Version') {
+    if (/instrumental/i.test(t.title)) return 4;
+    if (isWriterDemo(t)) return 3;
+    return 2;
   }
-  const lastDemoAt = new Map();
-  demos.forEach((t, i) => lastDemoAt.set(songBaseKey(t), i));
-  const orderedDemos = [];
-  demos.forEach((t, i) => {
-    orderedDemos.push(t);
-    const base = songBaseKey(t);
-    if (lastDemoAt.get(base) === i && attached.has(base))
-      orderedDemos.push(...attached.get(base));
-  });
-  return [...orderedDemos, ...remixes, ...others, ...loose];
+  return 0;
+}
+function extrasOrder(list) {
+  return list
+    .map((t, i) => ({ t, i, bucket: extrasBucket(t) }))
+    .sort((a, b) => (a.bucket - b.bucket) || (a.i - b.i))
+    .map(x => x.t);
 }
 /* família = mesmo tipo + mesma música no mesmo álbum: demo não
    mistura com snippet, e Hollywood Tonight (2002 Snippet) no
@@ -743,9 +750,9 @@ function renderVersionBlocks() {
   $('#version-blocks').innerHTML = blocks.map(b => {
     const short = pickerLabel(albumState.baseAlbum, b.v);
     /* Unreleased Extras aberto pelo chip segue a mesma ordem da
-       página dele (demos → remixes → demais versões → snippets,
-       com snippet colado na demo da mesma música), sem reagrupar
-       por tipo aqui — reagrupar desfaria a adjacência */
+       página dele (completas → remixes → demos → demos de
+       escritores → instrumentais → snippets), sem reagrupar
+       por tipo aqui */
     let body;
     if (b.v.endsWith(': Unreleased')) {
       body = trackRows(b.excl, false);
