@@ -135,7 +135,10 @@ function clearChronoResume() {
 }
 function setChronoViewActive(on) {
   chronoViewActive = Boolean(on);
-  if (!chronoViewActive && typeof stopChronoSpectrum === 'function') stopChronoSpectrum();
+  if (!chronoViewActive) {
+    if (typeof stopChronoSpectrum === 'function') stopChronoSpectrum();
+    chronoLyricsToken += 1; /* busca de letra em andamento não pinta fora da tela */
+  }
   const btn = $('#open-chrono');
   if (btn) {
     btn.classList.toggle('on', chronoViewActive);
@@ -2050,6 +2053,331 @@ function updateChronoResumeBox(track, position = 0) {
     cover.innerHTML = coverHTML(coverName, '', coverCat);
     hydrateCovers(cover);
   }
+  syncChronoLyrics(track, position);
+}
+/* letra sincronizada à direita do topo da cronológica (pedido
+   de Luigy em 30/12/2026): busca a letra com tempos na LRCLIB
+   (base gratuita, sem chave), destaca a linha do momento e rola
+   junto com a música — pausa, busca e troca de faixa acompanham.
+   O resultado fica guardado só neste navegador (cache por faixa
+   e duração do arquivo), então reabrir não busca de novo; sem
+   letra sincronizada, mostra a letra comum se houver, e sem
+   nenhuma, um estado vazio discreto. Clicar numa linha pula
+   para aquele ponto da música. */
+const CHRONO_LYRICS_CACHE_KEY = 'soh-lyrics-cache-v1';
+const CHRONO_LYRICS_MISS_TTL = 7 * 24 * 60 * 60 * 1000;
+let chronoLyricsState = { trackId: null, status: 'idle', lines: [], active: -1, position: 0, title: '' };
+let chronoLyricsToken = 0;
+const chronoLyricsInflight = new Map();
+function chronoLyricsCacheRead() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHRONO_LYRICS_CACHE_KEY) || '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+function chronoLyricsCacheWrite(cache) {
+  try { localStorage.setItem(CHRONO_LYRICS_CACHE_KEY, JSON.stringify(cache)); return; } catch {}
+  /* sem espaço: descarta as entradas mais antigas e tenta de novo */
+  const keys = Object.keys(cache).sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0));
+  for (const key of keys.slice(0, Math.ceil(keys.length / 2))) delete cache[key];
+  try { localStorage.setItem(CHRONO_LYRICS_CACHE_KEY, JSON.stringify(cache)); } catch {}
+}
+function chronoLyricsDuration(track) {
+  if (typeof currentId !== 'undefined' && currentId === track.id
+    && typeof audio !== 'undefined' && audio && isFinite(audio.duration) && audio.duration > 0)
+    return Math.round(audio.duration);
+  return durations[track.id] ? Math.round(durations[track.id]) : 0;
+}
+function chronoLyricsQuery(track) {
+  const title = String(track.title || '')
+    .replace(/\s*\|\s*.*$/, '')
+    .replace(/\s+feat\..*$/i, '')
+    .replace(/\s*\((?:[^)]*\b(?:demo|remix|mix|edit|version|live|instrumental|snippet|leaked|early|alternate|extended)\b[^)]*)\)\s*$/i, '')
+    .replace(/\s*-\s*[^-]*\b(?:single edit|radio edit|edit|version|mix|remix)\b[^-]*$/i, '')
+    .trim();
+  return {
+    title: title || track.title,
+    artist: chronoOriginArtist(track) || track.artist || 'Michael Jackson',
+    album: chronoOriginAlbum(track) || split(track.album)[0] || '',
+    duration: chronoLyricsDuration(track),
+  };
+}
+function parseSyncedLyrics(text) {
+  if (!text || typeof text !== 'string') return [];
+  let offset = 0;
+  const offsetMatch = text.match(/\[offset:\s*([+-]?\d+)\s*\]/i);
+  if (offsetMatch) offset = parseInt(offsetMatch[1], 10) / 1000;
+  const lines = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const stamps = [...raw.matchAll(/\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]/g)];
+    if (!stamps.length) continue;
+    const lyric = raw.replace(/\[[^\]]*\]/g, '').replace(/<[^>]*>/g, '').trim();
+    for (const m of stamps) {
+      const frac = m[3] ? parseInt(m[3].padEnd(3, '0'), 10) / 1000 : 0;
+      const time = Math.max(0, (+m[1]) * 60 + (+m[2]) + frac - offset);
+      lines.push({ t: time, text: lyric });
+    }
+  }
+  lines.sort((a, b) => a.t - b.t);
+  return lines.filter((line, i) => i === 0
+    || line.t !== lines[i - 1].t || line.text !== lines[i - 1].text);
+}
+function parsePlainLyrics(text) {
+  if (!text || typeof text !== 'string') return [];
+  const lines = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const lyric = raw.trim();
+    if (!lyric && (!lines.length || !lines[lines.length - 1].text)) continue;
+    lines.push({ t: null, text: lyric });
+  }
+  while (lines.length && !lines[lines.length - 1].text) lines.pop();
+  return lines;
+}
+function chronoLyricsFromRecord(record) {
+  if (!record || typeof record !== 'object') return null;
+  if (record.instrumental) return { status: 'instrumental', lines: [] };
+  const synced = parseSyncedLyrics(record.syncedLyrics);
+  if (synced.length) return { status: 'synced', lines: synced };
+  const plain = parsePlainLyrics(record.plainLyrics);
+  if (plain.length) return { status: 'plain', lines: plain };
+  return null;
+}
+function chronoLyricsScore(record, query) {
+  if (!record || typeof record !== 'object') return -Infinity;
+  const titleKey = bubbleBaseKey(query.title);
+  const bareTitleKey = bubbleBaseKey(query.title.replace(/\s*\([^)]*\)\s*$/, ''));
+  const recordTitleKey = bubbleBaseKey(record.trackName || record.name || '');
+  const recordBareKey = bubbleBaseKey(String(record.trackName || record.name || '')
+    .replace(/\s*\([^)]*\)\s*$/, ''));
+  if (recordTitleKey !== titleKey && recordBareKey !== bareTitleKey
+    && !recordTitleKey.startsWith(titleKey) && !titleKey.startsWith(recordTitleKey))
+    return -Infinity;
+  let score = recordTitleKey === titleKey ? 40 : 25;
+  const artistKey = bubbleBaseKey(record.artistName || '');
+  const queryArtistKey = bubbleBaseKey(query.artist);
+  if (artistKey && (artistKey === queryArtistKey
+    || artistKey.includes(queryArtistKey) || queryArtistKey.includes(artistKey))) score += 30;
+  else if (/michael jackson|jackson 5|the jacksons/.test(artistKey)) score += 18;
+  if (query.album && bubbleBaseKey(record.albumName || '') === bubbleBaseKey(query.album)) score += 12;
+  if (query.duration && record.duration) {
+    const diff = Math.abs(record.duration - query.duration);
+    if (diff > 20) return -Infinity;
+    score += diff <= 2 ? 30 : diff <= 5 ? 20 : diff <= 10 ? 10 : 0;
+  }
+  if (record.syncedLyrics) score += 100;
+  else if (record.instrumental) score += 50;
+  else if (record.plainLyrics) score += 10;
+  else return -Infinity;
+  return score;
+}
+async function lrclibFetch(path, params) {
+  const url = `https://lrclib.net${path}?${new URLSearchParams(params)}`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (res.status === 404) return { status: 404, data: null };
+    if (!res.ok) throw new Error(`LRCLIB ${res.status}`);
+    return { status: res.status, data: await res.json() };
+  } finally { if (timer) clearTimeout(timer); }
+}
+async function fetchChronoLyrics(track) {
+  const query = chronoLyricsQuery(track);
+  const cacheKey = `${track.id}:${query.duration || 'x'}`;
+  const cache = chronoLyricsCacheRead();
+  const cached = cache[cacheKey];
+  if (cached && (cached.status !== 'miss'
+    || Date.now() - (cached.at || 0) < CHRONO_LYRICS_MISS_TTL)) {
+    return {
+      status: cached.status,
+      lines: (cached.lines || []).map(([t, text]) => ({ t, text })),
+    };
+  }
+  if (chronoLyricsInflight.has(cacheKey)) return chronoLyricsInflight.get(cacheKey);
+  const job = (async () => {
+    let plainFallback = null;
+    const consider = record => {
+      const result = chronoLyricsFromRecord(record);
+      if (!result) return null;
+      if (result.status === 'plain') { plainFallback = plainFallback || result; return null; }
+      return result;
+    };
+    /* 1) casamento exato artista + título + álbum + duração */
+    if (query.duration) {
+      const exact = await lrclibFetch('/api/get', {
+        artist_name: query.artist, track_name: query.title,
+        album_name: query.album, duration: String(query.duration),
+      });
+      const hit = exact.data && consider(exact.data);
+      if (hit) return hit;
+    }
+    /* 2) busca, escolhendo o resultado mais parecido (sincronizado
+       e com a duração mais próxima da do arquivo da pessoa) */
+    const artists = [query.artist];
+    if (bubbleBaseKey(query.artist) !== 'michael jackson') artists.push('Michael Jackson');
+    for (const artist of artists) {
+      const found = await lrclibFetch('/api/search', {
+        artist_name: artist, track_name: query.title,
+      });
+      const records = Array.isArray(found.data) ? found.data : [];
+      const ranked = records
+        .map(record => ({ record, score: chronoLyricsScore(record, query) }))
+        .filter(x => isFinite(x.score))
+        .sort((a, b) => b.score - a.score);
+      for (const { record } of ranked) {
+        const hit = consider(record);
+        if (hit) return hit;
+      }
+      if (plainFallback) break;
+    }
+    return plainFallback || { status: 'miss', lines: [] };
+  })();
+  chronoLyricsInflight.set(cacheKey, job);
+  try {
+    const result = await job;
+    const fresh = chronoLyricsCacheRead();
+    fresh[cacheKey] = {
+      status: result.status,
+      lines: result.lines.map(line => [line.t, line.text]),
+      at: Date.now(),
+    };
+    chronoLyricsCacheWrite(fresh);
+    return result;
+  } finally {
+    chronoLyricsInflight.delete(cacheKey);
+  }
+}
+function chronoLyricsPanelHTML() {
+  return `<div class="chrono-lyrics-head">
+      <span class="chrono-lyrics-label">Letra</span>
+      <span class="chrono-lyrics-title"></span>
+      <span class="chrono-lyrics-source">LRCLIB</span>
+    </div>
+    <div class="chrono-lyrics-body" aria-live="off">
+      <p class="chrono-lyrics-empty">Buscando a letra…</p>
+    </div>`;
+}
+function renderChronoLyrics() {
+  const panel = document.querySelector('.chrono-lyrics');
+  if (!panel) return;
+  const title = panel.querySelector('.chrono-lyrics-title');
+  if (title) title.textContent = chronoLyricsState.title || '';
+  const body = panel.querySelector('.chrono-lyrics-body');
+  if (!body) return;
+  const { status, lines } = chronoLyricsState;
+  if (status === 'loading') {
+    body.innerHTML = '<p class="chrono-lyrics-empty">Buscando a letra…</p>';
+  } else if (status === 'instrumental') {
+    body.innerHTML = '<p class="chrono-lyrics-empty">Faixa instrumental.</p>';
+  } else if (status === 'error') {
+    body.innerHTML = '<p class="chrono-lyrics-empty">Não consegui buscar a letra agora.</p>';
+  } else if (!lines.length) {
+    body.innerHTML = '<p class="chrono-lyrics-empty">Sem letra sincronizada para esta faixa.</p>';
+  } else {
+    body.innerHTML = lines.map((line, i) =>
+      `<div class="chrono-lyric-line${line.text ? '' : ' blank'}" data-lyric-index="${i}"${
+        line.t !== null && line.t !== undefined ? ` data-lyric-time="${line.t}" title="Ir para este ponto"` : ''
+      }>${esc(line.text || '♪')}</div>`).join('');
+    if (status === 'plain') {
+      const note = document.createElement('p');
+      note.className = 'chrono-lyrics-note';
+      note.textContent = 'Letra sem sincronia.';
+      body.appendChild(note);
+    }
+  }
+  chronoLyricsState.active = -1;
+  updateChronoLyricsPosition(true);
+}
+function updateChronoLyricsPosition(force = false) {
+  if (!chronoViewActive || chronoLyricsState.status !== 'synced') return;
+  const body = document.querySelector('.chrono-lyrics-body');
+  if (!body) return;
+  const time = typeof currentId !== 'undefined' && currentId === chronoLyricsState.trackId
+    && typeof audio !== 'undefined' && audio && audio.src
+    ? audio.currentTime : chronoLyricsState.position || 0;
+  const lines = chronoLyricsState.lines;
+  let lo = 0, hi = lines.length - 1, active = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].t <= time) { active = mid; lo = mid + 1; } else hi = mid - 1;
+  }
+  if (!force && active === chronoLyricsState.active) return;
+  const jump = Math.abs(active - chronoLyricsState.active) > 1;
+  chronoLyricsState.active = active;
+  body.querySelectorAll('.chrono-lyric-line').forEach((el, i) => {
+    el.classList.toggle('active', i === active);
+    el.classList.toggle('near', Math.abs(i - active) === 1);
+    el.classList.toggle('past', i < active);
+  });
+  const line = active >= 0 ? body.querySelector(`[data-lyric-index="${active}"]`) : null;
+  const top = line
+    ? Math.max(0, line.offsetTop - body.clientHeight / 2 + line.clientHeight / 2)
+    : 0;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  body.scrollTo({ top, behavior: jump || reduced ? 'auto' : 'smooth' });
+}
+function prefetchChronoLyrics(track) {
+  if (!track) return;
+  const list = chronoTracks();
+  const index = list.findIndex(t => t.id === track.id);
+  const next = index >= 0 ? list.slice(index + 1).find(hasSource) : null;
+  if (!next) return;
+  setTimeout(() => {
+    if (chronoViewActive) fetchChronoLyrics(next).catch(() => {});
+  }, 3000);
+}
+function syncChronoLyrics(track, position = 0) {
+  if (!chronoViewActive || !track) return;
+  if (!document.querySelector('.chrono-lyrics')) return;
+  updateChronoSpectrumColor(track);
+  const duration = chronoLyricsDuration(track);
+  if (chronoLyricsState.trackId === track.id
+    && ['loading', 'synced', 'plain', 'instrumental', 'miss'].includes(chronoLyricsState.status)
+    && (chronoLyricsState.status !== 'miss' || chronoLyricsState.durationUsed === duration)) {
+    chronoLyricsState.position = position;
+    updateChronoLyricsPosition(true);
+    return;
+  }
+  const token = ++chronoLyricsToken;
+  chronoLyricsState = {
+    trackId: track.id, status: 'loading', lines: [], active: -1,
+    position, title: track.title, durationUsed: duration,
+  };
+  renderChronoLyrics();
+  fetchChronoLyrics(track)
+    .then(result => {
+      if (token !== chronoLyricsToken || !chronoViewActive) return;
+      chronoLyricsState = {
+        ...chronoLyricsState, status: result.status, lines: result.lines, active: -1,
+      };
+      renderChronoLyrics();
+      prefetchChronoLyrics(track);
+    })
+    .catch(() => {
+      if (token !== chronoLyricsToken || !chronoViewActive) return;
+      chronoLyricsState = { ...chronoLyricsState, status: 'error', lines: [] };
+      renderChronoLyrics();
+    });
+}
+function bindChronoLyrics() {
+  const body = document.querySelector('.chrono-lyrics-body');
+  if (!body || body.dataset.lyricsBound) return;
+  body.dataset.lyricsBound = '1';
+  body.addEventListener('click', event => {
+    const line = event.target.closest('[data-lyric-time]');
+    if (!line || chronoLyricsState.status !== 'synced') return;
+    const track = byId(chronoLyricsState.trackId);
+    if (!track) return;
+    const time = parseFloat(line.dataset.lyricTime) || 0;
+    if (typeof currentId !== 'undefined' && currentId === track.id
+      && typeof audio !== 'undefined' && audio && audio.src) {
+      try { audio.currentTime = time; } catch {}
+      if (audio.paused) audio.play().catch(() => {});
+      updateChronoLyricsPosition(true);
+    } else if (chronoTracks().some(t => t.id === track.id)) {
+      startChronoPlayback(track, time);
+    }
+  });
 }
 /* audio spectrum atrás do topo da cronológica (pedido de Luigy em
    30/12/2026, corrigido no mesmo dia: barras de frequência, não
@@ -2061,9 +2389,101 @@ function updateChronoResumeBox(track, position = 0) {
    grafo só é criado ao abrir a cronológica (gesto da pessoa, para
    o navegador liberar o contexto) e, se algo falhar, o canvas fica
    só no degradê do topo e a música segue como era. Pausado, as
-   barras descem até a base; fora da cronológica, o desenho para. */
+   barras descem até a base; fora da cronológica, o desenho para.
+   A cor das barras acompanha a capa do álbum da faixa (pedido de
+   Luigy em 30/12/2026): extrai a cor dominante da capa exibida no
+   topo e tinge o degradê, mudando suave na troca de faixa; sem
+   capa de verdade ou se a leitura falhar, volta ao vermelho do
+   site. */
 let chronoSpecGraph = null; /* { ctx, analyser } criado uma vez */
 let chronoSpecRAF = 0;
+const CHRONO_SPEC_RED = { r: 227, g: 6, b: 19 };
+let chronoSpecColor = { ...CHRONO_SPEC_RED };       /* cor exibida agora */
+let chronoSpecColorTarget = { ...CHRONO_SPEC_RED }; /* cor da capa atual */
+let chronoSpecColorToken = 0;
+const chronoSpecColorCache = new Map(); /* chave da capa -> rgb | null */
+const chronoSpecRgba = (c, alpha) =>
+  `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${alpha})`;
+const chronoSpecShade = (c, factor) => ({
+  r: c.r * factor, g: c.g * factor, b: c.b * factor,
+});
+const chronoSpecTint = (c, amount) => ({
+  r: c.r + (255 - c.r) * amount,
+  g: c.g + (255 - c.g) * amount,
+  b: c.b + (255 - c.b) * amount,
+});
+/* cor dominante de uma imagem: histograma quantizado com peso
+   maior para pixel saturado (preto/branco da capa não manda na
+   cor), depois normaliza brilho/saturação para a barra continuar
+   viva sobre o fundo escuro. Capa quase cinza não tem cor para
+   extrair: devolve null e o spectrum fica no vermelho. */
+function chronoDominantColor(img) {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  g.drawImage(img, 0, 0, size, size);
+  const data = g.getImageData(0, 0, size, size).data;
+  const buckets = new Map();
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], gg = data[i + 1], b = data[i + 2], a = data[i + 3];
+    if (a < 128) continue;
+    const max = Math.max(r, gg, b), min = Math.min(r, gg, b);
+    if (max < 28 || min > 238) continue; /* preto/branco puros fora */
+    const sat = max ? (max - min) / max : 0;
+    const key = ((r >> 4) << 8) | ((gg >> 4) << 4) | (b >> 4);
+    const bucket = buckets.get(key) || { r: 0, g: 0, b: 0, weight: 0 };
+    const weight = 0.3 + sat * 1.7;
+    bucket.r += r * weight; bucket.g += gg * weight; bucket.b += b * weight;
+    bucket.weight += weight;
+    buckets.set(key, bucket);
+  }
+  let best = null;
+  for (const bucket of buckets.values())
+    if (!best || bucket.weight > best.weight) best = bucket;
+  if (!best || !best.weight) return null;
+  let r = best.r / best.weight, gg = best.g / best.weight, b = best.b / best.weight;
+  const max = Math.max(r, gg, b), min = Math.min(r, gg, b);
+  const sat = max ? (max - min) / max : 0;
+  if (sat < 0.1) return null; /* capa cinza: sem cor dominante */
+  /* levanta cor escura demais e segura cor clara demais */
+  const lum = (0.2126 * r + 0.7152 * gg + 0.0722 * b) / 255;
+  const factor = lum < 0.3 ? 0.3 / Math.max(lum, 0.05)
+    : lum > 0.62 ? 0.62 / lum : 1;
+  r = Math.min(255, r * factor); gg = Math.min(255, gg * factor); b = Math.min(255, b * factor);
+  /* saturação mínima para a barra não ficar lavada */
+  const avg = (r + gg + b) / 3;
+  const boost = sat < 0.45 ? 1.35 : 1.12;
+  return {
+    r: Math.max(0, Math.min(255, avg + (r - avg) * boost)),
+    g: Math.max(0, Math.min(255, avg + (gg - avg) * boost)),
+    b: Math.max(0, Math.min(255, avg + (b - avg) * boost)),
+  };
+}
+async function updateChronoSpectrumColor(track) {
+  if (!track) return;
+  const [coverName, coverCat] = chronoOriginCover(track);
+  const key = coverKey(coverCat, coverName);
+  const token = ++chronoSpecColorToken;
+  const apply = color => {
+    if (token === chronoSpecColorToken)
+      chronoSpecColorTarget = color ? { ...color } : { ...CHRONO_SPEC_RED };
+  };
+  if (chronoSpecColorCache.has(key)) { apply(chronoSpecColorCache.get(key)); return; }
+  let color = null;
+  try {
+    const url = await coverURL(key);
+    if (url) {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      color = chronoDominantColor(img);
+    }
+  } catch { color = null; }
+  chronoSpecColorCache.set(key, color);
+  apply(color);
+}
 function ensureChronoSpecGraph() {
   if (chronoSpecGraph) {
     chronoSpecGraph.ctx.resume().catch(() => {});
@@ -2134,11 +2554,16 @@ function startChronoSpectrum() {
     g.clearRect(0, 0, w, h);
     const slot = w / bars.length;
     const barW = Math.max(2, slot * 0.62);
+    /* cor da capa atual, chegando suave na troca de faixa */
+    for (const channel of ['r', 'g', 'b'])
+      chronoSpecColor[channel] +=
+        (chronoSpecColorTarget[channel] - chronoSpecColor[channel]) * 0.06;
+    const base = chronoSpecColor;
     const grad = g.createLinearGradient(0, h, 0, 0);
-    grad.addColorStop(0, 'rgba(120,0,10,.85)');
-    grad.addColorStop(0.45, 'rgba(227,6,19,.9)');
-    grad.addColorStop(0.78, 'rgba(255,110,0,.95)');
-    grad.addColorStop(1, 'rgba(255,220,150,1)');
+    grad.addColorStop(0, chronoSpecRgba(chronoSpecShade(base, 0.45), 0.85));
+    grad.addColorStop(0.45, chronoSpecRgba(base, 0.9));
+    grad.addColorStop(0.78, chronoSpecRgba(chronoSpecTint(base, 0.35), 0.95));
+    grad.addColorStop(1, chronoSpecRgba(chronoSpecTint(base, 0.75), 1));
     g.fillStyle = grad;
     bars.forEach((bar, i) => {
       let target = 0;
@@ -2163,7 +2588,7 @@ function startChronoSpectrum() {
       g.fill();
       if (peaks[i] > 0.02) {
         g.save();
-        g.fillStyle = 'rgba(255,240,200,.95)';
+        g.fillStyle = chronoSpecRgba(chronoSpecTint(base, 0.85), 0.95);
         g.fillRect(x, h - peaks[i] * h * 0.94 - 3, barW, 3);
         g.restore();
       }
@@ -2205,6 +2630,7 @@ function chronoDetail(opts = {}) {
         ${target ? `<div class="chrono-resume-box">${chronoResumeBoxHTML(target, position)}</div>`
         : '<p class="notice">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</p>'}
       </div>
+      <aside class="chrono-lyrics" aria-label="Letra sincronizada">${chronoLyricsPanelHTML()}</aside>
     </section>
     ${years.map(({ year, list: yearList, startIndex }) => `<section class="chrono-year" id="chrono-year-${year}">
       <div class="chrono-year-head"><span class="chrono-year-num">${year}</span>
@@ -2214,6 +2640,12 @@ function chronoDetail(opts = {}) {
   </div>`);
   setChronoViewActive(true);
   startChronoSpectrum();
+  bindChronoLyrics();
+  /* letra e cor do spectrum seguem a faixa tocando; sem nada
+     tocando, a faixa do ponto de retomada, na posição guardada */
+  const playingTrack = currentId && audio.src ? byId(currentId) : null;
+  if (playingTrack) syncChronoLyrics(playingTrack, audio.currentTime || 0);
+  else if (target) syncChronoLyrics(target, position);
   if (target) {
     const row = document.querySelector(`tr[data-track="${CSS.escape(target.id)}"]`);
     if (row) row.classList.add('chrono-resume');
@@ -2587,6 +3019,7 @@ async function load(t, opts = {}) {
   /* fila cronológica: cada faixa que entra vira o ponto de
      retomada (avanço automático incluso), na posição pedida */
   if (chronoQueueActive) { saveChronoResume(t.id, opts.startAt || 0); updateChronoResumeBox(t, opts.startAt || 0); }
+  else if (chronoViewActive) syncChronoLyrics(t, opts.startAt || 0);
   if (opts.startAt > 0) {
     const seekStart = () => {
       try {
@@ -2649,6 +3082,12 @@ function attachAudio(el) {
           cell.textContent = fmt(ids.reduce((n, x) => n + durations[x], 0));
         }
       });
+      /* duração real conhecida: se a letra não veio sem ela,
+         tenta de novo com o casamento exato */
+      if (el === audio && chronoViewActive && currentId === id) {
+        const track = byId(id);
+        if (track) syncChronoLyrics(track, audio.currentTime || 0);
+      }
     }
   });
   el.addEventListener('timeupdate', () => {
@@ -2661,6 +3100,7 @@ function attachAudio(el) {
     /* ponto cronológico acompanha a posição, gravado a cada ~2s */
     if (chronoQueueActive && currentId && Date.now() - chronoLastSaveAt > 2000)
       saveChronoResume(currentId, audio.currentTime);
+    updateChronoLyricsPosition();
     $('#cur').textContent = fmt(audio.currentTime); $('#dur').textContent = fmt(audio.duration);
     if (audio.duration) { const v = audio.currentTime / audio.duration * 100; $('#seek').value = v; $('#seek').style.background = `linear-gradient(90deg,#fff ${v}%,#3a3a4a ${v}%)`; }
     /* transição automática no fim da faixa: crossfade começa a
@@ -2692,6 +3132,7 @@ function attachAudio(el) {
     if (el !== audio) return;
     statsLastTime = null;
     if (chronoQueueActive && currentId) saveChronoResume(currentId, audio.currentTime);
+    updateChronoLyricsPosition(true);
     /* voltou para antes do trecho de fade out: cancela a rampa */
     if (fadeOutStartedFor !== null && isFinite(audio.duration) && audio.duration > 0) {
       const remaining = audio.duration - audio.currentTime;
@@ -2703,11 +3144,13 @@ function attachAudio(el) {
     if (el !== audio) return;
     recordPlayStart(); statsLastTime = audio.currentTime;
     $('#play').innerHTML = ICON.pause; updatePlayingRows();
+    updateChronoLyricsPosition(true);
   });
   el.addEventListener('pause', () => {
     if (el !== audio) return;
     flushStatsSeconds(); statsLastTime = null; $('#play').innerHTML = ICON.play;
     if (chronoQueueActive && currentId) saveChronoResume(currentId, audio.currentTime);
+    updateChronoLyricsPosition(true);
   });
   el.addEventListener('ended', () => {
     if (el !== audio) return;
@@ -2717,6 +3160,7 @@ function attachAudio(el) {
       statsLoadToken += 1; cancelFade(audio); setGain(audio, 1);
       audio.currentTime = 0; audio.play().catch(() => {});
       if (chronoQueueActive && currentId) saveChronoResume(currentId, 0);
+      updateChronoLyricsPosition(true);
     } else if (chronoQueueActive && repeatOn === 0 && qi >= queue.length - 1) {
       /* fim da jornada: para na última, sem voltar ao começo, e
          limpa o ponto — a próxima abertura começa do início */
