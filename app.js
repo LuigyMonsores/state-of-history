@@ -22,6 +22,7 @@ const ICON = {
   film: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>', 17),
   image: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', 17),
   stats: svgIcon('<path d="M5 20v-9"/><path d="M12 20V5"/><path d="M19 20v-6"/>', 20),
+  heart: svgIcon('<path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4z"/>', 16),
   playlist: svgIcon('<path d="M4 6h13"/><path d="M4 11h13"/><path d="M4 16h7"/><path d="M16 15v6"/><path d="M13 18h6"/>', 20),
   user: svgIcon('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>', 20),
   upload: svgIcon('<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>', 17),
@@ -83,6 +84,51 @@ if (!Array.isArray(playlists)) playlists = [];
 playlists = playlists.filter(pl => pl && pl.id && pl.name && Array.isArray(pl.trackIds));
 const savePlaylists = () => save('soh-playlists', playlists);
 const playlistById = id => playlists.find(pl => pl.id === id);
+/* Favoritas (pedido de Luigy em 30/12/2026): playlist automática,
+   sempre a primeira, alimentada pelo coração do reprodutor.
+   Não renomeia nem apaga; tirar uma faixa dela (coração de novo
+   ou o ✕ na lista) desfavorita. */
+const FAVORITES_ID = 'favoritas';
+let favoritesPlaylist = playlistById(FAVORITES_ID);
+if (!favoritesPlaylist) {
+  favoritesPlaylist = { id: FAVORITES_ID, name: 'Favoritas', auto: true,
+    createdAt: Date.now(), trackIds: [] };
+  playlists.unshift(favoritesPlaylist); savePlaylists();
+} else {
+  favoritesPlaylist.name = 'Favoritas'; favoritesPlaylist.auto = true;
+  favoritesPlaylist.trackIds = [...new Set(favoritesPlaylist.trackIds.filter(id => typeof id === 'string'))];
+  playlists = [favoritesPlaylist, ...playlists.filter(pl => pl !== favoritesPlaylist)];
+  savePlaylists();
+}
+const isFavorite = id => Boolean(id) && favoritesPlaylist.trackIds.includes(id);
+function updateFavoriteButton() {
+  const btn = $('#favorite'); if (!btn) return;
+  const t = currentId ? byId(currentId) : null;
+  const on = isFavorite(currentId);
+  btn.disabled = !t;
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.title = t ? (on ? 'Tirar dos favoritos' : 'Favoritar') : 'Favoritar';
+  btn.setAttribute('aria-label', t
+    ? (on ? `Tirar ${t.title} dos favoritos` : `Favoritar ${t.title}`)
+    : 'Favoritar esta música');
+}
+function toggleFavorite() {
+  if (!currentId || !byId(currentId)) return;
+  const i = favoritesPlaylist.trackIds.indexOf(currentId);
+  if (i >= 0) favoritesPlaylist.trackIds.splice(i, 1);
+  else favoritesPlaylist.trackIds.push(currentId);
+  savePlaylists(); updateFavoriteButton();
+  const btn = $('#favorite');
+  if (btn) { btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop'); }
+  /* a tela atrás acompanha: página das Favoritas redesenha, e o
+     cartão dela na tela inicial atualiza contagem e mosaico */
+  if (currentPlaylistId === FAVORITES_ID) playlistDetail(FAVORITES_ID);
+  else {
+    const card = document.querySelector(`[data-open="playlist:${FAVORITES_ID}"]`);
+    if (card) { card.outerHTML = playlistCard(favoritesPlaylist); hydrateCovers(); }
+  }
+}
 let currentPlaylistId = null;
 /* onde as playlists ficam: 'topbar' (botão na barra superior, ao lado
    das informações — padrão) ou 'home' (seção na tela inicial, embaixo
@@ -3557,6 +3603,7 @@ async function load(t, opts = {}) {
   if (target !== oldAudio) inactiveAudio = oldAudio;
   $('#player').classList.remove('empty'); stopPreview();
   $('#now-title').textContent = t.title;
+  updateFavoriteButton();
   $('#now-album').textContent = objectURL ? (split(t.album)[0] || t.era || '')
     : 'Arquivo não encontrado neste navegador — upe de novo na engrenagem.';
   const nc = $('#now-cover'); nc.outerHTML = trackCoverHTML(t, 'small').replace('class="cover', 'id="now-cover" class="cover');
@@ -3889,6 +3936,8 @@ shuffleBtn.onclick = e => {
 };
 paintShuffleButton();
 $('#repeat').onclick = e => { repeatOn = (repeatOn + 1) % 3; e.currentTarget.classList.toggle('on', repeatOn > 0); e.currentTarget.innerHTML = ICON.repeat + (repeatOn === 2 ? '<span class="repeat-one">1</span>' : ''); };
+$('#favorite').onclick = () => toggleFavorite();
+updateFavoriteButton();
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
 const saveChronoPointNow = () => {
   if (chronoQueueActive && currentId) saveChronoResume(currentId, audio.currentTime);
@@ -4642,7 +4691,7 @@ function mosaicHTML(pl, cls = '') {
     if (!seen.has(key)) { seen.add(key); picked.push(t); }
     if (picked.length === 4) break;
   }
-  if (!picked.length) return `<div class="mosaic empty ${cls}">${ICON.playlist}</div>`;
+  if (!picked.length) return `<div class="mosaic empty ${cls}${pl.auto ? ' favorites-empty' : ''}">${pl.auto ? ICON.heart : ICON.playlist}</div>`;
   if (picked.length === 1) return `<div class="mosaic single ${cls}">${trackCoverHTML(picked[0], 'mosaic-cell')}</div>`;
   const cells = [0, 1, 2, 3].map(i => picked[i % picked.length]);
   return `<div class="mosaic ${cls}">${cells.map(t => trackCoverHTML(t, 'mosaic-cell')).join('')}</div>`;
@@ -4651,7 +4700,7 @@ function playlistCard(pl) {
   const list = playlistTracks(pl);
   return `<div class="card playlist-card" role="button" tabindex="0" data-open="playlist:${pl.id}">
     <div class="cover-wrap">${mosaicHTML(pl)}<button class="playbtn" data-playplaylist="${pl.id}" title="Tocar playlist" aria-label="Tocar playlist ${esc(pl.name)}">${ICON.play}</button></div>
-    <div class="name">${esc(pl.name)}</div><div class="sub">Playlist · ${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div>`;
+    <div class="name">${esc(pl.name)}</div><div class="sub">${pl.auto ? 'Playlist automática' : 'Playlist'} · ${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div>`;
 }
 function newPlaylistCard() {
   return `<div class="card new-playlist-card" role="button" tabindex="0" data-newplaylist aria-label="Criar nova playlist">
@@ -4667,7 +4716,7 @@ function openPlaylists() {
       const list = playlistTracks(pl);
       return `<div class="playlist-open-row">
         <button class="playlist-open-main" data-viewplaylist="${pl.id}">${mosaicHTML(pl, 'pick-mosaic')}
-          <span class="pick-main"><strong>${esc(pl.name)}</strong><span class="muted">${list.length} ${list.length === 1 ? 'música' : 'músicas'}</span></span></button>
+          <span class="pick-main"><strong>${esc(pl.name)}</strong><span class="muted">${pl.auto ? 'Automática · ' : ''}${list.length} ${list.length === 1 ? 'música' : 'músicas'}</span></span></button>
         <button class="playlist-open-play" data-playplaylist="${pl.id}" title="Tocar playlist" aria-label="Tocar playlist ${esc(pl.name)}">${ICON.play}</button>
       </div>`; }).join('')}</div>`
       : '<p class="notice">Você ainda não tem playlist. Crie a primeira aqui embaixo e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}
@@ -4686,16 +4735,18 @@ function playlistDetail(id) {
   const firstCover = list.length ? trackCoverOf(list[0]) : null;
   setView(`<div class="album-page"><div class="hero">${firstCover ? `<div class="hero-bg" data-cover="${esc(coverKey(firstCover[1], firstCover[0]))}"></div>` : ''}<div class="hero-veil"></div>
     <button class="page-close" data-home aria-label="Fechar" title="Fechar">✕</button>
-    <div class="hero-row">${mosaicHTML(pl, 'hero-mosaic')}<div class="hero-text"><div class="hero-kind">Playlist</div><h1>${esc(pl.name)}</h1>
+    <div class="hero-row">${mosaicHTML(pl, 'hero-mosaic')}<div class="hero-text"><div class="hero-kind">${pl.auto ? 'Playlist automática' : 'Playlist'}</div><h1>${esc(pl.name)}</h1>
     <div class="hero-meta">${list.length} ${list.length === 1 ? 'música' : 'músicas'}${knownDur ? ` · ${allKnown ? '' : 'pelo menos '}${fmtListen(knownDur)}` : ''} · ${playable}/${list.length} tocáveis</div></div></div></div>
     <div class="album-actions"><button class="big-play" data-playall title="Tocar" aria-label="Tocar playlist">${ICON.play}</button>
     <button class="album-shuffle${shuffleOn ? ' on' : ''}" data-shuffleall title="Aleatório da playlist" aria-label="Aleatório">${ICON.shuffle}</button>
-    <button class="chip version-chip" data-addtracks="${pl.id}">+ Adicionar faixas</button>
+    ${pl.auto ? '' : `<button class="chip version-chip" data-addtracks="${pl.id}">+ Adicionar faixas</button>
     <button class="chip version-chip" data-renameplaylist="${pl.id}">Renomear</button>
-    <button class="chip version-chip danger-chip" data-deleteplaylist="${pl.id}">${confirmDeletePlaylistId === pl.id ? 'Confirmar exclusão?' : 'Apagar playlist'}</button>
+    <button class="chip version-chip danger-chip" data-deleteplaylist="${pl.id}">${confirmDeletePlaylistId === pl.id ? 'Confirmar exclusão?' : 'Apagar playlist'}</button>`}
     <span class="tocaveis">${playable}/${list.length} tocáveis</span></div>
     ${list.length ? trackRows(list, true, { playlistId: pl.id })
-      : `<p class="notice playlist-empty">Playlist vazia por enquanto. Clique em <strong>+ Adicionar faixas</strong> para escolher do catálogo, ou use o botão <strong>+</strong> ao lado de qualquer música do site.</p>`}
+      : `<p class="notice playlist-empty">${pl.auto
+        ? 'Nenhuma favorita ainda. Toque uma música e clique no coração do reprodutor para ela entrar aqui.'
+        : 'Playlist vazia por enquanto. Clique em <strong>+ Adicionar faixas</strong> para escolher do catálogo, ou use o botão <strong>+</strong> ao lado de qualquer música do site.'}</p>`}
     </div>`);
   currentPlaylistId = pl.id;
   currentList = list;
@@ -4719,7 +4770,7 @@ function openNewPlaylist() {
   const input = $('#playlist-name'); if (input) input.focus();
 }
 function openRenamePlaylist(id) {
-  const pl = playlistById(id); if (!pl) return;
+  const pl = playlistById(id); if (!pl || pl.auto) return;
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Renomear playlist</h2>
@@ -4741,7 +4792,7 @@ function openPlaylistPicker(trackIds, label) {
       const missing = pickerTrackIds.filter(id => !pl.trackIds.includes(id)).length;
       return `<button class="playlist-pick" data-pickplaylist="${pl.id}" ${missing ? '' : 'disabled'}>
         ${mosaicHTML(pl, 'pick-mosaic')}
-        <span class="pick-main"><strong>${esc(pl.name)}</strong><span class="muted">${pl.trackIds.length} ${pl.trackIds.length === 1 ? 'música' : 'músicas'}</span></span>
+        <span class="pick-main"><strong>${esc(pl.name)}</strong><span class="muted">${pl.auto ? 'Automática · ' : ''}${pl.trackIds.length} ${pl.trackIds.length === 1 ? 'música' : 'músicas'}</span></span>
         <span class="pick-state">${missing ? (pickerTrackIds.length > 1 ? `+${missing} novas` : 'Adicionar') : 'Já está'}</span>
       </button>`; }).join('')
       : '<p class="notice">Você ainda não tem playlist. Crie a primeira aqui embaixo e já adiciono.</p>'}</div>
@@ -4753,6 +4804,7 @@ function openPlaylistPicker(trackIds, label) {
 function addToPlaylist(pl, trackIds) {
   const missing = [...new Set(trackIds)].filter(id => byId(id) && !pl.trackIds.includes(id));
   pl.trackIds.push(...missing); savePlaylists();
+  if (pl.auto) updateFavoriteButton();
   return missing.length;
 }
 function playlistAddedFeedback(pl, added) {
@@ -4767,7 +4819,7 @@ function playlistAddedFeedback(pl, added) {
 /* adicionar faixas do catálogo dentro da playlist, com busca */
 let addTracksQuery = '';
 function openAddTracks(id) {
-  const pl = playlistById(id); if (!pl) return;
+  const pl = playlistById(id); if (!pl || pl.auto) return;
   addTracksQuery = '';
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet playlist-sheet addtracks-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
@@ -5912,6 +5964,7 @@ document.addEventListener('click', async e => {
   const deletePl = e.target.closest('[data-deleteplaylist]');
   if (deletePl) {
     const id = deletePl.dataset.deleteplaylist;
+    if (playlistById(id)?.auto) return;
     if (confirmDeletePlaylistId !== id) { confirmDeletePlaylistId = id; playlistDetail(id); return; }
     confirmDeletePlaylistId = null;
     playlists = playlists.filter(pl => pl.id !== id); savePlaylists();
@@ -5921,7 +5974,7 @@ document.addEventListener('click', async e => {
   if (plRemove) {
     const [plId, idx] = plRemove.dataset.plremove.split(':');
     const pl = playlistById(plId);
-    if (pl) { pl.trackIds.splice(Number(idx), 1); savePlaylists(); playlistDetail(plId); }
+    if (pl) { pl.trackIds.splice(Number(idx), 1); savePlaylists(); if (pl.auto) updateFavoriteButton(); playlistDetail(plId); }
     return;
   }
   const plMove = e.target.closest('[data-plmove]');
@@ -6142,8 +6195,8 @@ document.addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-home]')) { home(); return; }
-  if (e.target.closest('[data-playall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) playTrack(pool[0], currentList, { preserveOrder: preserve }); else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
-  if (e.target.closest('[data-shuffleall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList, { preserveOrder: preserve }); } else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
+  if (e.target.closest('[data-playall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) playTrack(pool[0], currentList, { preserveOrder: preserve }); else if (currentPlaylistId && currentPlaylistId !== FAVORITES_ID) openAddTracks(currentPlaylistId); else if (!currentPlaylistId) openSettings(); return; }
+  if (e.target.closest('[data-shuffleall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList, { preserveOrder: preserve }); } else if (currentPlaylistId && currentPlaylistId !== FAVORITES_ID) openAddTracks(currentPlaylistId); else if (!currentPlaylistId) openSettings(); return; }
   const flip = e.target.closest('[data-flip]');
   if (flip) {
     const single = [...singles, ...promos].find(x => x.id === flip.dataset.flip);
