@@ -1077,7 +1077,11 @@ body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(
 #expanded-player .chrono-lyrics{flex:0 1 calc(460px * var(--ui-scale,1))}
 #expanded-player .chrono-lyrics-body{max-height:none;min-height:0}
 #expanded-player .chrono-lyric-line{font-size:calc(20px * var(--ui-scale,1))}
-#expanded-player .player{flex:0 0 auto;width:100%}
+#expanded-player .player{flex:0 0 auto;width:100%;margin-top:auto;grid-template-columns:minmax(0,1fr) auto auto}
+#expanded-player .player .now{display:none}
+#expanded-player .player .controls{text-align:left}
+#expanded-player .player .controls>button:first-child{margin-left:0}
+#expanded-player .player .progress{max-width:none;margin-left:0;margin-right:0}
 .expanded-close{position:absolute;top:calc(14px * var(--ui-scale,1));right:calc(16px * var(--ui-scale,1));z-index:2;width:calc(40px * var(--ui-scale,1));height:calc(40px * var(--ui-scale,1));border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:calc(17px * var(--ui-scale,1));display:flex;align-items:center;justify-content:center;transition:background .15s}
 .expanded-close:hover{background:rgba(255,255,255,.16);opacity:1}
 .expanded-close:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(2px * var(--ui-scale,1))}
