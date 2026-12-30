@@ -2653,6 +2653,93 @@ async function updateChronoSpectrumColor(track) {
   chronoSpecColorCache.set(key, color);
   apply(color);
 }
+/* equalizador integrado (pedido de Luigy em 30/12/2026): 10
+   bandas de oitava no caminho Web Audio do player — os dois
+   elementos (ativo e reserva do crossfade) passam pela cadeia de
+   filtros antes do analisador do spectrum, então o spectrum já
+   mostra o som equalizado. Presets prontos, ajuste manual vira
+   "Personalizado", pré-amplificação e liga/desliga, tudo guardado
+   neste navegador (engrenagem, aba Reprodutor). Desligado, as
+   bandas voltam a 0 dB sem desmontar o grafo. Uma compensação
+   suave de volume acompanha o maior reforço, para reforçar grave
+   ou agudo não estourar o som. */
+const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const EQ_BAND_LABELS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
+const EQ_MIN = -12, EQ_MAX = 12;
+const EQ_PRESETS = [
+  { id: 'plano', label: 'Plano', gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { id: 'graves', label: 'Graves', gains: [7, 6, 5, 3, 1, 0, 0, 0, 0, 0] },
+  { id: 'agudos', label: 'Agudos', gains: [0, 0, 0, 0, 0, 1, 2, 4, 6, 7] },
+  { id: 'curva-v', label: 'Curva em V', gains: [6, 5, 3, 0, -2, -2, 0, 3, 5, 6] },
+  { id: 'vocal', label: 'Vocal', gains: [-2, -1, 0, 2, 4, 4, 3, 2, 0, -1] },
+  { id: 'pop', label: 'Pop', gains: [3, 2, 0, -1, 0, 2, 3, 2, 1, 2] },
+  { id: 'rock', label: 'Rock', gains: [5, 4, 2, 0, -1, 0, 2, 3, 4, 5] },
+  { id: 'jazz', label: 'Jazz', gains: [4, 3, 1, 2, -1, -1, 0, 2, 3, 4] },
+  { id: 'classico', label: 'Clássico', gains: [4, 3, 2, 1, 0, 0, 0, 1, 2, 3] },
+  { id: 'eletronica', label: 'Eletrônica', gains: [7, 6, 3, 0, -1, 1, 2, 3, 5, 6] },
+];
+const eqClamp = v => Math.min(EQ_MAX, Math.max(EQ_MIN, Math.round(Number(v) || 0)));
+let eqOn = false, eqPreset = 'plano', eqPreamp = 0;
+let eqGains = EQ_BANDS.map(() => 0);
+try {
+  const raw = JSON.parse(localStorage.getItem('soh-equalizer') || 'null');
+  if (raw && Array.isArray(raw.gains)) {
+    eqOn = Boolean(raw.on);
+    eqGains = EQ_BANDS.map((_, i) => eqClamp(raw.gains[i]));
+    eqPreamp = Math.min(6, Math.max(-12, Math.round(Number(raw.preamp) || 0)));
+    eqPreset = EQ_PRESETS.some(p => p.id === raw.preset) || raw.preset === 'personalizado'
+      ? raw.preset : 'personalizado';
+  }
+} catch {}
+const saveEq = () => save('soh-equalizer',
+  { on: eqOn, preset: eqPreset, gains: eqGains, preamp: eqPreamp });
+/* ganho efetivo da pré-amplificação, em dB: o ajuste da pessoa
+   menos a compensação do maior reforço (só com o equalizador
+   ligado; desligado é 0 dB, som como era) */
+function eqEffectivePreampDb() {
+  if (!eqOn) return 0;
+  const maxBoost = Math.max(0, ...eqGains);
+  return eqPreamp - Math.min(6, maxBoost * 0.4);
+}
+function applyEqToGraph() {
+  if (!chronoSpecGraph || !chronoSpecGraph.eqFilters) return;
+  const { ctx, eqFilters, eqPreampNode } = chronoSpecGraph;
+  const t = ctx.currentTime;
+  eqFilters.forEach((filter, i) => {
+    filter.gain.setTargetAtTime(eqOn ? eqGains[i] : 0, t, 0.03);
+  });
+  eqPreampNode.gain.setTargetAtTime(Math.pow(10, eqEffectivePreampDb() / 20), t, 0.03);
+}
+/* mexer no equalizador é gesto da pessoa: cria o grafo na hora
+   para valer já na música tocando, mesmo sem abrir cronológica,
+   tela cheia ou spectrum da interface */
+function ensureEqGraph() {
+  if (ensureChronoSpecGraph()) applyEqToGraph();
+}
+function setEqPreset(id) {
+  const preset = EQ_PRESETS.find(p => p.id === id);
+  if (!preset) return;
+  eqPreset = preset.id;
+  eqGains = [...preset.gains];
+  eqOn = true;
+  saveEq();
+  ensureEqGraph();
+}
+function setEqBand(index, value) {
+  if (index < 0 || index >= EQ_BANDS.length) return;
+  eqGains[index] = eqClamp(value);
+  eqPreset = 'personalizado';
+  eqOn = true;
+  saveEq();
+  ensureEqGraph();
+}
+/* equalizador guardado ligado: o grafo nasce no primeiro
+   toque/tecla (gesto que libera o contexto de áudio), antes de
+   a pessoa apertar o play — sem isso o som passaria direto pelo
+   elemento, sem equalizar, até abrir alguma tela com spectrum */
+const eqGestureInit = () => { if (eqOn && !chronoSpecGraph) ensureEqGraph(); };
+window.addEventListener('pointerdown', eqGestureInit);
+window.addEventListener('keydown', eqGestureInit);
 function ensureChronoSpecGraph() {
   if (chronoSpecGraph) {
     chronoSpecGraph.ctx.resume().catch(() => {});
@@ -2669,15 +2756,35 @@ function ensureChronoSpecGraph() {
        a música comum enche mais a barra em vez de ficar baixinha */
     analyser.minDecibels = -92;
     analyser.maxDecibels = -24;
+    /* cadeia do equalizador: entrada -> 10 bandas (extremos em
+       prateleira, meios em sino) -> pré-amplificação -> analisador.
+       Montada inteira antes de ligar os elementos, já com os
+       ganhos guardados, para o primeiro som sair equalizado */
+    const eqInput = ctx.createGain();
+    const eqFilters = EQ_BANDS.map((freq, i) => {
+      const filter = ctx.createBiquadFilter();
+      filter.type = i === 0 ? 'lowshelf'
+        : i === EQ_BANDS.length - 1 ? 'highshelf' : 'peaking';
+      filter.frequency.value = freq;
+      filter.Q.value = 1.1;
+      filter.gain.value = eqOn ? eqGains[i] : 0;
+      return filter;
+    });
+    const eqPreampNode = ctx.createGain();
+    eqPreampNode.gain.value = Math.pow(10, eqEffectivePreampDb() / 20);
+    let node = eqInput;
+    for (const filter of eqFilters) { node.connect(filter); node = filter; }
+    node.connect(eqPreampNode);
+    eqPreampNode.connect(analyser);
     analyser.connect(ctx.destination);
     /* guarda o grafo ANTES de ligar os elementos: se ligar um deles
        falhar (ex.: já ligado a outro nó), o grafo continua valendo
        e a próxima tentativa não morre tentando religar o mesmo
        elemento para sempre — era um caminho para o spectrum nunca
        desenhar, mesmo com o botão ligado */
-    chronoSpecGraph = { ctx, analyser };
+    chronoSpecGraph = { ctx, analyser, eqFilters, eqPreampNode };
     for (const el of [audio, reserveAudio]) {
-      try { ctx.createMediaElementSource(el).connect(analyser); } catch {}
+      try { ctx.createMediaElementSource(el).connect(eqInput); } catch {}
       el.addEventListener('play', () => ctx.resume().catch(() => {}));
     }
     /* contexto criado fora de um gesto nasce suspenso e o
@@ -4907,6 +5014,26 @@ function renderPlayerSettings() {
       <input type="range" id="transition-seconds" min="1" max="12" step="1" value="${transitionSeconds}" aria-label="Duração da transição em segundos" ${transitionMode === 'none' ? 'disabled' : ''}>
       <span class="ui-scale-val" id="transition-seconds-val">${transitionSeconds}s</span>
     </div>
+    <h3 class="stats-title">Equalizador</h3>
+    <p class="sync-row"><span class="sync-label">Equalizador</span><button class="switch ${eqOn ? 'on' : ''}" data-eq-toggle role="switch" aria-checked="${eqOn}" aria-label="Equalizador"><span class="switch-knob"></span></button><span class="sync-state" id="eq-state">${eqOn ? 'ligado' : 'desligado'}</span></p>
+    <div class="eq-wrap ${eqOn ? '' : 'eq-off'}">
+      <div class="eq-presets" role="radiogroup" aria-label="Presets do equalizador">
+        ${EQ_PRESETS.map(p => `<button class="chip ${eqPreset === p.id ? 'on' : ''}" data-eq-preset="${p.id}" role="radio" aria-checked="${eqPreset === p.id}">${p.label}</button>`).join('')}
+        <button class="chip ${eqPreset === 'personalizado' ? 'on' : ''}" data-eq-custom role="radio" aria-checked="${eqPreset === 'personalizado'}" ${eqPreset === 'personalizado' ? '' : 'hidden'} disabled>Personalizado</button>
+      </div>
+      <div class="eq-bands">
+        ${EQ_BANDS.map((freq, i) => `
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-${i}">${eqGains[i] > 0 ? '+' : ''}${eqGains[i]}</span>
+          <input type="range" class="eq-slider" data-eq-band="${i}" min="${EQ_MIN}" max="${EQ_MAX}" step="1" value="${eqGains[i]}" aria-label="Banda de ${freq >= 1000 ? (freq / 1000) + ' kHz' : freq + ' Hz'}" title="${freq >= 1000 ? (freq / 1000) + ' kHz' : freq + ' Hz'} — clique duas vezes para zerar">
+          <span class="eq-freq">${EQ_BAND_LABELS[i]}</span>
+        </div>`).join('')}
+      </div>
+      <p class="blur-row eq-preamp-row"><label for="eq-preamp"><strong>Pré-amplificação</strong></label>
+      <input type="range" id="eq-preamp" min="-12" max="6" step="1" value="${eqPreamp}" aria-label="Pré-amplificação em decibéis">
+      <span class="muted" id="eq-preamp-val">${eqPreamp > 0 ? '+' : ''}${eqPreamp} dB</span></p>
+      <p><button class="btn ghost" data-eq-reset>Zerar bandas</button></p>
+    </div>
     <h3 class="stats-title">Letra</h3>
     ${switchRow('lyrics', 'Mostrar a letra sincronizada', expandedLyricsOn)}
     <h3 class="stats-title">Layout da letra</h3>
@@ -4940,6 +5067,57 @@ function renderPlayerSettings() {
     transitionSeconds = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 4));
     localStorage.setItem('soh-transition-seconds', String(transitionSeconds));
     const val = $('#transition-seconds-val'); if (val) val.textContent = transitionSeconds + 's';
+  };
+  /* equalizador: arrastar uma banda liga o equalizador e vale na
+     hora, sem redesenhar a aba (o arrasto não pode ser cortado);
+     só os rótulos e os chips acompanham */
+  const paintEqOn = () => {
+    const toggle = document.querySelector('[data-eq-toggle]');
+    if (toggle) {
+      toggle.classList.toggle('on', eqOn);
+      toggle.setAttribute('aria-checked', eqOn);
+    }
+    const state = $('#eq-state');
+    if (state) state.textContent = eqOn ? 'ligado' : 'desligado';
+    const wrap = document.querySelector('.eq-wrap');
+    if (wrap) wrap.classList.toggle('eq-off', !eqOn);
+  };
+  document.querySelectorAll('[data-eq-band]').forEach(slider => {
+    const paintBand = () => {
+      const i = Number(slider.dataset.eqBand);
+      const val = $('#eq-val-' + i);
+      if (val) val.textContent = (eqGains[i] > 0 ? '+' : '') + eqGains[i];
+      document.querySelectorAll('[data-eq-preset]').forEach(chip => {
+        chip.classList.remove('on');
+        chip.setAttribute('aria-checked', 'false');
+      });
+      const custom = document.querySelector('[data-eq-custom]');
+      if (custom) {
+        custom.hidden = false;
+        custom.classList.add('on');
+        custom.setAttribute('aria-checked', 'true');
+      }
+      paintEqOn();
+    };
+    slider.oninput = () => {
+      setEqBand(Number(slider.dataset.eqBand), slider.value);
+      paintBand();
+    };
+    slider.ondblclick = () => {
+      slider.value = '0';
+      setEqBand(Number(slider.dataset.eqBand), 0);
+      paintBand();
+    };
+  });
+  const eqPreampSlider = $('#eq-preamp');
+  if (eqPreampSlider) eqPreampSlider.oninput = () => {
+    eqPreamp = Math.min(6, Math.max(-12, parseInt(eqPreampSlider.value, 10) || 0));
+    eqOn = true;
+    saveEq();
+    ensureEqGraph();
+    const val = $('#eq-preamp-val');
+    if (val) val.textContent = (eqPreamp > 0 ? '+' : '') + eqPreamp + ' dB';
+    paintEqOn();
   };
 }
 
@@ -5688,6 +5866,27 @@ document.addEventListener('click', async e => {
   const playerSwitch = e.target.closest('[data-player-switch]');
   if (playerSwitch) {
     toggleExpandedOption(playerSwitch.dataset.playerSwitch);
+    renderPlayerSettings();
+    return;
+  }
+  if (e.target.closest('[data-eq-toggle]')) {
+    eqOn = !eqOn;
+    saveEq();
+    ensureEqGraph();
+    renderPlayerSettings();
+    return;
+  }
+  const eqPresetBtn = e.target.closest('[data-eq-preset]');
+  if (eqPresetBtn) {
+    setEqPreset(eqPresetBtn.dataset.eqPreset);
+    renderPlayerSettings();
+    return;
+  }
+  if (e.target.closest('[data-eq-reset]')) {
+    eqGains = EQ_BANDS.map(() => 0);
+    eqPreset = 'plano';
+    saveEq();
+    ensureEqGraph();
     renderPlayerSettings();
     return;
   }
