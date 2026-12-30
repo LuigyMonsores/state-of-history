@@ -122,11 +122,13 @@ try {
 } catch {}
 let chronoViewActive = false;  /* a tela cronológica está aberta */
 let expandedPlayerOpen = false; /* barra expandida em tela cheia (pedido de Luigy em 30/12/2026) */
+let expandedPlayerClosing = false; /* recolhendo com animação: o palco segue vivo até ela acabar */
 let expandedFullscreen = false; /* entrou de fato no fullscreen do navegador */
 /* palco = topo da cronológica OU tela expandida: letra, spectrum
    e caixa de informações são os mesmos nos dois, sempre mirando
    o painel visível (o expandido fica por cima da cronológica) */
-const stageViewActive = () => chronoViewActive || expandedPlayerOpen;
+const stageViewActive = () =>
+  chronoViewActive || expandedPlayerOpen || expandedPlayerClosing;
 const stageRoot = () => document.querySelector('#expanded-player') || document;
 let chronoQueueActive = false; /* a fila tocando é a cronológica */
 let chronoIntroToken = 0;
@@ -143,7 +145,7 @@ function clearChronoResume() {
 }
 function setChronoViewActive(on) {
   chronoViewActive = Boolean(on);
-  if (!chronoViewActive && !expandedPlayerOpen) {
+  if (!chronoViewActive && !expandedPlayerOpen && !expandedPlayerClosing) {
     if (typeof stopChronoSpectrum === 'function') stopChronoSpectrum();
     chronoLyricsToken += 1; /* busca de letra em andamento não pinta fora da tela */
   }
@@ -2057,7 +2059,7 @@ function updateChronoResumeBox(track, position = 0) {
   if (!stageViewActive() || !track) return;
   const root = stageRoot();
   const box = root.querySelector('.chrono-resume-box');
-  if (box) box.innerHTML = expandedPlayerOpen
+  if (box) box.innerHTML = expandedPlayerOpen || expandedPlayerClosing
     ? expandedInfoHTML(track) : chronoResumeBoxHTML(track, position);
   const cover = root.querySelector('.chrono-hero-cover');
   if (cover) {
@@ -3103,7 +3105,7 @@ async function load(t, opts = {}) {
   /* fila cronológica: cada faixa que entra vira o ponto de
      retomada (avanço automático incluso), na posição pedida */
   if (chronoQueueActive) { saveChronoResume(t.id, opts.startAt || 0); updateChronoResumeBox(t, opts.startAt || 0); }
-  else if (expandedPlayerOpen) updateChronoResumeBox(t, opts.startAt || 0);
+  else if (expandedPlayerOpen || expandedPlayerClosing) updateChronoResumeBox(t, opts.startAt || 0);
   else if (chronoViewActive) syncChronoLyrics(t, opts.startAt || 0);
   if (opts.startAt > 0) {
     const seekStart = () => {
@@ -3482,7 +3484,13 @@ $('#volume').oninput = e => {
    num CD rodando — a imagem do disco é a capa da música
    tocando, girando enquanto toca e parando na pausa. Vinil e
    CD são excludentes; clicar no que está ligado volta à capa
-   quadrada. As escolhas ficam guardadas só neste navegador. */
+   quadrada. As escolhas ficam guardadas só neste navegador.
+   Animações (pedido de Luigy em 30/12/2026): expandir e
+   recolher deslizam/desvanecem com os pedaços do palco entrando
+   em sequência; a letra desliza e colapsa liberando o espaço, o
+   spectrum sobe/desce desvanecendo atrás do palco e a capa
+   morfa para o disco (e de volta) com as superfícies do vinil e
+   do CD se cruzando, sem salto no ângulo do giro. */
 const EXPAND_ICON = svgIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>', 17);
 const COLLAPSE_ICON = svgIcon('<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>', 17);
 /* opções da tela cheia: letra e spectrum ligados por padrão,
@@ -3491,6 +3499,10 @@ let expandedLyricsOn = localStorage.getItem('soh-expanded-lyrics') !== '0';
 let expandedSpectrumOn = localStorage.getItem('soh-expanded-spectrum') !== '0';
 let expandedDiscMode = ['vinyl', 'cd'].includes(localStorage.getItem('soh-expanded-disc'))
   ? localStorage.getItem('soh-expanded-disc') : 'off';
+let expandedSpectrumStopTimer = 0; /* spectrum desligando: desenha até sumir */
+let expandedLyricsCenterTimer = 0; /* recentra a letra ao fim da abertura dela */
+let expandedEnterTimer = 0;
+let expandedCloseTimer = 0;
 const EXPANDED_OPTION_ICONS = {
   lyrics: svgIcon('<path d="M4 6h16"/><path d="M4 11h16"/><path d="M4 16h10"/>', 15),
   spectrum: svgIcon('<path d="M4 20v-6"/><path d="M9 20V8"/><path d="M14 20v-9"/><path d="M19 20V5"/>', 15),
@@ -3511,6 +3523,20 @@ function syncExpandedDiscSpin() {
   const playing = [audio, reserveAudio].some(el => !el.paused && !el.ended && el.src);
   overlay.classList.toggle('disc-paused', !playing);
 }
+/* ângulo atual do giro do disco, para trocar vinil↔CD (velocidade
+   diferente) ou voltar à capa quadrada sem o disco dar um salto */
+function expandedDiscAngle(overlay) {
+  const wrap = overlay && overlay.querySelector('.chrono-hero-cover');
+  if (!wrap) return 0;
+  const transform = getComputedStyle(wrap).transform || '';
+  const parts = transform.match(/matrix(?:3d)?\(([^)]+)\)/);
+  if (!parts) return 0;
+  const values = parts[1].split(',').map(Number);
+  const a = values[0], b = values[1];
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  const angle = Math.atan2(b, a) * 180 / Math.PI;
+  return (angle + 360) % 360;
+}
 function applyExpandedOptions() {
   const overlay = document.querySelector('#expanded-player');
   if (!overlay) return;
@@ -3518,10 +3544,17 @@ function applyExpandedOptions() {
   overlay.classList.toggle('hide-spectrum', !expandedSpectrumOn);
   overlay.classList.toggle('disc-vinyl', expandedDiscMode === 'vinyl');
   overlay.classList.toggle('disc-cd', expandedDiscMode === 'cd');
+  /* sem display:none/hidden: quem esconde é a transição no CSS
+     (letra colapsando, spectrum desvanecendo); inert/aria-hidden
+     tiram o painel escondido do teclado e do leitor de tela */
   const lyrics = overlay.querySelector('.chrono-lyrics');
-  if (lyrics) lyrics.hidden = !expandedLyricsOn;
+  if (lyrics) {
+    lyrics.hidden = false;
+    lyrics.inert = !expandedLyricsOn;
+    lyrics.setAttribute('aria-hidden', String(!expandedLyricsOn));
+  }
   const canvas = overlay.querySelector('.chrono-spectrum');
-  if (canvas) canvas.hidden = !expandedSpectrumOn;
+  if (canvas) canvas.hidden = false;
   overlay.querySelectorAll('[data-expanded-option]').forEach(btn => {
     const on = btn.dataset.expandedOption === 'lyrics' ? expandedLyricsOn
       : btn.dataset.expandedOption === 'spectrum' ? expandedSpectrumOn
@@ -3536,22 +3569,80 @@ function applyExpandedOptions() {
   syncExpandedDiscSpin();
 }
 function toggleExpandedOption(option) {
+  const overlay = document.querySelector('#expanded-player');
+  /* a animação de entrada não pode segurar letra/spectrum/capa
+     no estado dela enquanto a pessoa já está mexendo nas opções */
+  if (overlay) overlay.classList.remove('entering');
   if (option === 'lyrics') {
     expandedLyricsOn = !expandedLyricsOn;
     localStorage.setItem('soh-expanded-lyrics', expandedLyricsOn ? '1' : '0');
     applyExpandedOptions();
-    /* reapareceu: centra de novo na linha do momento */
-    if (expandedLyricsOn) updateChronoLyricsPosition(true);
+    clearTimeout(expandedLyricsCenterTimer);
+    /* reapareceu: centra de novo na linha do momento, já e ao
+       fim da abertura do painel (no celular a altura muda junto) */
+    if (expandedLyricsOn) {
+      updateChronoLyricsPosition(true);
+      expandedLyricsCenterTimer = setTimeout(() => {
+        expandedLyricsCenterTimer = 0;
+        if (expandedPlayerOpen && expandedLyricsOn)
+          updateChronoLyricsPosition(true);
+      }, 460);
+    }
   } else if (option === 'spectrum') {
     expandedSpectrumOn = !expandedSpectrumOn;
     localStorage.setItem('soh-expanded-spectrum', expandedSpectrumOn ? '1' : '0');
     applyExpandedOptions();
-    if (expandedSpectrumOn) startChronoSpectrum();
-    else stopChronoSpectrum();
+    clearTimeout(expandedSpectrumStopTimer);
+    expandedSpectrumStopTimer = 0;
+    if (expandedSpectrumOn) {
+      startChronoSpectrum();
+    } else {
+      /* segue desenhando enquanto desvanece; só para depois */
+      expandedSpectrumStopTimer = setTimeout(() => {
+        expandedSpectrumStopTimer = 0;
+        if (expandedPlayerOpen && !expandedSpectrumOn)
+          stopChronoSpectrum();
+      }, 460);
+    }
   } else if (option === 'vinyl' || option === 'cd') {
+    const previousMode = expandedDiscMode;
+    const angle = previousMode === 'off' ? 0 : expandedDiscAngle(overlay);
     expandedDiscMode = expandedDiscMode === option ? 'off' : option;
     localStorage.setItem('soh-expanded-disc', expandedDiscMode);
     applyExpandedOptions();
+    if (!overlay) return;
+    const wrap = overlay.querySelector('.chrono-hero-cover');
+    const cover = overlay.querySelector('.chrono-hero-cover .cover');
+    /* pulso curto da capa enquanto ela morfa de forma */
+    if (cover) {
+      cover.classList.remove('disc-changing');
+      void cover.offsetWidth;
+      cover.classList.add('disc-changing');
+      cover.addEventListener('animationend',
+        () => cover.classList.remove('disc-changing'), { once: true });
+    }
+    if (!wrap) return;
+    if (previousMode !== 'off' && expandedDiscMode !== 'off') {
+      /* vinil↔CD: reinicia o giro já no ângulo em que estava,
+         com a velocidade nova, sem salto */
+      const duration = expandedDiscMode === 'cd' ? 7 : 10;
+      wrap.classList.add('disc-restart');
+      wrap.style.animationDelay = `${-(angle / 360) * duration}s`;
+      void wrap.offsetWidth;
+      wrap.classList.remove('disc-restart');
+    } else if (previousMode !== 'off' && expandedDiscMode === 'off'
+      && wrap.animate) {
+      /* disco → capa quadrada: gira de volta até alinhar,
+         pelo caminho mais curto, enquanto os cantos voltam */
+      wrap.style.animationDelay = '';
+      const target = angle > 180 ? 360 : 0;
+      wrap.animate([
+        { transform: `rotate(${angle}deg)` },
+        { transform: `rotate(${target}deg)` },
+      ], { duration: 560, easing: 'cubic-bezier(.22,.61,.21,1)' });
+    } else {
+      wrap.style.animationDelay = '';
+    }
   }
 }
 for (const el of [audio, reserveAudio]) {
@@ -3568,14 +3659,42 @@ function paintExpandButton() {
     ? 'Recolher a barra de reprodução' : 'Expandir a barra de reprodução');
   btn.setAttribute('aria-expanded', String(expandedPlayerOpen));
 }
+function requestExpandedFullscreen(overlay) {
+  /* tela cheia de verdade quando o navegador deixa; sem ela, o
+     overlay já cobre a janela inteira do mesmo jeito */
+  try {
+    const p = overlay.requestFullscreen && overlay.requestFullscreen();
+    if (p && p.catch) p.catch(() => {});
+  } catch {}
+}
 function openExpandedPlayer() {
   if (expandedPlayerOpen) return;
+  /* clicou de novo no meio do recolhimento: cancela a saída e a
+     tela volta deslizando, sem duplicar palco nem barra */
+  if (expandedPlayerClosing) {
+    const overlay = document.querySelector('#expanded-player');
+    if (overlay) {
+      clearTimeout(expandedCloseTimer);
+      expandedCloseTimer = 0;
+      expandedPlayerClosing = false;
+      expandedPlayerOpen = true;
+      overlay.classList.remove('leaving');
+      paintExpandButton();
+      overlay.querySelector('.expanded-close')
+        .focus({ preventScroll: true });
+      if (!document.fullscreenElement)
+        requestExpandedFullscreen(overlay);
+      return;
+    }
+    expandedPlayerClosing = false;
+  }
   const track = currentId ? byId(currentId) : null;
   if (!track || !audio.src) return; /* nada tocando: não expande */
   expandedPlayerOpen = true;
   const [coverName, coverCat] = chronoOriginCover(track);
   const overlay = document.createElement('div');
   overlay.id = 'expanded-player';
+  overlay.className = 'entering pre-enter';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-label', `Tocando agora: ${track.title}`);
@@ -3604,18 +3723,47 @@ function openExpandedPlayer() {
   bindChronoLyrics();
   syncChronoLyrics(track, audio.currentTime || 0);
   overlay.querySelector('.expanded-close').focus({ preventScroll: true });
-  /* tela cheia de verdade quando o navegador deixa; sem ela, o
-     overlay já cobre a janela inteira do mesmo jeito */
-  try {
-    const p = overlay.requestFullscreen && overlay.requestFullscreen();
-    if (p && p.catch) p.catch(() => {});
-  } catch {}
+  /* nasce deslocado/transparente (.pre-enter) e no quadro
+     seguinte desliza para o lugar; os pedaços do palco entram
+     em sequência pelas animações de .entering */
+  const revealExpanded = () => overlay.classList.remove('pre-enter');
+  requestAnimationFrame(() => requestAnimationFrame(revealExpanded));
+  setTimeout(revealExpanded, 90); /* rAF atrasado não prende a tela invisível */
+  clearTimeout(expandedEnterTimer);
+  expandedEnterTimer = setTimeout(() => {
+    expandedEnterTimer = 0;
+    overlay.classList.remove('entering');
+  }, 760);
+  requestExpandedFullscreen(overlay);
 }
 function closeExpandedPlayer() {
-  if (!expandedPlayerOpen) return;
+  if (!expandedPlayerOpen || expandedPlayerClosing) return;
   expandedPlayerOpen = false;
+  expandedPlayerClosing = true;
   const wasFullscreen = expandedFullscreen;
   expandedFullscreen = false;
+  const overlay = document.querySelector('#expanded-player');
+  paintExpandButton();
+  if (wasFullscreen && document.fullscreenElement)
+    document.exitFullscreen().catch(() => {});
+  if (!overlay) { finishCloseExpandedPlayer(); return; }
+  /* recolhe deslizando/desvanecendo; barra, spectrum e letra só
+     são desmontados/restaurados quando a animação acaba */
+  clearTimeout(expandedEnterTimer);
+  expandedEnterTimer = 0;
+  overlay.classList.remove('entering', 'pre-enter');
+  void overlay.offsetWidth;
+  overlay.classList.add('leaving');
+  clearTimeout(expandedCloseTimer);
+  expandedCloseTimer = setTimeout(finishCloseExpandedPlayer, 400);
+}
+function finishCloseExpandedPlayer() {
+  expandedCloseTimer = 0;
+  expandedPlayerClosing = false;
+  clearTimeout(expandedSpectrumStopTimer);
+  expandedSpectrumStopTimer = 0;
+  clearTimeout(expandedLyricsCenterTimer);
+  expandedLyricsCenterTimer = 0;
   stopChronoSpectrum();
   chronoLyricsToken += 1; /* busca em andamento não pinta no painel que fechou */
   const overlay = document.querySelector('#expanded-player');
@@ -3624,8 +3772,6 @@ function closeExpandedPlayer() {
   if (player) document.body.insertBefore(player, $('#modal'));
   if (overlay) overlay.remove();
   paintExpandButton();
-  if (wasFullscreen && document.fullscreenElement)
-    document.exitFullscreen().catch(() => {});
   if (chronoViewActive) {
     /* de volta à cronológica: spectrum e letra no painel dela,
        caixa no ponto da jornada (ou na faixa dela tocando) */
