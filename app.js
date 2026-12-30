@@ -2078,8 +2078,28 @@ function updateChronoResumeBox(track, position = 0) {
   if (!stageViewActive() || !track) return;
   const root = stageRoot();
   const box = root.querySelector('.chrono-resume-box');
-  if (box) box.innerHTML = expandedPlayerOpen || expandedPlayerClosing
-    ? expandedInfoHTML(track) : chronoResumeBoxHTML(track, position);
+  if (box) {
+    /* pequena animação ao mudar de música na tela cheia
+       (pedido de Luigy em 30/12/2026): capa, informações e
+       letra entram deslizando; só quando a faixa muda de
+       verdade, não a cada atualização da caixa */
+    const overlay = document.querySelector('#expanded-player');
+    const changed = expandedPlayerOpen && overlay
+      && box.dataset.trackId && box.dataset.trackId !== track.id;
+    box.dataset.trackId = track.id;
+    box.innerHTML = expandedPlayerOpen || expandedPlayerClosing
+      ? expandedInfoHTML(track) : chronoResumeBoxHTML(track, position);
+    if (changed) {
+      overlay.classList.remove('track-changing');
+      void overlay.offsetWidth;
+      overlay.classList.add('track-changing');
+      clearTimeout(expandedTrackChangeTimer);
+      expandedTrackChangeTimer = setTimeout(() => {
+        expandedTrackChangeTimer = 0;
+        overlay.classList.remove('track-changing');
+      }, 620);
+    }
+  }
   const cover = root.querySelector('.chrono-hero-cover');
   if (cover) {
     const [coverName, coverCat] = chronoOriginCover(track);
@@ -2318,6 +2338,16 @@ function renderChronoLyrics() {
   body.dataset.lyricsRendered = `${chronoLyricsState.trackId}:${status}`;
   body.dataset.lyricsStatus = status;
   panel.dataset.lyricsStatus = status;
+  /* sem letra na tela cheia (pedido de Luigy em 30/12/2026): o
+     painel some e as informações centram no palco; quando a
+     próxima faixa tem letra, o painel volta sozinho */
+  const overlay = panel.closest('#expanded-player');
+  if (overlay) {
+    const noLyrics = ['miss', 'error', 'instrumental'].includes(status);
+    overlay.classList.toggle('no-lyrics', noLyrics);
+    panel.inert = noLyrics || !expandedLyricsOn;
+    panel.setAttribute('aria-hidden', String(noLyrics || !expandedLyricsOn));
+  }
   chronoLyricsState.active = -1;
   updateChronoLyricsPosition(true);
 }
@@ -2517,8 +2547,13 @@ async function updateChronoSpectrumColor(track) {
   const key = coverKey(coverCat, coverName);
   const token = ++chronoSpecColorToken;
   const apply = color => {
-    if (token === chronoSpecColorToken)
-      chronoSpecColorTarget = color ? { ...color } : { ...CHRONO_SPEC_RED };
+    if (token !== chronoSpecColorToken) return;
+    chronoSpecColorTarget = color ? { ...color } : { ...CHRONO_SPEC_RED };
+    /* o fundo desfocado do reprodutor tinge junto, na cor do
+       álbum (pedido de Luigy em 30/12/2026) */
+    const overlay = document.querySelector('#expanded-player');
+    if (overlay) overlay.style.setProperty('--expanded-tint',
+      chronoSpecRgba(chronoSpecColorTarget, 1));
   };
   if (chronoSpecColorCache.has(key)) { apply(chronoSpecColorCache.get(key)); return; }
   let color = null;
@@ -2946,6 +2981,42 @@ reserveAudio.preload = 'auto'; reserveAudio.hidden = true;
 document.body.appendChild(reserveAudio);
 let inactiveAudio = reserveAudio; /* o elemento que não está tocando agora */
 let queue = [], qi = -1, currentList = tracks, shuffleOn = false, repeatOn = 0, currentId = null;
+/* histórico real do que tocou (correção de Luigy em 30/12/2026):
+   no aleatório, "anterior" volta para a faixa que tocou antes de
+   verdade — não para a anterior da fila — e "próxima" refaz o
+   caminho de volta antes de sortear outra. Cada entrada guarda a
+   fila da época, para voltar também ao contexto dela. */
+let playHistory = [], playHistoryPos = -1;
+function recordPlayHistory(t) {
+  const entry = { id: t.id, queue, qi, queueRespectBubbles, chronoQueueActive };
+  const cur = playHistory[playHistoryPos];
+  if (cur && cur.id === t.id) { playHistory[playHistoryPos] = entry; return; }
+  playHistory = playHistory.slice(0, playHistoryPos + 1);
+  playHistory.push(entry);
+  if (playHistory.length > 200)
+    playHistory.splice(0, playHistory.length - 200);
+  playHistoryPos = playHistory.length - 1;
+}
+function navigatePlayHistory(dir) {
+  while (playHistoryPos + dir >= 0
+    && playHistoryPos + dir < playHistory.length) {
+    playHistoryPos += dir;
+    const entry = playHistory[playHistoryPos];
+    const t = byId(entry.id);
+    if (!t || !hasSource(t)) continue; /* arquivo sumiu: pula */
+    queue = entry.queue;
+    qi = entry.qi;
+    queueRespectBubbles = entry.queueRespectBubbles;
+    chronoQueueActive = entry.chronoQueueActive;
+    if (!queue[qi] || queue[qi].id !== t.id) {
+      qi = queue.findIndex(x => x.id === t.id);
+      if (qi < 0) { queue = [t, ...queue]; qi = 0; }
+    }
+    transitionToTrack(t, { manual: true, historyNav: dir });
+    return true;
+  }
+  return false;
+}
 let queueRespectBubbles = true; /* fila de álbum/extras pula bolha desligada; playlist não */
 let baseVolume = Math.min(1, Math.max(0, (parseInt($('#volume').value, 10) || 90) / 100));
 const fadeTimers = new Map();
@@ -3052,6 +3123,12 @@ function nextQueueIndex(d = 1) {
 function step(d, opts = {}) {
   cancelShuffleRoulette(); /* próxima/anterior (ou fim da faixa) vence a roleta */
   if (!queue.length) return;
+  /* aleatório: anterior/próxima seguem o histórico real do que
+     tocou; só sorteia de novo quando o caminho de volta acaba */
+  if (shuffleOn && d < 0 && playHistoryPos > 0
+    && navigatePlayHistory(-1)) return;
+  if (shuffleOn && d > 0 && playHistoryPos < playHistory.length - 1
+    && navigatePlayHistory(1)) return;
   const idx = nextQueueIndex(d);
   if (idx < 0) return;
   qi = idx;
@@ -3127,6 +3204,12 @@ async function load(t, opts = {}) {
   }
   target.dataset.trackId = t.id;
   currentId = t.id; audio = target;
+  if (!opts.historyNav) recordPlayHistory(t);
+  else if (playHistory[playHistoryPos]
+    && playHistory[playHistoryPos].id === t.id)
+    playHistory[playHistoryPos] = {
+      id: t.id, queue, qi, queueRespectBubbles, chronoQueueActive,
+    };
   /* fila cronológica: cada faixa que entra vira o ponto de
      retomada (avanço automático incluso), na posição pedida */
   if (chronoQueueActive) { saveChronoResume(t.id, opts.startAt || 0); updateChronoResumeBox(t, opts.startAt || 0); }
@@ -3538,25 +3621,50 @@ let expandedLyricsLayout = EXPANDED_LYRICS_LAYOUTS
 const expandedLyricsLayoutLabel = () =>
   (EXPANDED_LYRICS_LAYOUTS.find(l => l.id === expandedLyricsLayout)
     || EXPANDED_LYRICS_LAYOUTS[0]).label;
+/* ocultar capa, título ou informações na tela cheia (pedido de
+   Luigy em 30/12/2026), cada um pelo seu botão ali mesmo */
+let expandedCoverOn = localStorage.getItem('soh-expanded-cover') !== '0';
+let expandedTitleOn = localStorage.getItem('soh-expanded-title') !== '0';
+let expandedInfoOn = localStorage.getItem('soh-expanded-info') !== '0';
+/* onde as informações ficam em relação à foto (pedido de Luigy
+   em 30/12/2026): ao lado (padrão), embaixo pequena, em cima ou
+   à esquerda da capa */
+const EXPANDED_INFO_POSITIONS = ['side', 'below', 'above', 'left'];
+let expandedInfoPos = EXPANDED_INFO_POSITIONS
+  .includes(localStorage.getItem('soh-expanded-info-pos'))
+  ? localStorage.getItem('soh-expanded-info-pos') : 'side';
 let expandedSpectrumStopTimer = 0; /* spectrum desligando: desenha até sumir */
 let expandedLyricsCenterTimer = 0; /* recentra a letra ao fim da abertura dela */
 let expandedEnterTimer = 0;
+let expandedTrackChangeTimer = 0;
 let expandedCloseTimer = 0;
 const EXPANDED_OPTION_ICONS = {
   lyrics: svgIcon('<path d="M4 6h16"/><path d="M4 11h16"/><path d="M4 16h10"/>', 15),
   layout: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><path d="M17 9h1"/><path d="M17 13h1"/>', 15),
+  cover: svgIcon('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/>', 15),
+  title: svgIcon('<path d="M5 6V4h14v2"/><path d="M12 4v16"/><path d="M9 20h6"/>', 15),
+  info: svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/>', 15),
   spectrum: svgIcon('<path d="M4 20v-6"/><path d="M9 20V8"/><path d="M14 20v-9"/><path d="M19 20V5"/>', 15),
   vinyl: svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>', 15),
   cd: svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>', 15),
 };
-const expandedOptionsHTML = () => `
-    <div class="expanded-options" role="group" aria-label="Opções da tela cheia">
-      <button type="button" class="expanded-option" data-expanded-option="lyrics" aria-pressed="${expandedLyricsOn}" title="${expandedLyricsOn ? 'Ocultar a letra' : 'Mostrar a letra'}">${EXPANDED_OPTION_ICONS.lyrics}<span>Letra</span></button>
-      <button type="button" class="expanded-option" data-expanded-option="lyrics-layout" title="Mudar o layout da letra">${EXPANDED_OPTION_ICONS.layout}<span class="expanded-option-label">Layout: ${expandedLyricsLayoutLabel()}</span></button>
-      <button type="button" class="expanded-option" data-expanded-option="spectrum" aria-pressed="${expandedSpectrumOn}" title="${expandedSpectrumOn ? 'Desligar o spectrum' : 'Ligar o spectrum'}">${EXPANDED_OPTION_ICONS.spectrum}<span>Spectrum</span></button>
-      <button type="button" class="expanded-option" data-expanded-option="vinyl" aria-pressed="${expandedDiscMode === 'vinyl'}" title="Vinil rodando com a capa da música">${EXPANDED_OPTION_ICONS.vinyl}<span>Vinil</span></button>
-      <button type="button" class="expanded-option" data-expanded-option="cd" aria-pressed="${expandedDiscMode === 'cd'}" title="CD rodando com a capa da música">${EXPANDED_OPTION_ICONS.cd}<span>CD</span></button>
-    </div>`;
+/* para não poluir a interface (pedido de Luigy em 30/12/2026):
+   no reprodutor fica só o atalho para as Configurações, e as
+   opções dele moram na aba Reprodutor de lá */
+const expandedSettingsButtonHTML = () => `
+    <button type="button" class="expanded-settings-btn" data-expanded-settings
+      title="Configurações do reprodutor" aria-label="Abrir as configurações do reprodutor">${svgIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>', 18)}</button>`;
+function openExpandedSettings() {
+  const overlay = document.querySelector('#expanded-player');
+  const modal = $('#modal');
+  /* o modal entra dentro da tela cheia: fora dela, em fullscreen
+     de verdade, ele nem apareceria; as opções valem na hora,
+     atrás dele, sem recolher o reprodutor */
+  if (overlay && modal.parentElement !== overlay) overlay.appendChild(modal);
+  openSettings('', 'player');
+  const closeBtn = modal.querySelector('[data-close]');
+  if (closeBtn) closeBtn.focus({ preventScroll: true });
+}
 /* disco gira só enquanto a música toca; pausou, parou */
 function syncExpandedDiscSpin() {
   const overlay = document.querySelector('#expanded-player');
@@ -3586,6 +3694,11 @@ function applyExpandedOptions() {
     overlay.classList.toggle(`lyrics-layout-${id}`,
       expandedLyricsLayout === id);
   overlay.dataset.lyricsLayout = expandedLyricsLayout;
+  overlay.classList.toggle('hide-cover', !expandedCoverOn);
+  overlay.classList.toggle('hide-title', !expandedTitleOn);
+  overlay.classList.toggle('hide-info', !expandedInfoOn);
+  for (const pos of EXPANDED_INFO_POSITIONS)
+    overlay.classList.toggle(`info-pos-${pos}`, expandedInfoPos === pos);
   overlay.classList.toggle('hide-spectrum', !expandedSpectrumOn);
   overlay.classList.toggle('disc-vinyl', expandedDiscMode === 'vinyl');
   overlay.classList.toggle('disc-cd', expandedDiscMode === 'cd');
@@ -3595,31 +3708,13 @@ function applyExpandedOptions() {
   const lyrics = overlay.querySelector('.chrono-lyrics');
   if (lyrics) {
     lyrics.hidden = false;
-    lyrics.inert = !expandedLyricsOn;
-    lyrics.setAttribute('aria-hidden', String(!expandedLyricsOn));
+    const lyricsGone = !expandedLyricsOn
+      || overlay.classList.contains('no-lyrics');
+    lyrics.inert = lyricsGone;
+    lyrics.setAttribute('aria-hidden', String(lyricsGone));
   }
   const canvas = overlay.querySelector('.chrono-spectrum');
   if (canvas) canvas.hidden = false;
-  overlay.querySelectorAll('[data-expanded-option]').forEach(btn => {
-    const on = btn.dataset.expandedOption === 'lyrics' ? expandedLyricsOn
-      : btn.dataset.expandedOption === 'lyrics-layout' ? expandedLyricsOn
-      : btn.dataset.expandedOption === 'spectrum' ? expandedSpectrumOn
-      : expandedDiscMode === btn.dataset.expandedOption;
-    btn.classList.toggle('on', on);
-    if (btn.dataset.expandedOption === 'lyrics-layout') {
-      btn.removeAttribute('aria-pressed');
-      btn.setAttribute('aria-label',
-        `Layout da letra: ${expandedLyricsLayoutLabel()}. Mudar o layout`);
-      const label = btn.querySelector('.expanded-option-label');
-      if (label) label.textContent = `Layout: ${expandedLyricsLayoutLabel()}`;
-    } else {
-      btn.setAttribute('aria-pressed', String(on));
-    }
-    if (btn.dataset.expandedOption === 'lyrics')
-      btn.title = on ? 'Ocultar a letra' : 'Mostrar a letra';
-    if (btn.dataset.expandedOption === 'spectrum')
-      btn.title = on ? 'Desligar o spectrum' : 'Ligar o spectrum';
-  });
   syncExpandedDiscSpin();
 }
 function toggleExpandedOption(option) {
@@ -3662,6 +3757,18 @@ function toggleExpandedOption(option) {
       if (expandedPlayerOpen && expandedLyricsOn)
         updateChronoLyricsPosition(true);
     }, 460);
+  } else if (option === 'cover' || option === 'title' || option === 'info') {
+    if (option === 'cover') {
+      expandedCoverOn = !expandedCoverOn;
+      localStorage.setItem('soh-expanded-cover', expandedCoverOn ? '1' : '0');
+    } else if (option === 'title') {
+      expandedTitleOn = !expandedTitleOn;
+      localStorage.setItem('soh-expanded-title', expandedTitleOn ? '1' : '0');
+    } else {
+      expandedInfoOn = !expandedInfoOn;
+      localStorage.setItem('soh-expanded-info', expandedInfoOn ? '1' : '0');
+    }
+    applyExpandedOptions();
   } else if (option === 'spectrum') {
     expandedSpectrumOn = !expandedSpectrumOn;
     localStorage.setItem('soh-expanded-spectrum', expandedSpectrumOn ? '1' : '0');
@@ -3669,7 +3776,7 @@ function toggleExpandedOption(option) {
     clearTimeout(expandedSpectrumStopTimer);
     expandedSpectrumStopTimer = 0;
     if (expandedSpectrumOn) {
-      startChronoSpectrum();
+      if (expandedPlayerOpen) startChronoSpectrum();
     } else {
       /* segue desenhando enquanto desvanece; só para depois */
       expandedSpectrumStopTimer = setTimeout(() => {
@@ -3774,23 +3881,24 @@ function openExpandedPlayer() {
   overlay.setAttribute('aria-label', `Tocando agora: ${track.title}`);
   overlay.innerHTML = `
     <button class="expanded-close" type="button" aria-label="Fechar" title="Fechar">✕</button>
-    ${expandedOptionsHTML()}
+    ${expandedSettingsButtonHTML()}
     <section class="chrono-hero expanded-stage">
       <canvas class="chrono-spectrum" aria-hidden="true"></canvas>
       <div class="chrono-hero-cover">${coverHTML(coverName, '', coverCat)}</div>
       <div class="chrono-hero-text">
-        <div class="chrono-resume-box">${expandedInfoHTML(track)}</div>
+        <div class="chrono-resume-box" data-track-id="${esc(track.id)}">${expandedInfoHTML(track)}</div>
       </div>
       <aside class="chrono-lyrics" aria-label="Letra sincronizada">${chronoLyricsPanelHTML()}</aside>
     </section>`;
+  overlay.style.setProperty('--expanded-tint',
+    chronoSpecRgba(chronoSpecColorTarget, 1));
   document.body.appendChild(overlay);
   /* a barra de verdade entra na tela expandida, embaixo do palco */
   overlay.appendChild($('#player'));
   paintExpandButton();
   overlay.querySelector('.expanded-close').onclick = () => closeExpandedPlayer();
-  overlay.querySelectorAll('[data-expanded-option]').forEach(btn => {
-    btn.onclick = () => toggleExpandedOption(btn.dataset.expandedOption);
-  });
+  overlay.querySelector('[data-expanded-settings]').onclick =
+    () => openExpandedSettings();
   hydrateCovers(overlay);
   applyExpandedOptions();
   if (expandedSpectrumOn) startChronoSpectrum();
@@ -3841,10 +3949,22 @@ function finishCloseExpandedPlayer() {
   stopChronoSpectrum();
   chronoLyricsToken += 1; /* busca em andamento não pinta no painel que fechou */
   const overlay = document.querySelector('#expanded-player');
+  /* modal das Configurações aberto dentro da tela cheia volta
+     para o corpo da página antes de o palco sumir; se o Esc do
+     fullscreen recolheu o reprodutor com ele aberto, as
+     Configurações reabrem aqui fora, na aba Reprodutor */
+  const modal = $('#modal');
+  const reopenSettings = Boolean(overlay && modal
+    && modal.parentElement === overlay && !modal.hidden);
+  if (modal && overlay && modal.parentElement === overlay) {
+    modal.hidden = true;
+    document.body.appendChild(modal);
+  }
   /* a barra volta ao lugar dela no corpo da página, antes das janelas */
   const player = $('#player');
   if (player) document.body.insertBefore(player, $('#modal'));
   if (overlay) overlay.remove();
+  if (reopenSettings) openSettings('', 'player');
   paintExpandButton();
   if (chronoViewActive) {
     /* de volta à cronológica: spectrum e letra no painel dela,
@@ -4495,6 +4615,7 @@ function openSettings(prefill = '', tab = 'tracks') {
       <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">${ICON.film} Videoclipes</button>
       <button class="set-tab ${setTab === 'photos' ? 'on' : ''}" data-settab="photos" role="tab" aria-selected="${setTab === 'photos'}">${ICON.image} Fotos</button>
       <button class="set-tab ${setTab === 'general' ? 'on' : ''}" data-settab="general" role="tab" aria-selected="${setTab === 'general'}">${ICON.sliders} Configurações</button>
+      <button class="set-tab ${setTab === 'player' ? 'on' : ''}" data-settab="player" role="tab" aria-selected="${setTab === 'player'}">${ICON.play} Reprodutor</button>
       <button class="set-tab ${setTab === 'account' ? 'on' : ''}" data-settab="account" role="tab" aria-selected="${setTab === 'account'}">${ICON.user} Conta</button>
     </div>
     <div id="set-body"></div></div>`;
@@ -4509,6 +4630,7 @@ function renderSettingsTab() {
   if (setTab === 'videos') renderVideoSettings();
   else if (setTab === 'photos') renderPhotoSettings();
   else if (setTab === 'general') renderGeneralSettings();
+  else if (setTab === 'player') renderPlayerSettings();
   else if (setTab === 'account') renderAccountSettings();
   else renderTrackSettings();
 }
@@ -4579,6 +4701,58 @@ function renderGeneralSettings() {
   if (uiSlider) uiSlider.oninput = e => setUiScale(parseInt(e.target.value, 10) || 100);
   const uiMinus = $('#ui-scale-minus'); if (uiMinus) uiMinus.onclick = () => setUiScale(uiScale - 5);
   const uiPlus = $('#ui-scale-plus'); if (uiPlus) uiPlus.onclick = () => setUiScale(uiScale + 5);
+}
+
+/* --- aba Reprodutor: opções da tela cheia (pedido de Luigy em
+   30/12/2026, para não poluir a interface do reprodutor — lá
+   fica só o atalho para cá). Valem na hora, inclusive com o
+   reprodutor aberto atrás desta janela. --- */
+function renderPlayerSettings() {
+  const switchRow = (option, label, on) => `
+    <p class="sync-row"><span class="sync-label">${label}</span><button class="switch ${on ? 'on' : ''}" data-player-switch="${option}" role="switch" aria-checked="${on}" aria-label="${label}"><span class="switch-knob"></span></button><span class="sync-state">${on ? 'ligado' : 'desligado'}</span></p>`;
+  const layoutOpt = (value, title, desc) => `
+    <button class="pos-option ${expandedLyricsLayout === value ? 'on' : ''}" data-player-layout="${value}" role="radio" aria-checked="${expandedLyricsLayout === value}">
+      <span class="pos-dot" aria-hidden="true"></span>
+      <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
+    </button>`;
+  const infoPosOpt = (value, title, desc) => `
+    <button class="pos-option ${expandedInfoPos === value ? 'on' : ''}" data-player-infopos="${value}" role="radio" aria-checked="${expandedInfoPos === value}">
+      <span class="pos-dot" aria-hidden="true"></span>
+      <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
+    </button>`;
+  const discOpt = (value, title, desc) => `
+    <button class="pos-option ${expandedDiscMode === value ? 'on' : ''}" data-player-disc="${value}" role="radio" aria-checked="${expandedDiscMode === value}">
+      <span class="pos-dot" aria-hidden="true"></span>
+      <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
+    </button>`;
+  $('#set-body').innerHTML = `
+    <h3 class="stats-title">Letra</h3>
+    ${switchRow('lyrics', 'Mostrar a letra sincronizada', expandedLyricsOn)}
+    <h3 class="stats-title">Layout da letra</h3>
+    <div class="pos-options" role="radiogroup" aria-label="Layout da letra">
+      ${layoutOpt('classico', 'Clássico', 'Painel à direita, linha atual em destaque rolando junto.')}
+      ${layoutOpt('karaoke', 'Karaokê', 'Centralizada e grande, num painel mais largo.')}
+      ${layoutOpt('atual', 'Só a linha atual', 'Só a linha do momento, bem grande no meio do painel.')}
+    </div>
+    <h3 class="stats-title">Palco</h3>
+    ${switchRow('cover', 'Mostrar a capa', expandedCoverOn)}
+    ${switchRow('title', 'Mostrar o título', expandedTitleOn)}
+    ${switchRow('info', 'Mostrar as informações (ano, álbum, composição e produtor)', expandedInfoOn)}
+    ${switchRow('spectrum', 'Audio spectrum atrás do palco', expandedSpectrumOn)}
+    <h3 class="stats-title">Posição das informações</h3>
+    <div class="pos-options" role="radiogroup" aria-label="Posição das informações em relação à foto">
+      ${infoPosOpt('side', 'Ao lado da foto', 'À direita da capa, como sempre.')}
+      ${infoPosOpt('below', 'Embaixo, pequena', 'Embaixo da capa e da letra, em tamanho menor.')}
+      ${infoPosOpt('above', 'Em cima', 'Acima da capa, centrada no palco.')}
+      ${infoPosOpt('left', 'À esquerda da foto', 'À esquerda da capa, alinhada para ela.')}
+    </div>
+    <h3 class="stats-title">Visualização da capa</h3>
+    <div class="pos-options" role="radiogroup" aria-label="Visualização da capa">
+      ${discOpt('off', 'Capa quadrada', 'A capa do álbum, como sempre.')}
+      ${discOpt('vinyl', 'Vinil rodando', 'A capa vira o selo de um vinil girando enquanto toca.')}
+      ${discOpt('cd', 'CD rodando', 'A capa vira um CD girando enquanto toca.')}
+    </div>
+`;
 }
 
 /* instalar como app: mora na aba Conta (pedido de Luigy em
@@ -5321,6 +5495,45 @@ document.addEventListener('click', async e => {
     renderGeneralSettings();
     return;
   }
+  const playerSwitch = e.target.closest('[data-player-switch]');
+  if (playerSwitch) {
+    toggleExpandedOption(playerSwitch.dataset.playerSwitch);
+    renderPlayerSettings();
+    return;
+  }
+  const playerLayout = e.target.closest('[data-player-layout]');
+  if (playerLayout) {
+    expandedLyricsLayout = EXPANDED_LYRICS_LAYOUTS
+      .some(l => l.id === playerLayout.dataset.playerLayout)
+      ? playerLayout.dataset.playerLayout : 'classico';
+    localStorage.setItem('soh-expanded-lyrics-layout', expandedLyricsLayout);
+    if (!expandedLyricsOn) {
+      expandedLyricsOn = true;
+      localStorage.setItem('soh-expanded-lyrics', '1');
+    }
+    applyExpandedOptions();
+    updateChronoLyricsPosition(true);
+    renderPlayerSettings();
+    return;
+  }
+  const playerInfoPos = e.target.closest('[data-player-infopos]');
+  if (playerInfoPos) {
+    expandedInfoPos = EXPANDED_INFO_POSITIONS
+      .includes(playerInfoPos.dataset.playerInfopos)
+      ? playerInfoPos.dataset.playerInfopos : 'side';
+    localStorage.setItem('soh-expanded-info-pos', expandedInfoPos);
+    applyExpandedOptions();
+    renderPlayerSettings();
+    return;
+  }
+  const playerDisc = e.target.closest('[data-player-disc]');
+  if (playerDisc) {
+    const target = playerDisc.dataset.playerDisc;
+    if (target !== expandedDiscMode)
+      toggleExpandedOption(target === 'off' ? expandedDiscMode : target);
+    renderPlayerSettings();
+    return;
+  }
   const photocat = e.target.closest('[data-photocat]');
   if (photocat) { photoCat = photocat.dataset.photocat; renderPhotoSettings(); return; }
   if (e.target.closest('[data-syncbg]')) {
@@ -5844,6 +6057,7 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#modal').hidden) { closeModal(); return; }
   if (e.key === 'Escape' && expandedPlayerOpen) { closeExpandedPlayer(); return; }
   if (e.key === 'Escape') { closeSortMenu(); closeModal(); }
   if (e.key === 'Enter' && e.target.id === 'playlist-name') {

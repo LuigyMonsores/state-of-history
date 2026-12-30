@@ -6,7 +6,7 @@
    IndexedDB do navegador, como já era. */
 'use strict';
 
-const CACHE = 'state-of-history-v62';
+const CACHE = 'state-of-history-v63';
 const CORE = [
   './',
   'index.html',
