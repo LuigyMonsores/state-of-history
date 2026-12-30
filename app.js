@@ -2083,6 +2083,38 @@ function trackStageInfoHTML(track, position = 0, journey = true) {
 }
 const chronoResumeBoxHTML = (track, position = 0) => trackStageInfoHTML(track, position, true);
 const expandedInfoHTML = track => trackStageInfoHTML(track, 0, false);
+/* ano grande do topo da cronológica (pedido de Luigy em
+   30/12/2026): no lugar do "1969 → 2009 +", o ano da música
+   tocando, trocando conforme a faixa troca; sem nada tocando,
+   o ano do ponto de retomada. Póstumo mantém o "+" ao lado */
+const chronoHeroYearHTML = track => {
+  const year = chronoYear(track);
+  return `${year}${year > CHRONO_END_YEAR ? ' <span class="chrono-post">+</span>' : ''}`;
+};
+function updateChronoHeroYear(track) {
+  if (!track) return;
+  const el = document.querySelector('.chrono-page .chrono-hero-year');
+  if (!el) return;
+  const html = chronoHeroYearHTML(track);
+  if (el.innerHTML === html) return;
+  el.innerHTML = html;
+  el.classList.remove('year-changing');
+  void el.offsetWidth;
+  el.classList.add('year-changing');
+}
+let chronoHeroTrackChangeTimer = 0;
+function animateChronoHeroTrackChange() {
+  const hero = document.querySelector('.chrono-page .chrono-hero');
+  if (!hero) return;
+  hero.classList.remove('track-changing');
+  void hero.offsetWidth;
+  hero.classList.add('track-changing');
+  clearTimeout(chronoHeroTrackChangeTimer);
+  chronoHeroTrackChangeTimer = setTimeout(() => {
+    chronoHeroTrackChangeTimer = 0;
+    hero.classList.remove('track-changing');
+  }, 620);
+}
 function updateChronoResumeBox(track, position = 0) {
   if (!stageViewActive() || !track) return;
   const root = stageRoot();
@@ -2093,12 +2125,11 @@ function updateChronoResumeBox(track, position = 0) {
        letra entram deslizando; só quando a faixa muda de
        verdade, não a cada atualização da caixa */
     const overlay = document.querySelector('#expanded-player');
-    const changed = expandedPlayerOpen && overlay
-      && box.dataset.trackId && box.dataset.trackId !== track.id;
+    const changed = box.dataset.trackId && box.dataset.trackId !== track.id;
     box.dataset.trackId = track.id;
     box.innerHTML = expandedPlayerOpen || expandedPlayerClosing
       ? expandedInfoHTML(track) : chronoResumeBoxHTML(track, position);
-    if (changed) {
+    if (changed && expandedPlayerOpen && overlay) {
       overlay.classList.remove('track-changing');
       void overlay.offsetWidth;
       overlay.classList.add('track-changing');
@@ -2107,6 +2138,11 @@ function updateChronoResumeBox(track, position = 0) {
         expandedTrackChangeTimer = 0;
         overlay.classList.remove('track-changing');
       }, 620);
+    } else if (changed) {
+      /* mesma animação no topo da cronológica (pedido de Luigy
+         em 30/12/2026): ano, capa, informações e letra entram
+         deslizando ao trocar de música */
+      animateChronoHeroTrackChange();
     }
   }
   const cover = root.querySelector('.chrono-hero-cover');
@@ -2115,6 +2151,9 @@ function updateChronoResumeBox(track, position = 0) {
     cover.innerHTML = coverHTML(coverName, '', coverCat);
     hydrateCovers(cover);
   }
+  /* ano grande do topo segue a faixa, mesmo com a tela cheia
+     aberta por cima da cronológica */
+  updateChronoHeroYear(track);
   syncChronoLyrics(track, position);
 }
 /* letra sincronizada à direita do topo da cronológica (pedido
@@ -2806,8 +2845,9 @@ function chronoDetail(opts = {}) {
     chronoDetail({ refresh: true });
     if (main) main.scrollTop = scroll;
   };
-  const firstYear = chronoYear(list[0]);
-  const hasPosthumous = list.some(t => chronoYear(t) > CHRONO_END_YEAR);
+  /* ano grande: o da música tocando; sem nada tocando, o do
+     ponto de retomada (a faixa da caixa "Você parou em") */
+  const heroTrack = (currentId && audio.src ? byId(currentId) : null) || target;
   const [coverName, coverCat] = target ? chronoOriginCover(target) : ['Off the Wall', 'album'];
   const years = [];
   for (const t of list) {
@@ -2822,7 +2862,7 @@ function chronoDetail(opts = {}) {
       <div class="chrono-hero-cover">${coverHTML(coverName, '', coverCat)}</div>
       <div class="chrono-hero-text">
         <div class="chrono-kicker">Ordem cronológica</div>
-        <h1>${firstYear} → ${CHRONO_END_YEAR}${hasPosthumous ? ' <span class="chrono-post">+</span>' : ''}</h1>
+        <h1 class="chrono-hero-year">${heroTrack ? chronoHeroYearHTML(heroTrack) : ''}</h1>
         <p class="muted">Conheça a trajetória do Rei do Pop</p>
         ${target ? `<div class="chrono-resume-box">${chronoResumeBoxHTML(target, position)}</div>`
         : '<p class="notice">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</p>'}
@@ -3267,7 +3307,7 @@ async function load(t, opts = {}) {
      retomada (avanço automático incluso), na posição pedida */
   if (chronoQueueActive) { saveChronoResume(t.id, opts.startAt || 0); updateChronoResumeBox(t, opts.startAt || 0); }
   else if (expandedPlayerOpen || expandedPlayerClosing) updateChronoResumeBox(t, opts.startAt || 0);
-  else if (chronoViewActive) syncChronoLyrics(t, opts.startAt || 0);
+  else if (chronoViewActive) { updateChronoHeroYear(t); animateChronoHeroTrackChange(); syncChronoLyrics(t, opts.startAt || 0); }
   if (opts.startAt > 0) {
     const seekStart = () => {
       try {
