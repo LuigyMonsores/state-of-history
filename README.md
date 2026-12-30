@@ -1,4 +1,6 @@
-# State of HIStory
+<p align="center">
+  <img src="logo.svg" alt="State of HIStory" width="480">
+</p>
 
 Reprodutor da discografia de Michael Jackson: álbuns, singles, singles
 promocionais, coletâneas, participações, produtores e compositores —
@@ -131,6 +133,7 @@ sem app instalado.
 ## Estrutura
 
 - `index.html`, `style.css`, `app.js` — o site estático (sem build).
+- `logo.svg` — a logo do projeto, usada no topo deste README.
 - `manifest.webmanifest`, `sw.js`, `icon.svg`, `icon-maskable.svg` —
   o PWA instalável e o cache offline do código/catálogo.
 - `data/catalog.js` — o catálogo factual (faixas, álbuns, coletâneas,
