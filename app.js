@@ -3613,7 +3613,6 @@ function closeModal() {
   $('#modal').hidden = true;
   if (currentPlaylistId) playlistDetail(currentPlaylistId);
 }
-$('#go-home').onclick = () => { $('#search').value = ''; home(); };
 $('#logo-home').onclick = () => { $('#search').value = ''; home(); };
 $('#open-chrono').onclick = () => openChrono();
 $('#open-info').onclick = () => { const modal = $('#modal');
