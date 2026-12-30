@@ -132,11 +132,15 @@ wiki, o espaço continua em branco: nada é inventado.
 
 No topo da ordem cronológica e no reprodutor em tela cheia, o painel
 de **letra sincronizada** (buscada na [LRCLIB](https://lrclib.net/))
-tem um botão **Tradução/Original**: a letra passa para português
-linha a linha, mantendo os tempos e o destaque da linha do momento,
-e o botão volta ao idioma original. A tradução é automática
-(Google Translate, com a [MyMemory](https://mymemory.translated.net/)
-como reserva) e cada linha traduzida fica guardada em cache só no
+tem um botão **Tradução/Original**: a letra passa para o idioma da
+interface linha a linha, mantendo os tempos e o destaque da linha
+do momento, e o botão volta ao idioma original. Em português, a
+tradução vem primeiro do [Letras.mus.br](https://www.letras.mus.br/)
+(quando a página da música tem tradução, casada verso a verso com
+a letra sincronizada); o que faltar — e os outros idiomas — vai
+pela tradução automática (Google Translate, com a
+[MyMemory](https://mymemory.translated.net/) como reserva). Cada
+linha traduzida fica guardada em cache só no
 navegador, então repetir a faixa não busca de novo. A escolha
 original/traduzido fica guardada e vale para as próximas faixas;
 se a tradução falhar, a letra continua no original.

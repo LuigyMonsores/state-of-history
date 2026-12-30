@@ -2829,7 +2829,7 @@ const lyricCacheKey = text => (uiLang() === 'pt' ? text : uiLang() + ':' + text)
 let chronoLyricsState = {
   trackId: null, status: 'idle', lines: [], active: -1, position: 0, title: '',
   translatedTexts: null, translationStatus: 'idle', translationProgress: 0,
-  translationError: '',
+  translationError: '', translationSource: '',
 };
 let chronoLyricsToken = 0;
 let chronoLyricsTranslationToken = 0;
@@ -3130,7 +3130,115 @@ async function translateLyricChunk(texts) {
   }
   throw lastError || new Error('tradução indisponível');
 }
-async function translateChronoLyricsLines(lines, onProgress) {
+
+/* tradução para português vinda do Letras.mus.br (pedido de Luigy
+   em 30/12/2026): a página /traducao.html da música traz original
+   e tradução verso a verso, feita por pessoas. O site não tem API
+   nem libera leitura de outra origem, então tenta direto e por
+   proxies públicos de CORS; se nada responder, cai para a
+   tradução automática de sempre. O casamento é pela linha
+   original: cada verso do LRCLIB procura o mesmo verso na página
+   (em ordem, para refrão repetido casar com a ocorrência certa) e
+   guarda a tradução correspondente no mesmo cache por linha —
+   linha que não casar segue para a via automática. */
+const letrasSlug = text => String(text || '')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase().replace(/&/g, ' e ').replace(/['’]/g, '')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+async function letrasFetchText(url) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!res.ok) throw new Error(`Letras ${res.status}`);
+    const text = await res.text();
+    if (!text || text.length < 500) throw new Error('página vazia');
+    return text;
+  } finally { if (timer) clearTimeout(timer); }
+}
+function letrasBlockLines(el) {
+  if (!el) return [];
+  return el.innerHTML
+    .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n')
+    .split('\n')
+    .map(chunk => decodeLyricEntities(chunk.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+function letrasParsePairs(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const pick = pattern => [...doc.querySelectorAll('[class]')]
+    .filter(el => pattern.test(el.className || ''))
+    .sort((a, b) => (b.textContent || '').length - (a.textContent || '').length)[0] || null;
+  const translation = letrasBlockLines(pick(/lyric-translation|traducao|translation/i));
+  const original = letrasBlockLines(pick(/lyric-original|original/i));
+  if (translation.length < 4) return null;
+  return { original, translation };
+}
+async function fetchLetrasTranslation(track) {
+  if (!track) return null;
+  const query = chronoLyricsQuery(track);
+  const titleSlug = letrasSlug(query.title);
+  if (!titleSlug) return null;
+  const artists = [...new Set([query.artist, 'Michael Jackson'].filter(Boolean))];
+  for (const artist of artists) {
+    const page = `https://www.letras.mus.br/${letrasSlug(artist)}/${titleSlug}/traducao.html`;
+    const routes = [
+      page,
+      'https://api.allorigins.win/raw?url=' + encodeURIComponent(page),
+      'https://corsproxy.io/?url=' + encodeURIComponent(page),
+    ];
+    try {
+      const html = await Promise.any(routes.map(letrasFetchText));
+      const pairs = letrasParsePairs(html);
+      if (pairs) return pairs;
+    } catch { /* tenta o próximo artista / cai para a via automática */ }
+  }
+  return null;
+}
+/* guarda no cache as linhas que casaram com a página do Letras;
+   devolve quantas foram */
+function applyLetrasTranslation(lines, pairs) {
+  if (!pairs || !pairs.translation.length) return 0;
+  const cache = chronoLyricsTranslationCacheRead();
+  let applied = 0;
+  const save = (text, translated) => {
+    if (!text || !translated) return;
+    cache.lines[lyricCacheKey(text)] = [translated, Date.now()];
+    applied += 1;
+  };
+  if (pairs.original.length >= 4) {
+    const originalKeys = pairs.original.map(bubbleBaseKey);
+    let pointer = 0;
+    for (const line of lines) {
+      if (!line.text) continue;
+      const key = bubbleBaseKey(line.text);
+      if (!key) continue;
+      let found = -1;
+      for (let i = pointer; i < Math.min(originalKeys.length, pointer + 12); i++)
+        if (originalKeys[i] === key) { found = i; break; }
+      if (found < 0) found = originalKeys.indexOf(key);
+      if (found >= 0 && pairs.translation[found]) {
+        save(line.text, pairs.translation[found]);
+        pointer = Math.max(pointer, found + 1);
+      }
+    }
+  } else {
+    /* sem bloco original: casa pela ordem, se as contagens batem */
+    const filled = lines.filter(line => line.text);
+    if (Math.abs(filled.length - pairs.translation.length) <= Math.max(2, filled.length * 0.15))
+      filled.forEach((line, i) => save(line.text, pairs.translation[i]));
+  }
+  if (applied) chronoLyricsTranslationCacheSave(cache);
+  return applied;
+}
+async function translateChronoLyricsLines(lines, onProgress, track) {
+  /* português: primeiro a tradução do Letras.mus.br; o que ela
+     não cobrir segue para a tradução automática abaixo */
+  if (uiLang() === 'pt' && track) {
+    const pairs = await fetchLetrasTranslation(track).catch(() => null);
+    if (pairs && applyLetrasTranslation(lines, pairs))
+      chronoLyricsState.translationSource = 'letras';
+  }
   const { texts, missing } = chronoLyricsTranslatedFromCache(lines);
   if (!missing.length) return texts;
   /* linha longa demais para um lote vira pedaços, remontada depois */
@@ -3217,7 +3325,7 @@ function ensureChronoLyricsTranslation() {
         || chronoLyricsState.trackId !== trackId) return;
       chronoLyricsState.translationProgress = progress;
       updateChronoLyricsTranslateButton();
-    });
+    }, byId(trackId));
     chronoLyricsTranslationInflight.set(key, job);
     job.catch(() => {}).finally(() => {
       if (chronoLyricsTranslationInflight.get(key) === job)
@@ -3274,6 +3382,7 @@ document.addEventListener('soh-langchange', () => {
   chronoLyricsState.translationStatus = 'idle';
   chronoLyricsState.translationProgress = 0;
   chronoLyricsState.translationError = '';
+  chronoLyricsState.translationSource = '';
   if (chronoLyricsTranslated) ensureChronoLyricsTranslation();
   if (stageViewActive()) renderChronoLyrics();
 });
@@ -3301,7 +3410,10 @@ function renderChronoLyrics() {
     && Array.isArray(chronoLyricsState.translatedTexts);
   body.lang = showTranslated ? lyricsTargetLang() : 'en';
   const source = panel.querySelector('.chrono-lyrics-source');
-  if (source) source.textContent = showTranslated ? 'LRCLIB + tradução' : 'LRCLIB';
+  if (source) source.textContent = showTranslated
+      ? (chronoLyricsState.translationSource === 'letras'
+        ? 'LRCLIB + Letras.mus.br' : 'LRCLIB + tradução')
+      : 'LRCLIB';
   if (status === 'loading') {
     body.innerHTML = '<p class="chrono-lyrics-empty">Buscando a letra…</p>';
   } else if (status === 'instrumental') {
@@ -3424,7 +3536,7 @@ function syncChronoLyrics(track, position = 0) {
     trackId: track.id, status: 'loading', lines: [], active: -1,
     position, title: track.title, durationUsed: duration,
     translatedTexts: null, translationStatus: 'idle',
-    translationProgress: 0, translationError: '',
+    translationProgress: 0, translationError: '', translationSource: '',
   };
   renderChronoLyrics();
   fetchChronoLyrics(track)
