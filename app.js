@@ -443,13 +443,49 @@ function coverHTML(name, cls='', cat='album') {
   const [a, b] = PALETTES[Math.abs(h) % PALETTES.length];
   return `<div class="cover ${cls}" data-cover="${esc(coverKey(cat, name))}" data-cover-name="${esc(name)}" style="background-image:linear-gradient(140deg,${a},${b})"><span>${esc(name)}</span></div>`;
 }
+/* capa do projeto pode não existir no site publicado (assets/
+   ainda não subiu): só aplica a imagem depois de confirmar que
+   ela carrega — senão o placeholder some e fica um buraco no
+   lugar da foto ("algumas fotos não estão indo", 30/12/2026).
+   Resultado guardado por URL, uma conferência por arquivo. */
+const coverImageOKCache = new Map();
+function coverImageOK(url) {
+  if (!url) return Promise.resolve(false);
+  if (url.startsWith('blob:') || url.startsWith('data:')) return Promise.resolve(true);
+  if (!coverImageOKCache.has(url)) coverImageOKCache.set(url, new Promise(res => {
+    const img = new Image();
+    img.onload = () => res(true);
+    img.onerror = () => res(false);
+    img.src = url;
+  }));
+  return coverImageOKCache.get(url);
+}
 async function hydrateCovers(root=document) {
   for (const el of root.querySelectorAll('[data-cover]')) {
     const url = await coverURL(el.dataset.cover);
-    if (url) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = el.classList.contains('hero-bg') ? 'cover' : 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
+    if (url && await coverImageOK(url)) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = el.classList.contains('hero-bg') ? 'cover' : 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
     else if (!el.classList.contains('hero-bg')) { const name = el.dataset.coverName || splitCoverKey(el.dataset.cover)[1]; let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; const [a, b] = PALETTES[Math.abs(h) % PALETTES.length]; el.style.backgroundImage = `linear-gradient(140deg,${a},${b})`; el.innerHTML = `<span>${esc(name)}</span>`; }
   }
 }
+/* reconcilia a lista de fotos com o que está de fato guardado:
+   foto upada cujo registro no localStorage se perdeu (limpeza
+   parcial do navegador) volta a aparecer, em vez de sumir com o
+   arquivo ainda guardado */
+(async () => {
+  try {
+    const db = await dbp;
+    const keys = await new Promise((res, rej) => {
+      const rq = db.transaction('files', 'readonly').objectStore('files').getAllKeys();
+      rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error);
+    });
+    let changed = false;
+    for (const k of keys) if (typeof k === 'string' && k.startsWith('cover:')) {
+      const key = k.slice('cover:'.length);
+      if (!covers.has(key)) { covers.add(key); coverURLs.delete(key); changed = true; }
+    }
+    if (changed) { save('soh-covers', [...covers]); hydrateCovers(); }
+  } catch {}
+})();
 /* qualificadores no fim do título vão sobrescritos e sem
    parênteses/barra: o sobrescrito já separa do nome. Vale a
    cadeia inteira no fim — parênteses/colchetes, trecho depois
@@ -5259,12 +5295,32 @@ const CAT_PREFIXES = {
 };
 function photoAliasIndex() {
   const entries = [];
+  /* título sem o qualificador entre parênteses/barra: a foto
+     costuma vir nomeada pelo título puro ("get-it.jpg" para
+     "Get It (Stevie Wonder Song)", "say-say-say.jpg", "cheater.jpg")
+     — sem isso ela entrava como não reconhecida e a capa ficava
+     no placeholder (30/12/2026) */
+  const baseName = name => name.split('|')[0].replace(/\s*\([^)]*\)\s*$/, '').trim();
   for (const c of photoItems()) for (const i of c.items) {
     const key = coverKey(i.cat, i.name);
     const weak = [];
     const bundled = bundledCover(key);
     if (bundled) weak.push(fileSlug(bundled.split('/').pop()));
     if (i.cat === 'kingofpop') weak.push(slugify(i.name.replace(/^King of Pop — /, '')));
+    const base = baseName(i.name);
+    if (base && base !== i.name) weak.push(slugify(base));
+    /* participação: a foto também vem nomeada pelo álbum de onde
+       a faixa saiu ou por artista + título/álbum ("characters.jpg",
+       "stevie-wonder-get-it.jpg", "stevie-wonder-characters.jpg").
+       Álbum com duas participações (Pipes of Peace) fica ambíguo,
+       como deve ser */
+    if (i.cat === 'guest') for (const t of guests.filter(x => x.title === i.name)) {
+      for (const alb of split(t.album)) {
+        weak.push(slugify(alb), slugify(baseName(alb)));
+        if (t.artist) weak.push(slugify(t.artist + '-' + alb), slugify(t.artist + '-' + baseName(alb)));
+      }
+      if (t.artist) weak.push(slugify(t.artist + '-' + i.name), slugify(t.artist + '-' + base));
+    }
     entries.push({ item: i, aliases: [slugify(i.name)], weak });
   }
   return aliasIndex(entries);
