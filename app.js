@@ -4661,6 +4661,260 @@ function openStats(period = statsPeriod, keepScroll = false) {
   if (prevScroll != null) modal.querySelector('.sheet').scrollTop = prevScroll;
 }
 
+/* ---------- tier list (pedido de Luigy em 30/12/2026) ----------
+   Botão ao lado do ícone de informações abre a tier list:
+   fileiras S, A, B, C, D, E e F e, embaixo, o que ainda não
+   foi classificado. Dois modos — Álbuns (Motown, álbuns solo
+   e Michael & Jacksons) e Músicas (o catálogo inteiro, com
+   busca) — cada um com a sua arrumação, guardada só neste
+   navegador (soh-tierlist). Arrastar com o mouse solta na
+   posição exata da fileira; no toque (e no teclado), tocar
+   num item seleciona e tocar numa fileira move para ela. */
+const TIER_ROWS = [
+  ['S', '#ff7f7f'], ['A', '#ffbf7f'], ['B', '#ffdf7f'], ['C', '#ffff7f'],
+  ['D', '#bfff7f'], ['E', '#7fff9e'], ['F', '#7fd4ff'],
+];
+const tierEmptyState = () => Object.fromEntries(TIER_ROWS.map(([r]) => [r, []]));
+function tierItems(mode) {
+  if (mode === 'songs') return tracks.map(t => ({
+    id: t.id, title: t.title,
+    sub: split(t.album)[0] || t.era || '',
+    search: `${t.title} ${t.album} ${t.artist}`,
+    cover: trackCoverHTML(t, 'tier-cover'),
+  }));
+  const early = kind => EARLY_ALBUMS.filter(a => a.kind === kind).map(a => ({
+    id: 'album:' + a.name, title: a.name,
+    sub: `${a.year} · ${kind === 'motown' ? 'Motown' : a.artist}`,
+    search: `${a.name} ${a.artist}`,
+    cover: coverHTML(a.name, 'tier-cover', a.coverCat),
+  }));
+  return [
+    ...early('motown'),
+    ...albums.map(a => ({
+      id: 'album:' + a.name, title: a.name, sub: String(a.year),
+      search: a.name,
+      cover: a.name === 'Xscape'
+        ? coverHTML('Xscape Deluxe', 'tier-cover', 'edition')
+        : coverHTML(a.name, 'tier-cover', 'album'),
+    })),
+    ...early('jackson5'), ...early('jacksons'),
+  ];
+}
+let tierMode = 'albums';
+let tierState = { albums: tierEmptyState(), songs: tierEmptyState() };
+try {
+  const raw = JSON.parse(localStorage.getItem('soh-tierlist') || 'null');
+  if (raw && (raw.mode === 'albums' || raw.mode === 'songs')) tierMode = raw.mode;
+  for (const mode of ['albums', 'songs']) {
+    const valid = new Set(tierItems(mode).map(i => i.id));
+    const seen = new Set();
+    for (const [row] of TIER_ROWS) {
+      const list = raw && raw[mode] && Array.isArray(raw[mode][row]) ? raw[mode][row] : [];
+      tierState[mode][row] = list.filter(id =>
+        typeof id === 'string' && valid.has(id) && !seen.has(id) && seen.add(id));
+    }
+  }
+} catch {}
+const saveTierList = () => save('soh-tierlist', { mode: tierMode, ...tierState });
+let tierQuery = '';
+let tierSelectedId = null;
+let tierDragId = null;
+let tierClearConfirm = false;
+const tierClassifiedIds = mode =>
+  new Set(TIER_ROWS.flatMap(([row]) => tierState[mode][row]));
+/* move o item para a fileira (ou de volta ao bolo, zone 'pool'),
+   antes de beforeId quando ele está na fileira de destino */
+function tierMove(mode, id, zone, beforeId = null) {
+  for (const [row] of TIER_ROWS)
+    tierState[mode][row] = tierState[mode][row].filter(x => x !== id);
+  if (zone !== 'pool' && tierState[mode][zone]) {
+    const list = tierState[mode][zone];
+    const at = beforeId ? list.indexOf(beforeId) : -1;
+    if (at >= 0) list.splice(at, 0, id); else list.push(id);
+  }
+  saveTierList();
+}
+const tierNorm = s => String(s || '').toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function tierItemHTML(item) {
+  const selected = item.id === tierSelectedId;
+  return `<div class="tier-item${selected ? ' selected' : ''}" draggable="true" tabindex="0" role="button"
+    data-tier-item="${esc(item.id)}" title="${esc(item.title)}"
+    aria-label="${esc(item.title)}${item.sub ? ' — ' + esc(item.sub) : ''}" aria-pressed="${selected}">
+    ${item.cover}<span class="tier-item-name">${qual(item.title)}</span>
+    ${item.sub ? `<span class="tier-item-sub">${esc(item.sub)}</span>` : ''}</div>`;
+}
+function tierPoolHTML(items) {
+  const classified = tierClassifiedIds(tierMode);
+  const q = tierNorm(tierQuery.trim());
+  const pool = items.filter(i => !classified.has(i.id)
+    && (!q || tierNorm(i.search).includes(q)));
+  const shown = pool.slice(0, 240);
+  return { total: pool.length, html: shown.map(tierItemHTML).join('')
+    + (pool.length > shown.length
+      ? `<p class="muted tier-pool-note">Mostrando ${shown.length} de ${pool.length} — busque para achar o resto.</p>` : '')
+    + (!pool.length
+      ? `<p class="muted tier-pool-note">${q ? 'Nada nessa busca.' : 'Tudo classificado.'}</p>` : '') };
+}
+function openTierList(keepScroll = false) {
+  const modal = $('#modal');
+  const prevScroll = keepScroll ? modal.querySelector('.sheet')?.scrollTop : null;
+  const prevPoolScroll = keepScroll
+    ? modal.querySelector('.tier-pool-items')?.scrollTop : null;
+  const items = tierItems(tierMode);
+  const byTierId = new Map(items.map(i => [i.id, i]));
+  const classified = tierClassifiedIds(tierMode).size;
+  const pool = tierPoolHTML(items);
+  modal.innerHTML = `<div class="sheet tier-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
+    <h2>Tier list</h2>
+    <div class="tier-head">
+      <p class="tier-modes">${[['albums', 'Álbuns'], ['songs', 'Músicas']]
+        .map(([v, l]) => `<button class="chip ${tierMode === v ? 'on' : ''}" data-tiermode="${v}">${l}</button>`).join('')}</p>
+      <span class="muted tier-count">${classified} de ${items.length} classificados</span>
+      <button class="btn ghost tier-clear" data-tierclear>${tierClearConfirm ? 'Confirmar limpeza?' : 'Limpar'}</button>
+    </div>
+    <div class="tier-rows">${TIER_ROWS.map(([row, color]) => `
+      <div class="tier-row">
+        <button class="tier-label" data-tierlabel="${row}" style="background:${color}"
+          title="Mover o item selecionado para a fileira ${row}" aria-label="Fileira ${row}">${row}</button>
+        <div class="tier-zone" data-tier-zone="${row}">${tierState[tierMode][row]
+          .map(id => byTierId.get(id)).filter(Boolean).map(tierItemHTML).join('')}</div>
+      </div>`).join('')}
+    </div>
+    <div class="tier-pool">
+      <div class="tier-pool-head">
+        <button class="tier-pool-label" data-tierlabel="pool"
+          title="Mover o item selecionado de volta para cá">Sem classificação</button>
+        <span class="muted" id="tier-pool-count">${pool.total}</span>
+        <input type="search" id="tier-search" placeholder="Buscar…" autocomplete="off"
+          value="${esc(tierQuery)}" aria-label="Buscar na tier list">
+      </div>
+      <div class="tier-zone tier-pool-items" data-tier-zone="pool">${pool.html}</div>
+    </div>
+  </div>`;
+  modal.hidden = false;
+  hydrateCovers(modal);
+  if (prevScroll != null) modal.querySelector('.sheet').scrollTop = prevScroll;
+  if (prevPoolScroll != null) {
+    const el = modal.querySelector('.tier-pool-items');
+    if (el) el.scrollTop = prevPoolScroll;
+  }
+  wireTierList(modal.querySelector('.tier-sheet'));
+}
+function wireTierList(sheet) {
+  if (!sheet) return;
+  const clearDropMarks = () => sheet.querySelectorAll(
+    '.tier-zone.drop-target,.tier-zone.insert-end,.tier-item.insert-before')
+    .forEach(el => el.classList.remove('drop-target', 'insert-end', 'insert-before'));
+  /* onde o item arrastado entra: antes do primeiro item cujo
+     meio está depois do ponteiro, na ordem das fileiras */
+  const dropBefore = (zone, x, y) => {
+    for (const el of zone.querySelectorAll('.tier-item:not(.dragging)')) {
+      const r = el.getBoundingClientRect();
+      if (y < r.top) return el;
+      if (y <= r.bottom && x < r.left + r.width / 2) return el;
+    }
+    return null;
+  };
+  sheet.addEventListener('dragstart', e => {
+    const item = e.target.closest('[data-tier-item]');
+    if (!item) return;
+    tierDragId = item.dataset.tierItem;
+    tierSelectedId = null;
+    sheet.querySelectorAll('.tier-item.selected')
+      .forEach(el => { el.classList.remove('selected'); el.setAttribute('aria-pressed', 'false'); });
+    item.classList.add('dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.setData('text/plain', tierDragId);
+      e.dataTransfer.effectAllowed = 'move';
+    }
+  });
+  sheet.addEventListener('dragend', () => {
+    tierDragId = null; clearDropMarks();
+    sheet.querySelectorAll('.tier-item.dragging')
+      .forEach(el => el.classList.remove('dragging'));
+  });
+  sheet.addEventListener('dragover', e => {
+    const zone = e.target.closest('[data-tier-zone]');
+    if (!zone || !tierDragId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    clearDropMarks();
+    zone.classList.add('drop-target');
+    const before = dropBefore(zone, e.clientX, e.clientY);
+    if (before) before.classList.add('insert-before');
+    else zone.classList.add('insert-end');
+  });
+  sheet.addEventListener('dragleave', e => {
+    const zone = e.target.closest('[data-tier-zone]');
+    if (zone && !zone.contains(e.relatedTarget)) clearDropMarks();
+  });
+  sheet.addEventListener('drop', e => {
+    const zone = e.target.closest('[data-tier-zone]');
+    if (!zone || !tierDragId) return;
+    e.preventDefault();
+    const before = dropBefore(zone, e.clientX, e.clientY);
+    tierMove(tierMode, tierDragId, zone.dataset.tierZone,
+      before ? before.dataset.tierItem : null);
+    tierDragId = null; tierClearConfirm = false;
+    openTierList(true);
+  });
+  sheet.addEventListener('click', e => {
+    const modeBtn = e.target.closest('[data-tiermode]');
+    if (modeBtn) {
+      tierMode = modeBtn.dataset.tiermode;
+      tierSelectedId = null; tierClearConfirm = false; tierQuery = '';
+      saveTierList(); openTierList();
+      return;
+    }
+    if (e.target.closest('[data-tierclear]')) {
+      if (!tierClearConfirm) { tierClearConfirm = true; openTierList(true); return; }
+      tierState[tierMode] = tierEmptyState();
+      tierSelectedId = null; tierClearConfirm = false;
+      saveTierList(); openTierList(true);
+      return;
+    }
+    const item = e.target.closest('[data-tier-item]');
+    if (item) {
+      const id = item.dataset.tierItem;
+      tierSelectedId = tierSelectedId === id ? null : id;
+      sheet.querySelectorAll('.tier-item').forEach(el => {
+        const on = el.dataset.tierItem === tierSelectedId;
+        el.classList.toggle('selected', on);
+        el.setAttribute('aria-pressed', String(on));
+      });
+      sheet.classList.toggle('has-selection', Boolean(tierSelectedId));
+      return;
+    }
+    /* com item selecionado, tocar na letra da fileira ou no fundo
+       dela move o item para lá (caminho do toque e do teclado) */
+    const label = e.target.closest('[data-tierlabel]');
+    const zone = e.target.closest('[data-tier-zone]');
+    const target = label ? label.dataset.tierlabel
+      : zone ? zone.dataset.tierZone : null;
+    if (target && tierSelectedId) {
+      tierMove(tierMode, tierSelectedId, target);
+      tierSelectedId = null; tierClearConfirm = false;
+      openTierList(true);
+    }
+  });
+  sheet.addEventListener('keydown', e => {
+    const item = e.target.closest('[data-tier-item]');
+    if (item && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault(); item.click();
+    }
+  });
+  const search = sheet.querySelector('#tier-search');
+  if (search) search.addEventListener('input', () => {
+    tierQuery = search.value;
+    const pool = tierPoolHTML(tierItems(tierMode));
+    const box = sheet.querySelector('.tier-pool-items');
+    if (box) { box.innerHTML = pool.html; hydrateCovers(box); }
+    const count = sheet.querySelector('#tier-pool-count');
+    if (count) count.textContent = pool.total;
+  });
+}
+
 /* ---------- playlists ---------- */
 const playlistTracks = pl => pl.trackIds.map(byId).filter(Boolean);
 function mosaicHTML(pl, cls = '') {
@@ -5809,6 +6063,7 @@ function renderPhotoList() {
 }
 
 $('#open-settings').onclick = () => openSettings();
+$('#open-tierlist').onclick = () => { tierClearConfirm = false; openTierList(); };
 $('#open-stats').onclick = () => openStats();
 $('#open-playlists').onclick = () => openPlaylists();
 applyPlaylistPos();

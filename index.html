@@ -24,7 +24,7 @@ try {
   if (isFinite(sohVeil)) document.documentElement.style.setProperty('--bg-veil-opacity', String(sohVeil / 100));
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="style.css?v=20261230-sem-classificacao">
+<link rel="stylesheet" href="style.css?v=20261230-tier-list">
 </head>
 <body>
 <header>
@@ -32,6 +32,7 @@ try {
   <button id="open-chrono" title="Ordem cronológica — só lançamentos oficiais, do começo até 2009" aria-label="Ordem cronológica"><svg class="icon" width="18" height="18" style="--icon-size:18px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg></button>
   <input id="search" type="search" placeholder="O que você quer ouvir?" aria-label="Buscar">
   <button id="open-info" title="Sobre a coleção" aria-label="Informações"><svg class="icon" width="20" height="20" style="--icon-size:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg></button>
+  <button id="open-tierlist" title="Tier list — monte a sua, de álbuns ou de músicas" aria-label="Tier list"><svg class="icon" width="20" height="20" style="--icon-size:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a2 2 0 0 0 2 4h1"/><path d="M17 6h3a2 2 0 0 1-2 4h-1"/></svg></button>
   <button id="open-playlists" title="Suas playlists" aria-label="Playlists"><svg class="icon" width="20" height="20" style="--icon-size:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h13"/><path d="M4 11h13"/><path d="M4 16h7"/><path d="M16 15v6"/><path d="M13 18h6"/></svg></button>
   <button id="open-stats" title="Estatísticas — o que você mais ouviu" aria-label="Estatísticas"><svg class="icon" width="20" height="20" style="--icon-size:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-9"/><path d="M12 20V5"/><path d="M19 20v-6"/></svg></button>
   <button id="open-settings" title="Configurações — envio de arquivos, interface e preferências" aria-label="Configurações"><svg class="icon" width="20" height="20" style="--icon-size:20px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></button>
@@ -61,7 +62,7 @@ try {
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261230-sem-classificacao"></script>
+<script src="app.js?v=20261230-tier-list"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
