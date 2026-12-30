@@ -1013,36 +1013,44 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .sync-form p{margin:0}
 .sync-actions{display:flex;gap:calc(8px * var(--ui-scale,1));flex-wrap:wrap}
 
-/* Álbuns com seta de era (pedido de Luigy em 30/12/2026): a fileira
-   volta a começar no Off the Wall, com seta para a esquerda ao lado
-   dele revelando os álbuns da era Motown; na exibição Motown a seta
-   para a direita, depois do último álbum, volta à exibição normal.
-   Os cartões Motown mantêm o mesmo tamanho dos da exibição normal.
+/* Álbuns com setas de era (pedido de Luigy em 30/12/2026): a
+   fileira volta a começar no Off the Wall, com seta para a
+   esquerda ao lado dele revelando os álbuns da era Motown; na
+   exibição Motown a seta para a direita, depois do último álbum,
+   volta à exibição normal. Da mesma forma, Michael e Xscape
+   ficam atrás de uma seta à direita do MJ11: a exibição normal
+   vai do Off the Wall ao MJ11, sem eles. Os cartões escondidos
+   mantêm o mesmo tamanho dos da exibição normal.
    Animação "chega pra lá" (pedido dele no mesmo dia — a exibição
    Motown estava meio vazia): faixa contínua
-   [Motown][seta][álbuns normais] numa janela com overflow escondido.
-   Exibição normal: a faixa está deslizada para a esquerda, Motown
-   fora da janela e seta+normais preenchendo tudo. Clicar desliza a
-   faixa para a direita: os Motown entram empurrando os normais,
-   que ficam esmaecidos à direita preenchendo o resto da janela.
-   Voltar desliza ao contrário. No celular os Motown ocupam a janela
-   inteira, então os normais são empurrados para fora de vez. */
-.albums-switch{--albums-gap:calc(6px * var(--ui-scale,1));--albums-arrow-w:calc(34px * var(--ui-scale,1));--albums-main-w:calc(100% - var(--albums-arrow-w) - var(--albums-gap));--albums-motown-w:calc(var(--albums-main-w) * .4 - calc(8px * var(--ui-scale,1)));overflow:hidden;padding-top:calc(6px * var(--ui-scale,1));margin-top:calc(-6px * var(--ui-scale,1));container-type:inline-size}
+   [Motown][seta][álbuns normais][seta][Michael e Xscape] numa
+   janela com overflow escondido. Exibição normal: Motown fora
+   pela esquerda, Michael e Xscape fora pela direita, setas e
+   normais preenchendo tudo. Clicar numa seta desliza a faixa
+   inteira: o lado revelado entra empurrando os normais, que
+   ficam esmaecidos preenchendo o resto da janela. Voltar
+   desliza ao contrário. No celular cada lado revelado ocupa a
+   janela inteira, então os normais são empurrados para fora. */
+.albums-switch{--albums-gap:calc(6px * var(--ui-scale,1));--albums-arrow-w:calc(34px * var(--ui-scale,1));--albums-main-w:calc(100% - (var(--albums-arrow-w) * 2) - (var(--albums-gap) * 2));--albums-motown-w:calc(var(--albums-main-w) * .5 - calc(7px * var(--ui-scale,1)));--albums-post-w:calc(var(--albums-main-w) * .25 - calc(10.5px * var(--ui-scale,1)));overflow:hidden;padding-top:calc(6px * var(--ui-scale,1));margin-top:calc(-6px * var(--ui-scale,1));container-type:inline-size}
 .albums-track{display:flex;align-items:flex-start;gap:var(--albums-gap);width:100%;transform:translateX(calc(-1 * (var(--albums-motown-w) + var(--albums-gap))));transition:transform .6s cubic-bezier(.22,1,.36,1);will-change:transform}
 .albums-switch.motown .albums-track{transform:translateX(0)}
+.albums-switch.post .albums-track{transform:translateX(calc(-1 * (var(--albums-motown-w) + var(--albums-post-w) + (var(--albums-gap) * 2))))}
 .albums-switch .albums-panel{flex:0 0 auto;min-width:0;transition:opacity .6s ease,filter .6s ease}
-/* sem container próprio: fonte/respiro dos cartões Motown usam a
-   largura da janela inteira, igual aos cartões normais */
+/* sem container próprio: fonte/respiro dos cartões escondidos
+   usam a largura da janela inteira, igual aos cartões normais */
 .albums-switch .albums-panel-motown{flex-basis:var(--albums-motown-w);grid-template-columns:repeat(4,minmax(0,1fr));container-type:normal}
-.albums-switch .albums-panel-main{flex-basis:var(--albums-main-w)}
-.albums-switch:not(.motown) .albums-panel-motown,.albums-switch.motown .albums-panel-main{opacity:.32;filter:saturate(.55);pointer-events:none}
-.albums-arrow{flex:0 0 var(--albums-arrow-w);width:var(--albums-arrow-w);height:min(calc(152px * var(--ui-scale,1)),max(calc(64px * var(--ui-scale,1)),calc(10cqw - var(--albums-arrow-w))));margin-top:clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1)));display:flex;align-items:center;justify-content:center;border-radius:calc(10px * var(--ui-scale,1));color:#c9c9d8;background:rgba(255,255,255,.04);transition:background .15s,color .15s}
+.albums-switch .albums-panel-main{flex-basis:var(--albums-main-w);grid-template-columns:repeat(8,minmax(0,1fr))}
+.albums-switch .albums-panel-post{flex-basis:var(--albums-post-w);grid-template-columns:repeat(2,minmax(0,1fr));container-type:normal}
+.albums-switch:not(.motown) .albums-panel-motown,.albums-switch:not(.post) .albums-panel-post,.albums-switch.motown .albums-panel-main,.albums-switch.post .albums-panel-main{opacity:.32;filter:saturate(.55);pointer-events:none}
+.albums-arrow{flex:0 0 var(--albums-arrow-w);width:var(--albums-arrow-w);height:min(calc(152px * var(--ui-scale,1)),max(calc(64px * var(--ui-scale,1)),calc(12.5cqw - calc(46px * var(--ui-scale,1)))));margin-top:clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1)));display:flex;align-items:center;justify-content:center;border-radius:calc(10px * var(--ui-scale,1));color:#c9c9d8;background:rgba(255,255,255,.04);transition:background .15s,color .15s}
 .albums-arrow svg{width:calc(22px * var(--ui-scale,1));height:calc(22px * var(--ui-scale,1));transition:transform .6s cubic-bezier(.22,1,.36,1)}
-.albums-switch.motown .albums-arrow svg{transform:rotate(180deg)}
+.albums-arrow-right svg{transform:rotate(180deg)}
+.albums-switch.motown .albums-arrow-left svg{transform:rotate(180deg)}
+.albums-switch.post .albums-arrow-right svg{transform:rotate(0)}
 .albums-arrow:hover{background:rgba(255,255,255,.12);color:#fff;opacity:1}
 .albums-arrow:focus-visible{outline:none;box-shadow:inset 0 0 0 calc(2px * var(--ui-scale,1)) #fff}
 @media(max-width:760px){
-  .albums-switch{--albums-arrow-w:calc(30px * var(--ui-scale,1));--albums-motown-w:var(--albums-main-w)}
+  .albums-switch{--albums-arrow-w:calc(30px * var(--ui-scale,1));--albums-motown-w:var(--albums-main-w);--albums-post-w:var(--albums-main-w)}
   .albums-arrow{height:calc(120px * var(--ui-scale,1));margin-top:calc(12px * var(--ui-scale,1))}
 }
 @media(prefers-reduced-motion:reduce){.albums-track,.albums-arrow svg,.albums-switch .albums-panel{transition:none}}

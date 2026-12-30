@@ -1573,19 +1573,38 @@ function setView(html, dir = 'forward') {
    esquerda ao lado do Off the Wall revelando os álbuns da era
    Motown; na exibição Motown, seta para a direita volta (pedido
    de Luigy em 30/12/2026 — muitos álbuns numa fileira só).
+   Da mesma forma, Michael e Xscape ficam escondidos atrás de
+   uma seta à direita do MJ11: a exibição normal vai do Off the
+   Wall ao MJ11, sem eles, e a seta os revela (pedido dele no
+   mesmo dia).
    Animação "chega pra lá" (pedido dele no mesmo dia, a exibição
-   Motown estava meio vazia): as duas fileiras moram numa faixa
-   contínua [Motown][seta][álbuns normais] dentro de uma janela;
-   clicar desliza a faixa inteira — os Motown entram da esquerda
-   empurrando os normais para a direita, onde ficam esmaecidos
-   preenchendo o resto da janela, e voltar desliza ao contrário,
-   os normais empurrando os Motown para fora pela esquerda. */
-let albumsMotownView = false;
+   Motown estava meio vazia): as fileiras moram numa faixa
+   contínua [Motown][seta][álbuns normais][seta][Michael e
+   Xscape] dentro de uma janela; clicar desliza a faixa inteira
+   — os Motown entram da esquerda empurrando os normais para a
+   direita, Michael e Xscape entram da direita empurrando os
+   normais para a esquerda, e os normais ficam esmaecidos
+   preenchendo o resto da janela. Voltar desliza ao contrário. */
+let albumsView = 'main'; /* 'main' | 'motown' | 'post' */
+function albumsArrowState(side) {
+  if (side === 'left') return albumsView === 'motown'
+    ? { target: 'main', title: 'Voltar aos álbuns', label: 'Voltar aos álbuns a partir do Off the Wall', hidden: false }
+    : { target: 'motown', title: 'Álbuns da era Motown', label: 'Mostrar os álbuns da era Motown', hidden: albumsView === 'post' };
+  return albumsView === 'post'
+    ? { target: 'main', title: 'Voltar aos álbuns', label: 'Voltar aos álbuns até o MJ11', hidden: false }
+    : { target: 'post', title: 'Michael e Xscape', label: 'Mostrar os álbuns Michael e Xscape', hidden: albumsView === 'motown' };
+}
+function albumsArrowHTML(side) {
+  const state = albumsArrowState(side);
+  return `<button class="albums-arrow albums-arrow-${side}" data-albums-arrow-side="${side}" data-albums-era="${state.target}" title="${state.title}" aria-label="${state.label}"${state.hidden ? ' inert aria-hidden="true"' : ''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>`;
+}
 function albumsSwitchHTML() {
   const motownCards = EARLY_ALBUMS.filter(a => a.kind === 'motown').map(earlyAlbumCard).join('');
-  const mainCards = albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('');
-  const arrow = `<button class="albums-arrow" data-albums-era="${albumsMotownView ? 'main' : 'motown'}" title="${albumsMotownView ? 'Voltar aos álbuns' : 'Álbuns da era Motown'}" aria-label="${albumsMotownView ? 'Voltar aos álbuns a partir do Off the Wall' : 'Mostrar os álbuns da era Motown'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>`;
-  return `<div class="albums-switch${albumsMotownView ? ' motown' : ''}"><div class="albums-track"><div class="albums-grid row albums-panel albums-panel-motown"${albumsMotownView ? '' : ' inert aria-hidden="true"'}>${motownCards}</div>${arrow}<div class="albums-grid row albums-panel albums-panel-main"${albumsMotownView ? ' inert aria-hidden="true"' : ''}>${mainCards}</div></div></div>`;
+  const albumCard = a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); };
+  const mainCards = albums.filter(a => a.name !== 'Michael' && a.name !== 'Xscape').map(albumCard).join('');
+  const postCards = albums.filter(a => a.name === 'Michael' || a.name === 'Xscape').map(albumCard).join('');
+  const panelAttrs = view => albumsView === view ? '' : ' inert aria-hidden="true"';
+  return `<div class="albums-switch${albumsView === 'main' ? '' : ' ' + albumsView}"><div class="albums-track"><div class="albums-grid row albums-panel albums-panel-motown"${panelAttrs('motown')}>${motownCards}</div>${albumsArrowHTML('left')}<div class="albums-grid row albums-panel albums-panel-main"${panelAttrs('main')}>${mainCards}</div>${albumsArrowHTML('right')}<div class="albums-grid row albums-panel albums-panel-post"${panelAttrs('post')}>${postCards}</div></div></div>`;
 }
 
 function home() {
@@ -5322,18 +5341,28 @@ document.addEventListener('click', async e => {
   const albumsEra = e.target.closest('[data-albums-era]');
   if (albumsEra) {
     /* "chega pra lá": só troca a classe e a faixa desliza (CSS);
-       o botão fica no lugar (foco preservado) e só vira a seta */
-    albumsMotownView = albumsEra.dataset.albumsEra === 'motown';
+       os botões ficam no lugar (foco preservado) e só viram as
+       setas; a seta do lado oposto sai da janela e fica inerte */
+    albumsView = albumsEra.dataset.albumsEra;
     const wrap = albumsEra.closest('.albums-switch');
     if (wrap) {
-      wrap.classList.toggle('motown', albumsMotownView);
-      albumsEra.dataset.albumsEra = albumsMotownView ? 'main' : 'motown';
-      albumsEra.title = albumsMotownView ? 'Voltar aos álbuns' : 'Álbuns da era Motown';
-      albumsEra.setAttribute('aria-label', albumsMotownView ? 'Voltar aos álbuns a partir do Off the Wall' : 'Mostrar os álbuns da era Motown');
-      const motownPanel = wrap.querySelector('.albums-panel-motown');
-      const mainPanel = wrap.querySelector('.albums-panel-main');
-      if (motownPanel) { motownPanel.toggleAttribute('inert', !albumsMotownView); motownPanel.setAttribute('aria-hidden', String(!albumsMotownView)); }
-      if (mainPanel) { mainPanel.toggleAttribute('inert', albumsMotownView); mainPanel.setAttribute('aria-hidden', String(albumsMotownView)); }
+      wrap.classList.toggle('motown', albumsView === 'motown');
+      wrap.classList.toggle('post', albumsView === 'post');
+      wrap.querySelectorAll('[data-albums-arrow-side]').forEach(arrow => {
+        const state = albumsArrowState(arrow.dataset.albumsArrowSide);
+        arrow.dataset.albumsEra = state.target;
+        arrow.title = state.title;
+        arrow.setAttribute('aria-label', state.label);
+        arrow.toggleAttribute('inert', state.hidden);
+        arrow.setAttribute('aria-hidden', String(state.hidden));
+      });
+      for (const view of ['motown', 'main', 'post']) {
+        const panel = wrap.querySelector('.albums-panel-' + view);
+        if (panel) {
+          panel.toggleAttribute('inert', albumsView !== view);
+          panel.setAttribute('aria-hidden', String(albumsView !== view));
+        }
+      }
     }
     return;
   }
