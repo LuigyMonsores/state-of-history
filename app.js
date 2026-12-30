@@ -1960,8 +1960,7 @@ function chronoResumeBoxHTML(track, position = 0) {
           <strong>${qual(track.title)}</strong>
           <span class="muted">${chronoYear(track)} · ${esc(chronoOriginAlbum(track))}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
           <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : 'não informada'}</span>
-          <div class="chrono-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>
-          ${index > 0 ? '<div class="chrono-actions"><button class="btn ghost" data-chrono-restart>Recomeçar do início</button></div>' : ''}`;
+          <div class="chrono-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>`;
 }
 function updateChronoResumeBox(track, position = 0) {
   if (!chronoViewActive || !track) return;
@@ -4031,14 +4030,6 @@ document.addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-home]')) { home(); return; }
-  if (e.target.closest('[data-chrono-restart]')) {
-    clearChronoResume();
-    chronoDetail();
-    const first = chronoTracks().find(hasSource);
-    if (first) { chronoScrollTo(first.id, true); startChronoPlayback(first, 0); }
-    else openSettings();
-    return;
-  }
   if (e.target.closest('[data-playall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) playTrack(pool[0], currentList, { preserveOrder: preserve }); else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
   if (e.target.closest('[data-shuffleall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList, { preserveOrder: preserve }); } else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
   const flip = e.target.closest('[data-flip]');
