@@ -887,7 +887,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
    barras de frequência da música tocando, atrás da capa e da
    caixa, desvanecendo nas bordas para o texto continuar legível */
 .chrono-hero{position:relative;overflow:hidden;isolation:isolate;display:flex;gap:calc(28px * var(--ui-scale,1));align-items:center;margin:calc(14px * var(--ui-scale,1)) 0 calc(10px * var(--ui-scale,1));padding:calc(28px * var(--ui-scale,1));border-radius:calc(14px * var(--ui-scale,1));background:linear-gradient(120deg,rgba(227,6,19,.22),rgba(255,255,255,.05) 45%,rgba(0,0,0,.25))}
-.chrono-spectrum{position:absolute;inset:0;width:100%;height:100%;opacity:.62;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(180deg,transparent,#000 28%,#000 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent),linear-gradient(180deg,transparent,#000 28%,#000 100%);mask-composite:intersect}
+.chrono-spectrum{position:absolute;inset:0;z-index:0;display:block;width:100%;height:100%;opacity:.62;pointer-events:none;-webkit-mask-image:linear-gradient(180deg,transparent,#000 28%,#000 100%);mask-image:linear-gradient(180deg,transparent,#000 28%,#000 100%)}
 .chrono-hero-cover,.chrono-hero-text,.chrono-lyrics{position:relative;z-index:1}
 .chrono-hero-cover .cover{box-shadow:none;width:calc(208px * var(--ui-scale,1));height:calc(208px * var(--ui-scale,1));flex-basis:calc(208px * var(--ui-scale,1));font-size:calc(26px * var(--ui-scale,1))}
 .chrono-hero-text{min-width:calc(300px * var(--ui-scale,1));flex:1 1 calc(340px * var(--ui-scale,1))}
@@ -907,8 +907,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .chrono-lyrics{flex:0 1 calc(430px * var(--ui-scale,1));min-width:calc(260px * var(--ui-scale,1));align-self:stretch;display:flex;flex-direction:column;padding:calc(16px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));border:none;border-radius:calc(12px * var(--ui-scale,1));background:rgba(0,0,0,.38)}
 .chrono-lyrics-head{display:flex;align-items:baseline;gap:calc(10px * var(--ui-scale,1));margin-bottom:calc(10px * var(--ui-scale,1))}
 .chrono-lyrics-label{color:#ff4d57;font-size:calc(12px * var(--ui-scale,1));font-weight:800;letter-spacing:.18em;text-transform:uppercase;flex:0 0 auto}
-.chrono-lyrics-title{color:rgba(255,255,255,.72);font-size:calc(13px * var(--ui-scale,1));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
-.chrono-lyrics-source{color:rgba(255,255,255,.38);font-size:calc(10px * var(--ui-scale,1));font-weight:700;letter-spacing:.14em;flex:0 0 auto}
+.chrono-lyrics-source{color:rgba(255,255,255,.38);font-size:calc(10px * var(--ui-scale,1));font-weight:700;letter-spacing:.14em;flex:0 0 auto;margin-left:auto}
 .chrono-lyrics-body{position:relative;flex:1;min-height:calc(150px * var(--ui-scale,1));max-height:calc(264px * var(--ui-scale,1));overflow-y:auto;overflow-x:hidden;padding:calc(6px * var(--ui-scale,1)) calc(4px * var(--ui-scale,1));scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent;-webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent)}
 .chrono-lyrics-body::-webkit-scrollbar{width:calc(4px * var(--ui-scale,1))}
 .chrono-lyrics-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px}
@@ -1088,11 +1087,16 @@ body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(
 #expanded-player .chrono-lyrics{flex:0 1 calc(460px * var(--ui-scale,1))}
 #expanded-player .chrono-lyrics-body{max-height:none;min-height:0}
 #expanded-player .chrono-lyric-line{font-size:calc(20px * var(--ui-scale,1))}
-#expanded-player .player{flex:0 0 auto;width:100%;margin-top:auto;grid-template-columns:minmax(0,1fr) auto auto}
+/* barra embaixo da tela expandida, botões de reprodução no meio
+   (correção de Luigy em 30/12/2026: têm que ficar no meio, não à
+   esquerda), progresso na largura toda embaixo deles e volume +
+   recolher encostados na direita, na altura dos botões */
+#expanded-player .player{position:relative;flex:0 0 auto;width:100%;height:auto;margin-top:auto;display:block;padding:calc(10px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1)) calc(12px * var(--ui-scale,1))}
 #expanded-player .player .now{display:none}
-#expanded-player .player .controls{text-align:left}
-#expanded-player .player .controls>button:first-child{margin-left:0}
+#expanded-player .player .controls{text-align:center}
 #expanded-player .player .progress{max-width:none;margin-left:0;margin-right:0}
+#expanded-player #volume-wrap{position:absolute;right:calc(64px * var(--ui-scale,1));top:calc(16px * var(--ui-scale,1))}
+#expanded-player #expand-player{position:absolute;right:calc(16px * var(--ui-scale,1));top:calc(8px * var(--ui-scale,1))}
 .expanded-close{position:absolute;top:calc(14px * var(--ui-scale,1));right:calc(16px * var(--ui-scale,1));z-index:2;width:calc(40px * var(--ui-scale,1));height:calc(40px * var(--ui-scale,1));border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:calc(17px * var(--ui-scale,1));display:flex;align-items:center;justify-content:center;transition:background .15s}
 .expanded-close:hover{background:rgba(255,255,255,.16);opacity:1}
 .expanded-close:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(2px * var(--ui-scale,1))}
@@ -1100,7 +1104,7 @@ body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(
    spectrum, vinil e CD ligáveis/desligáveis ali mesmo */
 #expanded-player .expanded-stage{padding-top:calc(76px * var(--ui-scale,1))}
 /* spectrum de volta e bem presente atrás do palco expandido */
-#expanded-player .chrono-spectrum{opacity:.85;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(180deg,transparent,#000 18%,#000 100%);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent),linear-gradient(180deg,transparent,#000 18%,#000 100%)}
+#expanded-player .chrono-spectrum{opacity:.85;-webkit-mask-image:linear-gradient(180deg,transparent,#000 18%,#000 100%);mask-image:linear-gradient(180deg,transparent,#000 18%,#000 100%)}
 #expanded-player.hide-lyrics .chrono-lyrics,#expanded-player.hide-spectrum .chrono-spectrum{display:none}
 .expanded-options{position:absolute;top:calc(14px * var(--ui-scale,1));left:calc(16px * var(--ui-scale,1));z-index:2;display:flex;gap:calc(8px * var(--ui-scale,1));flex-wrap:wrap;max-width:calc(100% - 84px * var(--ui-scale,1))}
 .expanded-option{display:inline-flex;align-items:center;gap:calc(6px * var(--ui-scale,1));padding:calc(8px * var(--ui-scale,1)) calc(13px * var(--ui-scale,1));border-radius:999px;background:rgba(0,0,0,.45);color:rgba(255,255,255,.72);font-size:calc(13px * var(--ui-scale,1));font-weight:700;transition:background .15s,color .15s}

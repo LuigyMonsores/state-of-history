@@ -2262,7 +2262,6 @@ async function fetchChronoLyrics(track) {
 function chronoLyricsPanelHTML() {
   return `<div class="chrono-lyrics-head">
       <span class="chrono-lyrics-label">Letra</span>
-      <span class="chrono-lyrics-title"></span>
       <span class="chrono-lyrics-source">LRCLIB</span>
     </div>
     <div class="chrono-lyrics-body" aria-live="off">
@@ -2272,8 +2271,6 @@ function chronoLyricsPanelHTML() {
 function renderChronoLyrics() {
   const panel = stageRoot().querySelector('.chrono-lyrics');
   if (!panel) return;
-  const title = panel.querySelector('.chrono-lyrics-title');
-  if (title) title.textContent = chronoLyricsState.title || '';
   const body = panel.querySelector('.chrono-lyrics-body');
   if (!body) return;
   const { status, lines } = chronoLyricsState;
@@ -2522,24 +2519,57 @@ function ensureChronoSpecGraph() {
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.82;
+    /* janela de decibéis mais estreita que o padrão (-100/-30):
+       a música comum enche mais a barra em vez de ficar baixinha */
+    analyser.minDecibels = -92;
+    analyser.maxDecibels = -24;
     analyser.connect(ctx.destination);
+    /* guarda o grafo ANTES de ligar os elementos: se ligar um deles
+       falhar (ex.: já ligado a outro nó), o grafo continua valendo
+       e a próxima tentativa não morre tentando religar o mesmo
+       elemento para sempre — era um caminho para o spectrum nunca
+       desenhar, mesmo com o botão ligado */
+    chronoSpecGraph = { ctx, analyser };
     for (const el of [audio, reserveAudio]) {
-      ctx.createMediaElementSource(el).connect(analyser);
+      try { ctx.createMediaElementSource(el).connect(analyser); } catch {}
       el.addEventListener('play', () => ctx.resume().catch(() => {}));
     }
-    chronoSpecGraph = { ctx, analyser };
+    /* contexto criado fora de um gesto nasce suspenso e o
+       analisador só devolve zero: qualquer toque/clique/tecla
+       seguinte destrava, sem a pessoa precisar fazer nada */
+    const unlock = () => { if (ctx.state !== 'running') ctx.resume().catch(() => {}); };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    ctx.onstatechange = () => {
+      if (ctx.state !== 'running' && stageViewActive()) unlock();
+    };
     ctx.resume().catch(() => {});
     return analyser;
   } catch { return null; }
 }
+let chronoSpecRetry = 0;
 function stopChronoSpectrum() {
   if (chronoSpecRAF) cancelAnimationFrame(chronoSpecRAF);
   chronoSpecRAF = 0;
+  if (chronoSpecRetry) clearTimeout(chronoSpecRetry);
+  chronoSpecRetry = 0;
 }
 function startChronoSpectrum() {
   stopChronoSpectrum();
+  /* sem trava de prefers-reduced-motion aqui: o spectrum é função
+     que a pessoa pediu e ligou no botão; com as animações do
+     sistema desligadas ele simplesmente nunca aparecia */
   const canvas = stageRoot().querySelector('.chrono-spectrum');
-  if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!canvas) {
+    /* palco ainda montando (ex.: entrando no fullscreen): tenta de
+       novo em vez de desistir com o botão ligado */
+    if (stageViewActive())
+      chronoSpecRetry = setTimeout(() => {
+        chronoSpecRetry = 0;
+        if (stageViewActive()) startChronoSpectrum();
+      }, 400);
+    return;
+  }
   const analyser = ensureChronoSpecGraph();
   if (!analyser) return;
   const g = canvas.getContext('2d');
@@ -2569,10 +2599,27 @@ function startChronoSpectrum() {
     levels = bars.map((_, i) => levels[i] || 0);
     peaks = bars.map((_, i) => peaks[i] || 0);
   };
+  let lastResumeTry = 0;
   const draw = () => {
-    if (!stageViewActive() || !canvas.isConnected) { chronoSpecRAF = 0; return; }
+    if (!stageViewActive()) { chronoSpecRAF = 0; return; }
+    if (!canvas.isConnected) {
+      /* o palco trocou de canvas (expandiu/recolheu/fullscreen):
+         recomeça mirando o canvas visível em vez de morrer */
+      chronoSpecRAF = 0;
+      startChronoSpectrum();
+      return;
+    }
     chronoSpecRAF = requestAnimationFrame(draw);
     if (document.hidden) return;
+    /* contexto suspenso = analisador zerado = nenhuma barra:
+       tenta destravar de tempos em tempos enquanto o palco está
+       aberto (o gesto da pessoa também destrava, no ensure) */
+    const specCtx = chronoSpecGraph && chronoSpecGraph.ctx;
+    if (specCtx && specCtx.state !== 'running'
+      && performance.now() - lastResumeTry > 1000) {
+      lastResumeTry = performance.now();
+      specCtx.resume().catch(() => {});
+    }
     resize();
     const playing = [audio, reserveAudio].some(el => !el.paused && !el.ended && el.src);
     if (playing) analyser.getByteFrequencyData(data);
@@ -2597,8 +2644,11 @@ function startChronoSpectrum() {
         let peak = 0;
         for (let b = bar.lo; b <= bar.hi; b++) if (data[b] > peak) peak = data[b];
         /* agudo naturalmente mais fraco: compensa subindo a direita */
-        const boost = 1 + 0.55 * (i / Math.max(1, bars.length - 1));
-        target = Math.min(1, Math.pow(peak / 255, 1.3) * boost);
+        const boost = 1 + 0.7 * (i / Math.max(1, bars.length - 1));
+        target = Math.min(1, Math.pow(peak / 255, 1.15) * boost);
+        /* tocando, a base nunca some de vez: dá para ver que o
+           spectrum está vivo mesmo num trecho quietinho */
+        target = Math.max(target, 0.02);
       }
       /* sobe rápido, desce devagar (pausado, tudo volta à base) */
       levels[i] = target > levels[i]
@@ -2607,17 +2657,23 @@ function startChronoSpectrum() {
       if (levels[i] >= peaks[i]) peaks[i] = levels[i];
       else peaks[i] = Math.max(levels[i], peaks[i] - 0.004);
       const x = i * slot + (slot - barW) / 2;
-      const barH = Math.max(2, levels[i] * h * 0.94);
+      const barH = Math.max(3, levels[i] * h * 0.94);
+      /* desvanecimento das pontas feito aqui, barra a barra: a
+         máscara CSS de duas camadas com mask-composite era um
+         ponto frágil (navegador que não compõe direito apaga o
+         canvas inteiro) e saiu do CSS */
+      const edge = Math.min(1, i / 4, (bars.length - 1 - i) / 4);
+      g.save();
+      g.globalAlpha = 0.18 + 0.82 * Math.max(0, edge);
       g.beginPath();
       if (g.roundRect) g.roundRect(x, h - barH, barW, barH, Math.min(barW / 2, 4));
       else g.rect(x, h - barH, barW, barH);
       g.fill();
       if (peaks[i] > 0.02) {
-        g.save();
         g.fillStyle = chronoSpecRgba(chronoSpecTint(base, 0.85), 0.95);
         g.fillRect(x, h - peaks[i] * h * 0.94 - 3, barW, 3);
-        g.restore();
       }
+      g.restore();
     });
   };
   resize();
@@ -3604,6 +3660,9 @@ document.addEventListener('fullscreenchange', () => {
   const overlay = document.querySelector('#expanded-player');
   if (overlay && document.fullscreenElement === overlay) {
     expandedFullscreen = true;
+    /* entrou no fullscreen: o canvas mudou de tamanho junto,
+       redesenha o spectrum já no tamanho novo */
+    if (expandedSpectrumOn) startChronoSpectrum();
   } else if (expandedPlayerOpen && expandedFullscreen) {
     expandedFullscreen = false;
     closeExpandedPlayer();
