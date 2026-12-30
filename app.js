@@ -3770,6 +3770,10 @@ const MUSIC_VIDEOS = [
    (ou é Don't Stop 'Til You Get Enough, do clipe padrão do projeto);
    sem clipe correspondente, o fundo segue na rotação normal. */
 let syncBg = localStorage.getItem('soh-bg-sync') !== '0';
+/* liga/desliga: faixa sem clipe em sincronia mostra a capa do álbum
+   desfocada atrás de tudo, mudando levemente a cada faixa.
+   Ligado por padrão; com clipe sincronizado, o clipe manda. */
+let coverBg = localStorage.getItem('soh-bg-cover') !== '0';
 let videoQuery = '', videoFilter = 'all';
 
 function openSettings(prefill = '', tab = 'tracks') {
@@ -4057,6 +4061,7 @@ function renderVideoSettings() {
   };
   $('#set-body').innerHTML = `
     <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
+    <p class="sync-row"><span class="sync-label">Capa do álbum desfocada no fundo sem clipe</span><button class="switch ${coverBg ? 'on' : ''}" data-coverbg role="switch" aria-checked="${coverBg}" aria-label="Capa do álbum desfocada no fundo sem clipe"><span class="switch-knob"></span></button><span class="sync-state">${coverBg ? 'ligado' : 'desligado'}</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
     <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
@@ -4309,7 +4314,7 @@ async function bulkPhotos(files) {
   }
   save('soh-covers', [...covers]);
   batchResultHTML('photos', applied, ambiguous, unknown);
-  hydrateCovers(); renderPhotoSettings();
+  hydrateCovers(); updateCoverBg(true); renderPhotoSettings();
 }
 async function bulkTracks(files) {
   const applied = [], ambiguous = [], unknown = [], seen = new Set();
@@ -4595,6 +4600,12 @@ document.addEventListener('click', async e => {
     if (syncBg) updateBgSync(true); else applyBgVideo(bgIndex);
     renderVideoSettings(); return;
   }
+  if (e.target.closest('[data-coverbg]')) {
+    coverBg = !coverBg;
+    localStorage.setItem('soh-bg-cover', coverBg ? '1' : '0');
+    updateCoverBg(true);
+    renderVideoSettings(); return;
+  }
   const videoFilterBtn = e.target.closest('[data-videofilter]');
   if (videoFilterBtn) { videoFilter = videoFilterBtn.dataset.videofilter; renderVideoSettings(); return; }
   const removeClip = e.target.closest('[data-removeclip]');
@@ -4615,7 +4626,7 @@ document.addEventListener('click', async e => {
     await materializeLegacyCover(splitCoverKey(key)[1], key);
     await idb('delete', 'cover:' + key).catch(() => {});
     covers.delete(key); save('soh-covers', [...covers]); coverURLs.delete(key);
-    hydrateCovers(); renderPhotoList(); return;
+    hydrateCovers(); updateCoverBg(true); renderPhotoList(); return;
   }
   const filter = e.target.closest('[data-filter]');
   if (filter) { setFilter = filter.dataset.filter; renderTrackSettings(); return; }
@@ -4801,7 +4812,7 @@ document.addEventListener('change', async e => {
     await materializeLegacyCover(splitCoverKey(key)[1], key);
     await idb('put', 'cover:' + key, coverFile.files[0]);
     covers.add(key); save('soh-covers', [...covers]); coverURLs.delete(key);
-    hydrateCovers(); if ($('#photo-list')) renderPhotoList(); return;
+    hydrateCovers(); updateCoverBg(true); if ($('#photo-list')) renderPhotoList(); return;
   }
 });
 renderRecents();
@@ -4942,6 +4953,49 @@ function syncBgPosition(force = false) {
   if (audio.paused) { if (!bgVideo.paused) bgVideo.pause(); }
   else if (bgVideo.paused) bgVideo.play().catch(() => {});
 }
+/* capa do álbum desfocada atrás de tudo quando a faixa tocando não
+   tem clipe em sincronia (interruptor na engrenagem, aba
+   Videoclipes): duas camadas cruzam em fade a cada troca de álbum,
+   o véu por cima mantém o texto legível. Com clipe sincronizado o
+   clipe manda e a capa sai; sem imagem de capa (só placeholder),
+   o fundo segue como era. Pausado, a capa fica, como o quadro do
+   clipe sincronizado. */
+let bgCoverKey = null, bgCoverToken = 0, bgCoverLayer = 0;
+function hideCoverBg() {
+  bgCoverToken += 1; bgCoverKey = null;
+  const wasOn = document.body.classList.contains('cover-bg');
+  document.body.classList.remove('cover-bg');
+  document.querySelectorAll('.bg-cover-layer').forEach(el => el.classList.remove('on'));
+  /* rotação volta a aparecer: retoma o clipe que ficou pausado
+     atrás da capa (na sincronia quem manda é o syncBgPosition) */
+  if (wasOn && bgMode === 'rotation' && bgVideo && bgVideo.paused) bgVideo.play().catch(() => {});
+}
+async function updateCoverBg(force = false) {
+  const layers = document.querySelectorAll('.bg-cover-layer');
+  if (!layers.length) return;
+  const t = currentId ? byId(currentId) : null;
+  if (!coverBg || !t || !audio.src || bgMode === 'sync') { hideCoverBg(); return; }
+  const [name, cat] = albumCoverOf(t);
+  const key = coverKey(cat, name);
+  if (key === bgCoverKey && !force && document.body.classList.contains('cover-bg')) return;
+  const token = ++bgCoverToken;
+  const url = await coverURL(key).catch(() => null);
+  if (token !== bgCoverToken) return; /* outra faixa assumiu no meio */
+  if (!coverBg || bgMode === 'sync' || currentId !== t.id) { hideCoverBg(); return; }
+  if (!url) { hideCoverBg(); return; }
+  /* pré-carrega antes do fade para não cruzar para imagem vazia */
+  const img = new Image(); img.src = url;
+  try { await img.decode(); } catch { if (token === bgCoverToken) hideCoverBg(); return; }
+  if (token !== bgCoverToken) return;
+  if (!coverBg || bgMode === 'sync' || currentId !== t.id) { hideCoverBg(); return; }
+  bgCoverLayer = 1 - bgCoverLayer;
+  const next = layers[bgCoverLayer], prev = layers[1 - bgCoverLayer];
+  next.style.backgroundImage = `url(${url})`;
+  next.classList.add('on'); prev.classList.remove('on');
+  bgCoverKey = key;
+  document.body.classList.add('cover-bg');
+  if (bgVideo && !bgVideo.paused) bgVideo.pause(); /* rotação escondida atrás da capa */
+}
 async function updateBgSync(force = false) {
   if (!bgVideo) return false;
   const token = ++bgSyncToken;
@@ -4952,12 +5006,14 @@ async function updateBgSync(force = false) {
   const useDefault = Boolean(v && !clip && v.trackId === 'OTW1');
   if (!v || (!clip && !useDefault)) {
     if (bgMode === 'sync') { bgMode = 'rotation'; bgSyncClipId = null; bgSyncVideo = null; bgSyncClip = null; document.body.classList.remove('sync-clip'); await applyBgVideo(bgIndex); }
+    else updateCoverBg(); /* faixa sem clipe: capa do álbum no fundo */
     return false;
   }
   const key = clip ? clip.id : 'default';
   if (bgMode === 'sync' && bgSyncClipId === key && !force) { syncBgPosition(); return true; }
   bgMode = 'sync'; bgSyncClipId = key; bgSyncVideo = v; bgSyncClip = clip;
   document.body.classList.add('sync-clip');
+  hideCoverBg(); /* clipe sincronizado manda no fundo */
   if (bgObjectURL) { URL.revokeObjectURL(bgObjectURL); bgObjectURL = null; }
   bgVideo.muted = true; bgVideo.loop = false; bgVideo.preload = 'auto'; bgVideo.removeAttribute('poster');
   if (clip) {
@@ -5002,6 +5058,7 @@ async function applyBgVideo(index = 0) {
       bgVideo.removeAttribute('poster');
       bgVideo.loop = bgClips.length === 1;
       bgVideo.play().catch(() => {});
+      updateCoverBg();
       return;
     }
   }
@@ -5010,6 +5067,7 @@ async function applyBgVideo(index = 0) {
   bgVideo.innerHTML = '<source src="assets/home-background.mp4" type="video/mp4">';
   bgVideo.poster = 'assets/home-background-poster.jpg';
   bgVideo.load(); bgVideo.play().catch(() => {});
+  updateCoverBg();
 }
 if (bgVideo) {
   bgVideo.addEventListener('ended', () => {

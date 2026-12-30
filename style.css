@@ -1044,3 +1044,15 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 @media(prefers-reduced-motion:reduce){.albums-track,.albums-arrow svg,.albums-switch .albums-panel{transition:none}}
 #view>h2:first-child{margin-left:calc(calc(40px * var(--ui-scale,1)) + clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1))))}
 @media(max-width:760px){#view>h2:first-child{margin-left:calc(48px * var(--ui-scale,1))}}
+
+/* faixa sem clipe em sincronia: a capa do álbum desfocada atrás de
+   tudo, mudando levemente a cada faixa (interruptor na engrenagem,
+   aba Videoclipes). Duas camadas cruzam em fade; o véu por cima
+   mantém o texto legível e a opacidade do gradiente continua valendo. */
+#bg-wrap #bg-cover{position:absolute;inset:0;pointer-events:none}
+.bg-cover-layer{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(calc(60px * var(--ui-scale,1))) brightness(.5) saturate(1.15);transform:scale(1.25);opacity:0;transition:opacity 1.2s ease}
+.bg-cover-layer.on{opacity:1}
+body.cover-bg #bg-video{display:none}
+body.cover-bg .album-page{background:transparent}
+body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(18,18,18,.66) 34%,rgba(18,18,18,.92) 64%,#121212 86%)}
+@media(prefers-reduced-motion:reduce){.bg-cover-layer{transition:none}}
