@@ -135,7 +135,7 @@ function clearChronoResume() {
 }
 function setChronoViewActive(on) {
   chronoViewActive = Boolean(on);
-  if (!chronoViewActive && typeof stopChronoSpectrogram === 'function') stopChronoSpectrogram();
+  if (!chronoViewActive && typeof stopChronoSpectrum === 'function') stopChronoSpectrum();
   const btn = $('#open-chrono');
   if (btn) {
     btn.classList.toggle('on', chronoViewActive);
@@ -2055,17 +2055,17 @@ function updateChronoResumeBox(track, position = 0) {
     hydrateCovers(cover);
   }
 }
-/* espectrograma atrás do topo da cronológica (pedido de Luigy em
-   30/12/2026): cascata rolando da direita para a esquerda atrás
-   da capa e da caixa "Você parou em", reagindo à música tocando
-   — tempo no eixo horizontal, frequência (grave embaixo, agudo
-   em cima, escala log) no vertical e intensidade na cor, do
-   preto ao vermelho/laranja. Os dois elementos do player (ativo
-   e reserva do crossfade) passam pelo mesmo analisador; o grafo
-   só é criado ao abrir a cronológica (gesto da pessoa, para o
-   navegador liberar o contexto) e, se algo falhar, o canvas fica
-   só no degradê do topo e a música segue como era. Pausado, a
-   cascata congela; fora da cronológica, o desenho para. */
+/* audio spectrum atrás do topo da cronológica (pedido de Luigy em
+   30/12/2026, corrigido no mesmo dia: barras de frequência, não
+   espectrograma em cascata): barras verticais atrás da capa e da
+   caixa "Você parou em", grave à esquerda e agudo à direita
+   (escala log), altura e cor reagindo à música tocando, com
+   tampinha de pico que cai devagar. Os dois elementos do player
+   (ativo e reserva do crossfade) passam pelo mesmo analisador; o
+   grafo só é criado ao abrir a cronológica (gesto da pessoa, para
+   o navegador liberar o contexto) e, se algo falhar, o canvas fica
+   só no degradê do topo e a música segue como era. Pausado, as
+   barras descem até a base; fora da cronológica, o desenho para. */
 let chronoSpecGraph = null; /* { ctx, analyser } criado uma vez */
 let chronoSpecRAF = 0;
 function ensureChronoSpecGraph() {
@@ -2079,7 +2079,7 @@ function ensureChronoSpecGraph() {
     const ctx = new Ctx();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0.45;
+    analyser.smoothingTimeConstant = 0.82;
     analyser.connect(ctx.destination);
     for (const el of [audio, reserveAudio]) {
       ctx.createMediaElementSource(el).connect(analyser);
@@ -2090,13 +2090,13 @@ function ensureChronoSpecGraph() {
     return analyser;
   } catch { return null; }
 }
-function stopChronoSpectrogram() {
+function stopChronoSpectrum() {
   if (chronoSpecRAF) cancelAnimationFrame(chronoSpecRAF);
   chronoSpecRAF = 0;
 }
-function startChronoSpectrogram() {
-  stopChronoSpectrogram();
-  const canvas = document.querySelector('.chrono-spectrogram');
+function startChronoSpectrum() {
+  stopChronoSpectrum();
+  const canvas = document.querySelector('.chrono-spectrum');
   if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const analyser = ensureChronoSpecGraph();
   if (!analyser) return;
@@ -2104,53 +2104,74 @@ function startChronoSpectrogram() {
   if (!g) return;
   const data = new Uint8Array(analyser.frequencyBinCount);
   const sampleRate = chronoSpecGraph.ctx.sampleRate || 44100;
-  let rowBin = [];
+  const binHz = sampleRate / 2 / data.length;
+  let bars = [];   /* { lo, hi } bins de cada barra, escala log */
+  let levels = []; /* altura suavizada 0..1 de cada barra */
+  let peaks = [];  /* tampinha de pico 0..1 de cada barra */
   const resize = () => {
-    const w = Math.max(2, Math.round(canvas.clientWidth));
-    const h = Math.max(2, Math.round(canvas.clientHeight));
-    if (canvas.width === w && canvas.height === h) return;
-    const old = document.createElement('canvas');
-    old.width = canvas.width; old.height = canvas.height;
-    if (old.width > 1) old.getContext('2d').drawImage(canvas, 0, 0);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(2, Math.round(canvas.clientWidth * dpr));
+    const h = Math.max(2, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width === w && canvas.height === h && bars.length) return;
     canvas.width = w; canvas.height = h;
-    if (old.width > 1) g.drawImage(old, 0, 0, w, h);
-    /* linha -> bin do FFT: 40 Hz embaixo a 16 kHz em cima, log */
-    rowBin = Array.from({ length: h }, (_, row) => {
-      const freq = 40 * Math.pow(16000 / 40, 1 - row / Math.max(1, h - 1));
-      return Math.min(data.length - 1, Math.round(freq / (sampleRate / 2) * data.length));
+    /* ~uma barra a cada 18px CSS, entre 28 e 96 barras */
+    const count = Math.max(28, Math.min(96, Math.round(canvas.clientWidth / 18)));
+    bars = Array.from({ length: count }, (_, i) => {
+      const f0 = 30 * Math.pow(16000 / 30, i / count);
+      const f1 = 30 * Math.pow(16000 / 30, (i + 1) / count);
+      return {
+        lo: Math.max(1, Math.floor(f0 / binHz)),
+        hi: Math.min(data.length - 1, Math.max(Math.floor(f0 / binHz) + 1, Math.round(f1 / binHz))),
+      };
     });
+    levels = bars.map((_, i) => levels[i] || 0);
+    peaks = bars.map((_, i) => peaks[i] || 0);
   };
-  /* cor por intensidade: preto -> vermelho escuro -> vermelho do
-     site -> laranja -> amarelo pálido */
-  const ramp = [[0, 0, 0], [90, 0, 8], [227, 6, 19], [255, 140, 0], [255, 240, 200]];
-  const color = v => {
-    const x = Math.min(1, v / 255) * (ramp.length - 1);
-    const i = Math.min(ramp.length - 2, Math.floor(x));
-    const f = x - i;
-    return [0, 1, 2].map(c => Math.round(ramp[i][c] + (ramp[i + 1][c] - ramp[i][c]) * f));
-  };
-  const step = 2; /* px por quadro: ~10 s de cascata no topo */
   const draw = () => {
     if (!chronoViewActive || !canvas.isConnected) { chronoSpecRAF = 0; return; }
     chronoSpecRAF = requestAnimationFrame(draw);
     if (document.hidden) return;
     resize();
     const playing = [audio, reserveAudio].some(el => !el.paused && !el.ended && el.src);
-    if (!playing) return; /* pausado: a cascata congela onde está */
-    analyser.getByteFrequencyData(data);
-    g.drawImage(canvas, -step, 0);
-    const col = g.createImageData(step, canvas.height);
-    for (let row = 0; row < canvas.height; row++) {
-      const boost = 1.25 - 0.4 * (row / Math.max(1, canvas.height - 1)); /* agudo mais fraco, compensa */
-      const v = Math.min(255, data[rowBin[row]] * boost);
-      const [r, gg, b] = color(v);
-      const a = v < 10 ? 0 : Math.min(255, v * 1.15);
-      for (let x = 0; x < step; x++) {
-        const p = (row * step + x) * 4;
-        col.data[p] = r; col.data[p + 1] = gg; col.data[p + 2] = b; col.data[p + 3] = a;
+    if (playing) analyser.getByteFrequencyData(data);
+    const { width: w, height: h } = canvas;
+    g.clearRect(0, 0, w, h);
+    const slot = w / bars.length;
+    const barW = Math.max(2, slot * 0.62);
+    const grad = g.createLinearGradient(0, h, 0, 0);
+    grad.addColorStop(0, 'rgba(120,0,10,.85)');
+    grad.addColorStop(0.45, 'rgba(227,6,19,.9)');
+    grad.addColorStop(0.78, 'rgba(255,110,0,.95)');
+    grad.addColorStop(1, 'rgba(255,220,150,1)');
+    g.fillStyle = grad;
+    bars.forEach((bar, i) => {
+      let target = 0;
+      if (playing) {
+        let peak = 0;
+        for (let b = bar.lo; b <= bar.hi; b++) if (data[b] > peak) peak = data[b];
+        /* agudo naturalmente mais fraco: compensa subindo a direita */
+        const boost = 1 + 0.55 * (i / Math.max(1, bars.length - 1));
+        target = Math.min(1, Math.pow(peak / 255, 1.3) * boost);
       }
-    }
-    g.putImageData(col, canvas.width - step, 0);
+      /* sobe rápido, desce devagar (pausado, tudo volta à base) */
+      levels[i] = target > levels[i]
+        ? levels[i] + (target - levels[i]) * 0.65
+        : levels[i] + (target - levels[i]) * 0.12;
+      if (levels[i] >= peaks[i]) peaks[i] = levels[i];
+      else peaks[i] = Math.max(levels[i], peaks[i] - 0.004);
+      const x = i * slot + (slot - barW) / 2;
+      const barH = Math.max(2, levels[i] * h * 0.94);
+      g.beginPath();
+      if (g.roundRect) g.roundRect(x, h - barH, barW, barH, Math.min(barW / 2, 4));
+      else g.rect(x, h - barH, barW, barH);
+      g.fill();
+      if (peaks[i] > 0.02) {
+        g.save();
+        g.fillStyle = 'rgba(255,240,200,.95)';
+        g.fillRect(x, h - peaks[i] * h * 0.94 - 3, barW, 3);
+        g.restore();
+      }
+    });
   };
   resize();
   chronoSpecRAF = requestAnimationFrame(draw);
@@ -2179,7 +2200,7 @@ function chronoDetail(opts = {}) {
   }
   setView(`<div class="chrono-page">
     <section class="chrono-hero">
-      <canvas class="chrono-spectrogram" aria-hidden="true"></canvas>
+      <canvas class="chrono-spectrum" aria-hidden="true"></canvas>
       <div class="chrono-hero-cover">${coverHTML(coverName, '', coverCat)}</div>
       <div class="chrono-hero-text">
         <div class="chrono-kicker">Ordem cronológica</div>
@@ -2196,7 +2217,7 @@ function chronoDetail(opts = {}) {
     </section>`).join('')}
   </div>`);
   setChronoViewActive(true);
-  startChronoSpectrogram();
+  startChronoSpectrum();
   if (target) {
     const row = document.querySelector(`tr[data-track="${CSS.escape(target.id)}"]`);
     if (row) row.classList.add('chrono-resume');
