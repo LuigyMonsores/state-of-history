@@ -879,7 +879,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 
 .chrono-page{padding-bottom:calc(24px * var(--ui-scale,1))}
 .chrono-hero{display:flex;gap:calc(28px * var(--ui-scale,1));align-items:center;margin:calc(14px * var(--ui-scale,1)) 0 calc(10px * var(--ui-scale,1));padding:calc(28px * var(--ui-scale,1));border-radius:calc(14px * var(--ui-scale,1));background:linear-gradient(120deg,rgba(227,6,19,.22),rgba(255,255,255,.05) 45%,rgba(0,0,0,.25))}
-.chrono-hero-cover .cover{width:calc(208px * var(--ui-scale,1));height:calc(208px * var(--ui-scale,1));flex-basis:calc(208px * var(--ui-scale,1));font-size:calc(26px * var(--ui-scale,1))}
+.chrono-hero-cover .cover{box-shadow:none;width:calc(208px * var(--ui-scale,1));height:calc(208px * var(--ui-scale,1));flex-basis:calc(208px * var(--ui-scale,1));font-size:calc(26px * var(--ui-scale,1))}
 .chrono-hero-text{min-width:0;flex:1}
 .chrono-kicker{color:#ff4d57;font-weight:800;letter-spacing:.32em;text-transform:uppercase;font-size:calc(12px * var(--ui-scale,1))}
 .chrono-hero h1{font-size:calc(56px * var(--ui-scale,1));line-height:1.02;margin:calc(6px * var(--ui-scale,1)) 0}
@@ -896,7 +896,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
    backdrop-filter sobre o clipe sincronizado, a barra ficava
    "quebrada" (trechos do vídeo vazando e artefato do blur).
    Fundo opaco, sem blur, cobrindo também o respiro lateral do #view. */
-.chrono-year-head{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:calc(14px * var(--ui-scale,1));margin:0 calc(-22px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(34px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));background:#121212;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.08);box-shadow:0 calc(10px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1)) rgba(0,0,0,.45);isolation:isolate}
+.chrono-year-head{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:calc(14px * var(--ui-scale,1));margin:0 calc(-22px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(34px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));background:#121212;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.08);isolation:isolate}
 .chrono-year-num{font-size:calc(34px * var(--ui-scale,1));font-weight:800;line-height:1;letter-spacing:-.03em}
 .chrono-page .tracks tr.chrono-resume{background:rgba(227,6,19,.14);box-shadow:inset calc(3px * var(--ui-scale,1)) 0 0 #e30613}
 .chrono-page .tracks tr.chrono-resume strong{color:#fff}
@@ -979,22 +979,34 @@ html{font-size:calc(16px * var(--ui-scale,1))}
    volta a começar no Off the Wall, com seta para a esquerda ao lado
    dele revelando os álbuns da era Motown; na exibição Motown a seta
    para a direita, depois do último álbum, volta à exibição normal.
-   Os cartões Motown mantêm o mesmo tamanho dos da exibição normal. */
-.albums-switch{display:flex;align-items:flex-start;gap:calc(6px * var(--ui-scale,1));container-type:inline-size}
-.albums-switch .albums-grid{flex:1 1 auto;min-width:0}
-.albums-switch.motown .albums-grid{flex:0 1 calc(40% - calc(24px * var(--ui-scale,1)));grid-template-columns:repeat(4,minmax(0,1fr))}
-.albums-arrow{flex:0 0 calc(34px * var(--ui-scale,1));width:calc(34px * var(--ui-scale,1));height:min(calc(152px * var(--ui-scale,1)),max(calc(64px * var(--ui-scale,1)),calc(10cqw - calc(34px * var(--ui-scale,1)))));margin-top:clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1)));display:flex;align-items:center;justify-content:center;border-radius:calc(10px * var(--ui-scale,1));color:#c9c9d8;background:rgba(255,255,255,.04);transition:background .15s,color .15s}
-.albums-arrow svg{width:calc(22px * var(--ui-scale,1));height:calc(22px * var(--ui-scale,1))}
+   Os cartões Motown mantêm o mesmo tamanho dos da exibição normal.
+   Animação "chega pra lá" (pedido dele no mesmo dia — a exibição
+   Motown estava meio vazia): faixa contínua
+   [Motown][seta][álbuns normais] numa janela com overflow escondido.
+   Exibição normal: a faixa está deslizada para a esquerda, Motown
+   fora da janela e seta+normais preenchendo tudo. Clicar desliza a
+   faixa para a direita: os Motown entram empurrando os normais,
+   que ficam esmaecidos à direita preenchendo o resto da janela.
+   Voltar desliza ao contrário. No celular os Motown ocupam a janela
+   inteira, então os normais são empurrados para fora de vez. */
+.albums-switch{--albums-gap:calc(6px * var(--ui-scale,1));--albums-arrow-w:calc(34px * var(--ui-scale,1));--albums-main-w:calc(100% - var(--albums-arrow-w) - var(--albums-gap));--albums-motown-w:calc(var(--albums-main-w) * .4 - calc(8px * var(--ui-scale,1)));overflow:hidden;padding-top:calc(6px * var(--ui-scale,1));margin-top:calc(-6px * var(--ui-scale,1));container-type:inline-size}
+.albums-track{display:flex;align-items:flex-start;gap:var(--albums-gap);width:100%;transform:translateX(calc(-1 * (var(--albums-motown-w) + var(--albums-gap))));transition:transform .6s cubic-bezier(.22,1,.36,1);will-change:transform}
+.albums-switch.motown .albums-track{transform:translateX(0)}
+.albums-switch .albums-panel{flex:0 0 auto;min-width:0;transition:opacity .6s ease,filter .6s ease}
+/* sem container próprio: fonte/respiro dos cartões Motown usam a
+   largura da janela inteira, igual aos cartões normais */
+.albums-switch .albums-panel-motown{flex-basis:var(--albums-motown-w);grid-template-columns:repeat(4,minmax(0,1fr));container-type:normal}
+.albums-switch .albums-panel-main{flex-basis:var(--albums-main-w)}
+.albums-switch:not(.motown) .albums-panel-motown,.albums-switch.motown .albums-panel-main{opacity:.32;filter:saturate(.55);pointer-events:none}
+.albums-arrow{flex:0 0 var(--albums-arrow-w);width:var(--albums-arrow-w);height:min(calc(152px * var(--ui-scale,1)),max(calc(64px * var(--ui-scale,1)),calc(10cqw - var(--albums-arrow-w))));margin-top:clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1)));display:flex;align-items:center;justify-content:center;border-radius:calc(10px * var(--ui-scale,1));color:#c9c9d8;background:rgba(255,255,255,.04);transition:background .15s,color .15s}
+.albums-arrow svg{width:calc(22px * var(--ui-scale,1));height:calc(22px * var(--ui-scale,1));transition:transform .6s cubic-bezier(.22,1,.36,1)}
+.albums-switch.motown .albums-arrow svg{transform:rotate(180deg)}
 .albums-arrow:hover{background:rgba(255,255,255,.12);color:#fff;opacity:1}
-.albums-arrow:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(2px * var(--ui-scale,1))}
-.albums-switch .albums-grid{animation:albums-era-in .28s ease both}
-@keyframes albums-era-in{from{opacity:0;transform:translateX(calc(14px * var(--ui-scale,1)))}to{opacity:1;transform:none}}
-.albums-switch.motown .albums-grid{animation-name:albums-era-in-back}
-@keyframes albums-era-in-back{from{opacity:0;transform:translateX(calc(-14px * var(--ui-scale,1)))}to{opacity:1;transform:none}}
+.albums-arrow:focus-visible{outline:none;box-shadow:inset 0 0 0 calc(2px * var(--ui-scale,1)) #fff}
 @media(max-width:760px){
-  .albums-switch.motown .albums-grid{flex:1 1 auto}
-  .albums-arrow{flex-basis:calc(30px * var(--ui-scale,1));width:calc(30px * var(--ui-scale,1));height:calc(120px * var(--ui-scale,1));margin-top:calc(12px * var(--ui-scale,1))}
+  .albums-switch{--albums-arrow-w:calc(30px * var(--ui-scale,1));--albums-motown-w:var(--albums-main-w)}
+  .albums-arrow{height:calc(120px * var(--ui-scale,1));margin-top:calc(12px * var(--ui-scale,1))}
 }
-@media(prefers-reduced-motion:reduce){.albums-switch .albums-grid{animation:none}}
+@media(prefers-reduced-motion:reduce){.albums-track,.albums-arrow svg,.albums-switch .albums-panel{transition:none}}
 #view>h2:first-child{margin-left:calc(calc(40px * var(--ui-scale,1)) + clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1))))}
 @media(max-width:760px){#view>h2:first-child{margin-left:calc(48px * var(--ui-scale,1))}}
