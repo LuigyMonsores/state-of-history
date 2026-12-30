@@ -887,6 +887,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .chrono-resume-box{margin-top:calc(18px * var(--ui-scale,1));max-width:calc(620px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));border:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.14);border-radius:calc(12px * var(--ui-scale,1));background:rgba(0,0,0,.38)}
 .chrono-resume-label{color:#ff4d57;font-size:calc(12px * var(--ui-scale,1));font-weight:800;letter-spacing:.18em;text-transform:uppercase}
 .chrono-resume-box strong{display:block;font-size:calc(22px * var(--ui-scale,1));line-height:1.25;margin-top:calc(4px * var(--ui-scale,1))}
+.chrono-resume-box>span{display:block;margin-top:calc(2px * var(--ui-scale,1))}
 .chrono-progress{height:calc(5px * var(--ui-scale,1));margin:calc(14px * var(--ui-scale,1)) 0;border-radius:999px;background:rgba(255,255,255,.16);overflow:hidden}
 .chrono-progress span{display:block;height:100%;border-radius:999px;background:#e30613;transition:width .3s ease}
 .chrono-actions{display:flex;gap:calc(10px * var(--ui-scale,1));flex-wrap:wrap}

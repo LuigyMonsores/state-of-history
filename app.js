@@ -1939,6 +1939,7 @@ function startChronoPlayback(track, position = 0) {
     }
     if (audio.paused) audio.play().catch(() => {});
     saveChronoResume(track.id, audio.currentTime || position);
+    updateChronoResumeBox(track, audio.currentTime || position);
     return;
   }
   playTrack(track, chronoTracks(), {
@@ -1946,11 +1947,38 @@ function startChronoPlayback(track, position = 0) {
     startAt: position, noTransition: position > 0,
   });
 }
+/* caixa "Você parou em": informações da faixa do ponto de
+   retomada — ano, álbum de origem e compositores — atualizando
+   conforme a música troca na fila cronológica */
+function chronoResumeBoxHTML(track, position = 0) {
+  const list = chronoTracks();
+  const index = Math.max(0, list.findIndex(t => t.id === track.id));
+  const progress = list.length ? Math.round(index / list.length * 100) : 0;
+  const fmtPos = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const composers = split(track.composers);
+  return `<div class="chrono-resume-label">Você parou em</div>
+          <strong>${qual(track.title)}</strong>
+          <span class="muted">${chronoYear(track)} · ${esc(chronoOriginAlbum(track))}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
+          <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : 'não informada'}</span>
+          <div class="chrono-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>
+          ${index > 0 ? '<div class="chrono-actions"><button class="btn ghost" data-chrono-restart>Recomeçar do início</button></div>' : ''}`;
+}
+function updateChronoResumeBox(track, position = 0) {
+  if (!chronoViewActive || !track) return;
+  const box = document.querySelector('.chrono-resume-box');
+  if (box) box.innerHTML = chronoResumeBoxHTML(track, position);
+  const cover = document.querySelector('.chrono-hero-cover');
+  if (cover) {
+    const [coverName, coverCat] = chronoOriginCover(track);
+    cover.innerHTML = coverHTML(coverName, '', coverCat);
+    hydrateCovers(cover);
+  }
+}
 function chronoDetail(opts = {}) {
   document.body.classList.remove('on-home');
   albumState = null;
   const point = chronoPoint();
-  const { list, saved, start, position, target } = point;
+  const { list, position, target } = point;
   currentList = list;
   currentViewRefresh = () => {
     const main = document.querySelector('main');
@@ -1958,12 +1986,8 @@ function chronoDetail(opts = {}) {
     chronoDetail({ refresh: true });
     if (main) main.scrollTop = scroll;
   };
-  const playable = list.filter(hasSource).length;
   const firstYear = chronoYear(list[0]);
   const hasPosthumous = list.some(t => chronoYear(t) > CHRONO_END_YEAR);
-  const resumeIndex = saved ? point.savedIndex : (start ? list.findIndex(t => t.id === start.id) : 0);
-  const progress = list.length ? Math.round(Math.max(0, resumeIndex) / list.length * 100) : 0;
-  const fmtPos = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   const [coverName, coverCat] = target ? chronoOriginCover(target) : ['Off the Wall', 'album'];
   const years = [];
   for (const t of list) {
@@ -1979,17 +2003,8 @@ function chronoDetail(opts = {}) {
         <div class="chrono-kicker">Ordem cronológica</div>
         <h1>${firstYear} → ${CHRONO_END_YEAR}${hasPosthumous ? ' <span class="chrono-post">+</span>' : ''}</h1>
         <p class="muted">Conheça a trajetória do Rei do Pop</p>
-        ${target ? `<div class="chrono-resume-box">
-          <div class="chrono-resume-label">${saved ? 'Você parou em' : 'A jornada começa em'}</div>
-          <strong>${qual(target.title)}</strong>
-          <span class="muted">${chronoYear(target)} · ${esc(chronoOriginAlbum(target))}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
-          <div class="chrono-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>
-          <div class="chrono-actions">
-            ${start ? `<button class="btn chrono-continue" data-chrono-continue>${ICON.playSmall} ${saved ? 'Continuar' : 'Começar'}</button>
-            ${saved ? '<button class="btn ghost" data-chrono-restart>Recomeçar do início</button>' : ''}`
-            : '<span class="muted">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</span>'}
-          </div>
-        </div>` : '<p class="notice">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</p>'}
+        ${target ? `<div class="chrono-resume-box">${chronoResumeBoxHTML(target, position)}</div>`
+        : '<p class="notice">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</p>'}
       </div>
     </section>
     ${years.map(({ year, list: yearList, startIndex }) => `<section class="chrono-year" id="chrono-year-${year}">
@@ -2099,7 +2114,7 @@ function chronoIntro(point, onDone) {
     <div class="chrono-intro-center">
       <div class="chrono-intro-kicker">Ordem cronológica</div>
       <div class="chrono-intro-year">${CHRONO_END_YEAR}</div>
-      <div class="chrono-intro-track">${point.saved ? 'Você parou em' : 'A jornada começa em'} <strong>${qual(point.target.title)}</strong></div>
+      <div class="chrono-intro-track">Você parou em <strong>${qual(point.target.title)}</strong></div>
     </div>
     <button class="chrono-intro-skip" type="button">Pular</button>`;
   document.body.appendChild(overlay);
@@ -2372,7 +2387,7 @@ async function load(t, opts = {}) {
   currentId = t.id; audio = target;
   /* fila cronológica: cada faixa que entra vira o ponto de
      retomada (avanço automático incluso), na posição pedida */
-  if (chronoQueueActive) saveChronoResume(t.id, opts.startAt || 0);
+  if (chronoQueueActive) { saveChronoResume(t.id, opts.startAt || 0); updateChronoResumeBox(t, opts.startAt || 0); }
   if (opts.startAt > 0) {
     const seekStart = () => {
       try {
@@ -4016,12 +4031,6 @@ document.addEventListener('click', async e => {
     return;
   }
   if (e.target.closest('[data-home]')) { home(); return; }
-  if (e.target.closest('[data-chrono-continue]')) {
-    const point = chronoPoint();
-    if (point.start) startChronoPlayback(point.start, point.position);
-    else openSettings();
-    return;
-  }
   if (e.target.closest('[data-chrono-restart]')) {
     clearChronoResume();
     chronoDetail();
