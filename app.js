@@ -717,6 +717,7 @@ function compDetail(name) {
   setView(heroHTML(name, 'Coletânea', list, '', 'compilation')
     + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupBubbles: false })}`).join('')
     + '</div>');
+  fillWikiAlbumHero(name);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 const byId = id => tracks.find(t => t.id === id);
@@ -929,6 +930,7 @@ function earlyAlbumDetail(name) {
     album.kind === 'motown' ? 'Álbum · Motown' : 'Participação · ' + album.artist,
     list, '', album.coverCat)
     + trackRows(list, true, { groupBubbles: false }) + '</div>');
+  fillWikiAlbumHero(album.name);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 const earlyAlbumNamesForTrack = id =>
@@ -1006,6 +1008,7 @@ function kopDetail(label) {
   setView(heroHTML(v.name, 'Coletânea', list, '', 'kingofpop')
     + discs.map(d => `${d.section ? `<h4 class="track-section">${esc(d.section)}</h4>` : ''}${trackRows(d.list, !d.section, { groupBubbles: false })}`).join('')
     + '</div>');
+  fillWikiAlbumHero(v.name);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 
@@ -1830,7 +1833,7 @@ function heroHTML(name, kind, list, chips = '', cat = 'album', cover = null) {
   return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(coverKey(coverCat, coverName))}"></div><div class="hero-veil"></div>
     <button class="page-close" data-home aria-label="Fechar" title="Fechar">✕</button>
     <div class="hero-row">${coverHTML(coverName, '', coverCat)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
-    <div class="hero-meta">${year ? year + ' · ' : ''}${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div></div></div>
+    <div class="hero-meta">${year ? year + ' · ' : ''}${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div>${/^(Álbum|Coletânea|Participação)/.test(kind) && wikiAlbumCandidates(name).length ? `<div class="hero-wiki" data-wiki-album="${esc(name)}" hidden></div>` : ''}</div></div></div>
     <div class="album-actions"><button class="big-play" data-playall title="Tocar" aria-label="Tocar">${ICON.play}</button>
     <button class="album-shuffle${shuffleOn ? ' on' : ''}" data-shuffleall title="Aleatório do álbum" aria-label="Aleatório">${ICON.shuffle}</button>
     ${chips}<button class="chip version-chip" data-addlisttoplaylist title="Adicionar estas faixas a uma playlist">+ Playlist</button><span class="tocaveis">${playable}/${list.length} tocáveis</span></div>`;
@@ -1846,6 +1849,7 @@ function detail(name, sub, list, cat = 'album') {
   const cover = coverCatForName(name) ? [name, coverCatForName(name)]
     : cat === 'album' && list.length ? trackCoverOf(list[0]) : [name, cat];
   setView(heroHTML(name, sub, list, '', cat, cover) + trackRows(list) + '</div>');
+  fillWikiAlbumHero(name);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 /* título limpo na página: sem o ano entre parênteses (o ano vai na
@@ -1908,6 +1912,7 @@ function albumDetail(baseAlbum, versionName = baseAlbum) {
   }).join('') + sortControlHTML(albumState.sortMode);
   setView(heroHTML(versionName, 'Álbum', list, chips, versionName === baseAlbum ? 'album' : 'edition') + '<div id="album-tracks"></div><div id="version-blocks"></div></div>');
   renderAlbumTracks();
+  fillWikiAlbumHero(versionName);
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 function renderVersionBlocks() {
@@ -2263,6 +2268,447 @@ function startChronoPlayback(track, position = 0) {
     startAt: position, noTransition: position > 0,
   });
 }
+/* informações faltantes vindas da Michael Jackson Wiki (pedido
+   de Luigy em 30/12/2026): quando o catálogo não traz compositor,
+   produtor ou ano de uma faixa — ou os dados de um álbum além do
+   ano — o site busca na wiki (michael-jackson.fandom.com) pela
+   API pública do MediaWiki e mostra só o que a página diz, com
+   a fonte linkada. Nada é inventado nem gravado no catálogo:
+   casamento de título é estrito (título exato ou a página de
+   desambiguação "(song)"/"(album)"), campo só entra se estiver
+   escrito na infobox da página ou na tracklist do álbum, e sem
+   página/campo o "não informada" continua. O resultado fica em
+   cache só neste navegador (acerto 30 dias, falta 7 dias). */
+const WIKI_BASE = 'https://michael-jackson.fandom.com';
+const WIKI_CACHE_KEY = 'soh-wiki-cache-v1';
+const WIKI_HIT_TTL = 30 * 24 * 60 * 60 * 1000;
+const WIKI_MISS_TTL = 7 * 24 * 60 * 60 * 1000;
+const wikiInflight = new Map();
+const wikiNorm = s => bubbleBaseKey(String(s || ''));
+function wikiCacheRead() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WIKI_CACHE_KEY) || '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+function wikiCacheWrite(cache) {
+  try { localStorage.setItem(WIKI_CACHE_KEY, JSON.stringify(cache)); return; } catch {}
+  const keys = Object.keys(cache).sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0));
+  for (const key of keys.slice(0, Math.ceil(keys.length / 2))) delete cache[key];
+  try { localStorage.setItem(WIKI_CACHE_KEY, JSON.stringify(cache)); } catch {}
+}
+function wikiCached(key) {
+  const hit = wikiCacheRead()[key];
+  if (!hit) return null;
+  const ttl = hit.status === 'hit' ? WIKI_HIT_TTL : WIKI_MISS_TTL;
+  return Date.now() - (hit.at || 0) < ttl ? hit : null;
+}
+const wikiPageURL = title =>
+  `${WIKI_BASE}/wiki/${encodeURIComponent(String(title).replace(/ /g, '_'))}`;
+/* título da faixa p/ procurar na wiki: o inteiro (sem o trecho
+   depois da barra e sem o feat.) e a base sem o qualificador da
+   versão — "Billie Jean (Demo) #2" procura a página da música,
+   "P.Y.T. (Pretty Young Thing)" mantém o parêntese, que é nome */
+function wikiTrackTitles(track) {
+  const full = String(track.title || '')
+    .replace(/\s*\|\s*.*$/, '')
+    .replace(/\s+feat\..*$/i, '')
+    .replace(/\s*#\d+\s*$/, '')
+    .trim();
+  let base = full
+    .replace(/\s*\((?:[^)]*\b(?:demo|remix|mix|edit|version|live|instrumental|snippet|leaked|early|alternate|extended|session|commercial|duet|with)\b[^)]*)\)\s*$/i, '')
+    .replace(/\s*[-–—]\s*[^-–—]*\b(?:mix|remix|edit|version)\b[^-–—]*$/i, '')
+    .replace(/\s+(?:19|20)\d{2}\s*$/, '')
+    .trim();
+  if (!base) base = full;
+  const origin = chronoOriginAlbum(track);
+  const candidates = wikiNorm(base) === wikiNorm(origin)
+    ? [`${base} (song)`, full, base]
+    : [full, base, `${base} (song)`];
+  return { full, base, candidates: [...new Set(candidates.filter(Boolean))] };
+}
+/* nome do álbum p/ procurar na wiki: os que a wiki intitula
+   diferente do catálogo entram mapeados; edição procura a
+   página dela mesma (sem cair na do álbum-base, que descreve
+   outro lançamento); extras/MJ11 não têm página própria */
+function wikiAlbumCandidates(name) {
+  const clean = String(name || '').replace(/\s*\(\d{4}\)\s*$/, '').trim();
+  if (!clean || clean === 'MJ11' || clean.endsWith(': Unreleased')) return [];
+  if (clean.startsWith('King of Pop')) return ['King of Pop'];
+  const mapped = {
+    'HIStory': ['HIStory: Past, Present and Future, Book I', 'HIStory'],
+    'Blood on the Dance Floor': ['Blood on the Dance Floor: HIStory in the Mix', 'Blood on the Dance Floor'],
+    'Michael': ['Michael (album)', 'Michael'],
+    'Xscape': ['Xscape', 'Xscape (album)'],
+    'Xscape Deluxe': ['Xscape Deluxe', 'Xscape (deluxe edition)'],
+    'Thriller: Special Edition (2001)': ['Thriller: Special Edition'],
+  }[clean];
+  if (mapped) return mapped;
+  if (EARLY_ALBUMS.some(a => a.name === clean))
+    return [`${clean} (album)`, clean];
+  return [clean, `${clean} (album)`];
+}
+/* ---- leitura do wikitext: templates, infobox e tracklist ---- */
+function wikiSplitTopLevel(text) {
+  const parts = [];
+  let depth = 0, link = 0, start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const two = text.slice(i, i + 2);
+    if (two === '{{') { depth++; i++; }
+    else if (two === '}}') { depth = Math.max(0, depth - 1); i++; }
+    else if (two === '[[') { link++; i++; }
+    else if (two === ']]') { link = Math.max(0, link - 1); i++; }
+    else if (text[i] === '|' && depth === 0 && link === 0) {
+      parts.push(text.slice(start, i)); start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+function wikiTemplates(wikitext) {
+  const out = [];
+  const text = String(wikitext || '');
+  for (let i = 0; i < text.length - 1; i++) {
+    if (text.slice(i, i + 2) !== '{{' || text[i + 2] === '{') continue;
+    let depth = 0, end = -1;
+    for (let j = i; j < text.length - 1; j++) {
+      const two = text.slice(j, j + 2);
+      if (two === '{{') { depth++; j++; }
+      else if (two === '}}') { depth--; j++; if (depth === 0) { end = j + 1; break; } }
+    }
+    if (end < 0) break;
+    const inner = text.slice(i + 2, end - 2);
+    const parts = wikiSplitTopLevel(inner);
+    const params = {};
+    const positional = [];
+    for (const part of parts.slice(1)) {
+      const eq = part.indexOf('=');
+      const key = eq > 0 ? part.slice(0, eq).trim().toLowerCase() : '';
+      if (key && /^[a-z0-9_ ()-]+$/i.test(key)) params[key] = part.slice(eq + 1).trim();
+      else positional.push(part.trim());
+    }
+    out.push({ name: (parts[0] || '').trim(), params, positional });
+  }
+  return out;
+}
+const WIKI_MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function wikiCleanValue(value) {
+  let text = String(value || '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<ref[^>]*\/>/gi, '')
+    .replace(/<ref[\s\S]*?<\/ref>/gi, '')
+    .replace(/<br\s*\/?>/gi, ', ');
+  /* templates de dentro para fora: listas viram itens separados
+     por vírgula, data vira data legível, o resto some */
+  for (let guard = 0; guard < 8 && /\{\{[^{}]*\}\}/.test(text); guard++) {
+    text = text.replace(/\{\{([^{}]*)\}\}/g, (whole, inner) => {
+      const parts = wikiSplitTopLevel(inner).map(p => p.trim());
+      const name = (parts[0] || '').toLowerCase().replace(/_/g, ' ');
+      const args = parts.slice(1).map(p => {
+        const eq = p.indexOf('=');
+        return eq > 0 && /^[a-z0-9_ -]+$/i.test(p.slice(0, eq)) ? p.slice(eq + 1).trim() : p;
+      }).filter(Boolean);
+      if (/^(start|end) date$/.test(name) && /^\d{4}$/.test(args[0] || '')) {
+        const month = WIKI_MONTHS[(+args[1] || 1) - 1];
+        return args[2] && month ? `${+args[2]} de ${month} de ${args[0]}`
+          : month ? `${month} de ${args[0]}` : args[0];
+      }
+      if (/^(plainlist|flatlist|ubl|hlist|list|bulleted list)$/.test(name))
+        return args.join(', ');
+      if (/^(small|nowrap|nobold|not bold)$/.test(name)) return args.join(' ');
+      if (name === 'duration' && args.length) return args.join(':');
+      return '';
+    });
+  }
+  text = text
+    .replace(/\[\[(?:File|Image|Category|Categoria):[^\]]*\]\]/gi, '')
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+    .replace(/\[\[([^\]]+)\]\]/g, '$1')
+    .replace(/\[(?:https?:)?\/\/\S+\s+([^\]]+)\]/g, '$1')
+    .replace(/\[(?:https?:)?\/\/\S+\]/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+    .replace(/'''?/g, '')
+    .split(/\r?\n/).map(line => line.replace(/^\s*[*#;:]+\s*/, '').trim())
+    .filter(Boolean).join(', ')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*,\s*(?:,\s*)+/g, ', ')
+    .replace(/^[\s,;·-]+|[\s,;·-]+$/g, '')
+    .trim();
+  if (!text || text.length > 300
+    || /^(unknown|n\/?a|tba|tbd|none|-|see below|see track listing|various)$/i.test(text))
+    return '';
+  return text;
+}
+const WIKI_FIELD_ALIASES = {
+  composers: ['writer', 'writers', 'writer(s)', 'songwriter', 'songwriters',
+    'composer', 'composers', 'written by', 'author', 'authors'],
+  producers: ['producer', 'producers', 'producer(s)', 'produced by'],
+  recorded: ['recorded', 'recording', 'recording date', 'recorded date',
+    'years recorded', 'production'],
+  released: ['released', 'release', 'release date', 'released date',
+    'publication date'],
+  genre: ['genre', 'genres'],
+  label: ['label', 'labels', 'record label'],
+  length: ['length', 'duration', 'total length'],
+  album: ['album', 'from album', 'from the album'],
+  artist: ['artist', 'performer'],
+};
+function wikiInfoboxFields(wikitext) {
+  const fields = {};
+  for (const tpl of wikiTemplates(wikitext)) {
+    const name = tpl.name.toLowerCase();
+    if (/navbox|track listing|reflist|citation|quote|gallery|audio|listen|disambiguation/.test(name))
+      continue;
+    const relevant = /infobox|song|album|single|ep\b/.test(name)
+      || Object.keys(tpl.params).some(k =>
+        ['writer', 'writers', 'producer', 'producers', 'released', 'recorded'].includes(k));
+    if (!relevant) continue;
+    for (const [field, aliases] of Object.entries(WIKI_FIELD_ALIASES)) {
+      if (fields[field]) continue;
+      for (const alias of aliases) {
+        const value = wikiCleanValue(tpl.params[alias]);
+        if (value) { fields[field] = value; break; }
+      }
+    }
+  }
+  return fields;
+}
+/* tracklist do álbum na wiki: {{Track listing | title1=... |
+   writer1=... | producer1=...}} — só a linha da faixa procurada */
+function wikiTracklistFields(wikitext, titleKeys) {
+  for (const tpl of wikiTemplates(wikitext)) {
+    if (!/track listing/.test(tpl.name.toLowerCase())) continue;
+    for (const [key, raw] of Object.entries(tpl.params)) {
+      const m = key.match(/^(?:extra_)?title(\d+)$/);
+      if (!m) continue;
+      const title = wikiCleanValue(raw).replace(/^["“]|["”]$/g, '');
+      if (!titleKeys.includes(wikiNorm(title))) continue;
+      const n = m[1];
+      const fields = {};
+      const writer = wikiCleanValue(tpl.params[`writer${n}`] || tpl.params[`writers${n}`]);
+      const producer = wikiCleanValue(tpl.params[`producer${n}`] || tpl.params[`producers${n}`]);
+      const length = wikiCleanValue(tpl.params[`length${n}`]);
+      if (writer) fields.composers = writer;
+      if (producer) fields.producers = producer;
+      if (length) fields.length = length;
+      if (Object.keys(fields).length) return fields;
+    }
+  }
+  return {};
+}
+const wikiIsDisambiguation = (wikitext, extract) =>
+  /\{\{\s*disambiguation/i.test(wikitext || '')
+  || /\[\[Category:Disambiguation/i.test(wikitext || '')
+  || /\bmay refer to\b/i.test(extract || '');
+async function wikiApi(params) {
+  const url = `${WIKI_BASE}/api.php?${new URLSearchParams({
+    format: 'json', formatversion: '2', origin: '*', ...params,
+  })}`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 12000) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!res.ok) throw new Error(`Wiki ${res.status}`);
+    return await res.json();
+  } finally { if (timer) clearTimeout(timer); }
+}
+async function wikiFetchPages(titles) {
+  if (!titles.length) return [];
+  const data = await wikiApi({
+    action: 'query', prop: 'revisions|extracts', rvprop: 'content',
+    rvslots: 'main', exintro: '1', explaintext: '1', exsentences: '2',
+    redirects: '1', titles: titles.join('|'),
+  });
+  return (data && data.query && data.query.pages) || [];
+}
+const wikiPageWikitext = page =>
+  (page && page.revisions && page.revisions[0]
+    && page.revisions[0].slots && page.revisions[0].slots.main
+    && page.revisions[0].slots.main.content) || '';
+/* acha a página certa: candidato exato primeiro; sem ele, busca
+   na wiki e só aceita resultado com o título exato (ou a página
+   "(song)"/"(album)") — página parecida não entra */
+async function wikiFindPage(candidates, searchTitle) {
+  const wanted = candidates.map(wikiNorm);
+  const pick = pages => pages.find(p => p && !p.missing
+    && wanted.includes(wikiNorm(p.title))
+    && !wikiIsDisambiguation(wikiPageWikitext(p), p.extract)) || null;
+  let page = pick(await wikiFetchPages(candidates));
+  if (page || !searchTitle) return page;
+  const data = await wikiApi({
+    action: 'query', list: 'search', srnamespace: '0', srlimit: '10',
+    srsearch: `intitle:"${searchTitle}"`,
+  });
+  const found = ((data && data.query && data.query.search) || [])
+    .map(r => r.title)
+    .filter(title => wanted.includes(wikiNorm(title)));
+  if (!found.length) return null;
+  page = pick(await wikiFetchPages(found));
+  return page;
+}
+function wikiResultFromPage(page, fields) {
+  const summary = String((page && page.extract) || '').replace(/\s+/g, ' ').trim();
+  return {
+    status: 'hit',
+    title: page.title,
+    url: wikiPageURL(page.title),
+    summary: summary.length > 420 ? summary.slice(0, 417).trim() + '…' : summary,
+    fields,
+    sources: [{ title: page.title, url: wikiPageURL(page.title) }],
+    at: Date.now(),
+  };
+}
+const wikiTrackMissing = track => ({
+  composers: !split(track.composers).length,
+  producers: !split(track.producers).length,
+  recorded: !String(track.productionYear || '').trim(),
+  released: !String(track.releaseYear || '').trim(),
+});
+const wikiTrackEligible = track => track && !track.placeholder
+  && !['Entrevista/Comentário', 'Intro'].includes(track.type)
+  && Object.values(wikiTrackMissing(track)).some(Boolean);
+async function fetchWikiTrackInfo(track) {
+  const { full, base, candidates } = wikiTrackTitles(track);
+  const missing = wikiTrackMissing(track);
+  let result = null;
+  const page = await wikiFindPage(candidates, base);
+  if (page) {
+    const fields = wikiInfoboxFields(wikiPageWikitext(page));
+    result = wikiResultFromPage(page, fields);
+  }
+  /* ainda falta compositor/produtor: a tracklist do álbum na
+     wiki traz os dois por faixa */
+  const needCredits = (missing.composers && !(result && result.fields.composers))
+    || (missing.producers && !(result && result.fields.producers));
+  if (needCredits) {
+    const albumName = chronoOriginAlbum(track) || split(track.album)[0] || '';
+    const albumPage = await wikiFindPage(
+      wikiAlbumCandidates(albumName), albumName).catch(() => null);
+    if (albumPage) {
+      const fromList = wikiTracklistFields(wikiPageWikitext(albumPage),
+        [wikiNorm(full), wikiNorm(base)]);
+      if (Object.keys(fromList).length) {
+        if (!result) result = wikiResultFromPage(albumPage, {});
+        for (const [field, value] of Object.entries(fromList))
+          if (!result.fields[field]) result.fields[field] = value;
+        if (!result.sources.some(s => s.title === albumPage.title))
+          result.sources.push({ title: albumPage.title, url: wikiPageURL(albumPage.title) });
+      }
+    }
+  }
+  if (!result || (!Object.keys(result.fields).length && !result.summary))
+    return { status: 'miss', fields: {}, sources: [], at: Date.now() };
+  return result;
+}
+async function fetchWikiAlbumInfo(name) {
+  const candidates = wikiAlbumCandidates(name);
+  if (!candidates.length) return { status: 'miss', fields: {}, sources: [], at: Date.now() };
+  const page = await wikiFindPage(candidates, candidates[0]);
+  if (!page) return { status: 'miss', fields: {}, sources: [], at: Date.now() };
+  const fields = wikiInfoboxFields(wikiPageWikitext(page));
+  const result = wikiResultFromPage(page, fields);
+  return Object.keys(fields).length || result.summary
+    ? result : { status: 'miss', fields: {}, sources: [], at: Date.now() };
+}
+function ensureWikiInfo(key, loader) {
+  const cached = wikiCached(key);
+  if (cached) return Promise.resolve(cached);
+  if (wikiInflight.has(key)) return wikiInflight.get(key);
+  const job = (async () => {
+    const result = await loader();
+    const cache = wikiCacheRead();
+    cache[key] = result;
+    wikiCacheWrite(cache);
+    return result;
+  })();
+  wikiInflight.set(key, job);
+  return job.finally(() => wikiInflight.delete(key));
+}
+const ensureWikiTrackInfo = track =>
+  ensureWikiInfo(`track:${track.id}`, () => fetchWikiTrackInfo(track));
+const ensureWikiAlbumInfo = name =>
+  ensureWikiInfo(`album:${name}`, () => fetchWikiAlbumInfo(name));
+const WIKI_FIELD_LABELS = {
+  composers: 'Composição', producers: 'Produção', recorded: 'Gravado',
+  released: 'Lançamento', genre: 'Gênero', label: 'Gravadora',
+  length: 'Duração', album: 'Álbum', artist: 'Artista',
+};
+const wikiSourcesHTML = result => (result.sources || []).length
+  ? `<p class="wiki-source">Fonte: ${(result.sources || []).map(s =>
+      `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">Michael Jackson Wiki — ${esc(s.title)}</a>`).join(' · ')}</p>`
+  : '';
+/* seção da wiki na janela de informações da faixa: só os campos
+   que o catálogo não tem (mais gênero/gravadora/duração, que o
+   catálogo não guarda), o resumo da página e a fonte */
+function wikiTrackSectionHTML(track) {
+  if (!wikiTrackEligible(track)) return '';
+  return `<div class="wiki-info" data-wiki-track="${esc(track.id)}">
+    <h3>Michael Jackson Wiki</h3>
+    <p class="muted">Buscando as informações que faltam…</p></div>`;
+}
+function fillWikiTrackSection(track) {
+  const box = document.querySelector(`[data-wiki-track="${CSS.escape(track.id)}"]`);
+  if (!box) return;
+  ensureWikiTrackInfo(track).then(result => {
+    if (!box.isConnected) return;
+    const missing = wikiTrackMissing(track);
+    const rows = ['composers', 'producers', 'recorded', 'released', 'genre', 'label', 'length']
+      .filter(field => result.fields && result.fields[field]
+        && (missing[field] === undefined || missing[field]))
+      .map(field => `<p><strong>${WIKI_FIELD_LABELS[field]}:</strong> ${esc(result.fields[field])}</p>`);
+    box.innerHTML = `<h3>Michael Jackson Wiki</h3>`
+      + (rows.length ? rows.join('')
+        : '<p class="muted">A wiki não traz o que falta nesta faixa.</p>')
+      + (result.summary ? `<p class="wiki-summary">${esc(result.summary)}</p>` : '')
+      + wikiSourcesHTML(result);
+  }).catch(() => {
+    if (!box.isConnected) return;
+    const { base } = wikiTrackTitles(track);
+    box.innerHTML = `<h3>Michael Jackson Wiki</h3>
+      <p class="muted">Não consegui buscar agora. <a href="${WIKI_BASE}/wiki/Special:Search?query=${encodeURIComponent(base)}" target="_blank" rel="noopener noreferrer">Procurar na wiki</a></p>`;
+  });
+}
+/* linha da wiki no cabeçalho do álbum/coletânea: produtor,
+   gravadora, gênero e datas que o catálogo não guarda; sem
+   página ou sem campo, nada aparece (sem aviso de falta) */
+function fillWikiAlbumHero(name) {
+  const box = document.querySelector(`[data-wiki-album="${CSS.escape(name)}"]`);
+  if (!box || box.dataset.wikiDone) return;
+  box.dataset.wikiDone = '1';
+  ensureWikiAlbumInfo(name).then(result => {
+    if (!box.isConnected || result.status !== 'hit') return;
+    const rows = ['producers', 'label', 'genre', 'recorded', 'released', 'length']
+      .filter(field => result.fields && result.fields[field])
+      .map(field => `${WIKI_FIELD_LABELS[field]}: ${esc(result.fields[field])}`);
+    if (!rows.length) return;
+    box.innerHTML = `${rows.join(' · ')} · <a href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">Michael Jackson Wiki</a>`;
+    box.hidden = false;
+  }).catch(() => {});
+}
+/* palco (cronológica e tela cheia): compositor/produtor que o
+   catálogo não tem vem da wiki, marcado como "wiki" ao lado */
+function wikiStageField(track, field) {
+  if (split(track[field]).length) return '';
+  const cached = wikiCached(`track:${track.id}`);
+  return (cached && cached.status === 'hit' && cached.fields
+    && cached.fields[field]) || '';
+}
+function ensureStageWiki(track) {
+  if (!wikiTrackEligible(track)) return;
+  if (split(track.composers).length && split(track.producers).length) return;
+  if (wikiCached(`track:${track.id}`)) return;
+  ensureWikiTrackInfo(track).then(result => {
+    if (result.status !== 'hit') return;
+    const box = stageRoot().querySelector('.chrono-resume-box');
+    if (box && box.dataset.trackId === track.id)
+      updateChronoResumeBox(track, chronoResume && chronoResume.trackId === track.id
+        ? chronoResume.position : 0);
+  }).catch(() => {});
+}
+
 /* caixa "Você parou em": informações da faixa do ponto de
    retomada — ano, álbum de origem, compositores e produtores —
    atualizando conforme a música troca na fila cronológica */
@@ -2270,11 +2716,14 @@ function trackStageInfoHTML(track, position = 0, journey = true) {
   const fmtPos = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   const composers = split(track.composers);
   const producers = split(track.producers);
+  const wikiComposers = composers.length ? '' : wikiStageField(track, 'composers');
+  const wikiProducers = producers.length ? '' : wikiStageField(track, 'producers');
+  const wikiMark = ' <span class="wiki-mark" title="Informação da Michael Jackson Wiki">wiki</span>';
   return `${journey ? '<div class="chrono-resume-label">Você parou em</div>' : ''}
           <strong>${qual(track.title)}</strong>
           <span class="muted">${chronoYear(track)} · ${esc(chronoOriginAlbum(track))}${journey && position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
-          <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : 'não informada'}</span>
-          <span class="muted chrono-producers">Produtor(es): ${producers.length ? esc(producers.join(', ')) : 'não informado'}</span>`;
+          <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : wikiComposers ? esc(wikiComposers) + wikiMark : 'não informada'}</span>
+          <span class="muted chrono-producers">Produtor(es): ${producers.length ? esc(producers.join(', ')) : wikiProducers ? esc(wikiProducers) + wikiMark : 'não informado'}</span>`;
 }
 const chronoResumeBoxHTML = (track, position = 0) => trackStageInfoHTML(track, position, true);
 const expandedInfoHTML = track => trackStageInfoHTML(track, 0, false);
@@ -2349,6 +2798,7 @@ function updateChronoResumeBox(track, position = 0) {
   /* ano grande do topo segue a faixa, mesmo com a tela cheia
      aberta por cima da cronológica */
   updateChronoHeroYear(track);
+  ensureStageWiki(track);
   syncChronoLyrics(track, position);
 }
 /* letra sincronizada à direita do topo da cronológica (pedido
@@ -3166,7 +3616,7 @@ function chronoDetail(opts = {}) {
         <div class="chrono-kicker">Ordem cronológica</div>
         <h1 class="chrono-hero-year">${heroTrack ? chronoHeroYearHTML(heroTrack) : ''}</h1>
         <p class="muted">Conheça a trajetória do Rei do Pop</p>
-        ${target ? `<div class="chrono-resume-box">${chronoResumeBoxHTML(target, position)}</div>`
+        ${target ? `<div class="chrono-resume-box" data-track-id="${esc(target.id)}">${chronoResumeBoxHTML(target, position)}</div>`
         : '<p class="notice">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</p>'}
       </div>
       <aside class="chrono-lyrics" aria-label="Letra sincronizada">${chronoLyricsPanelHTML()}</aside>
@@ -3185,6 +3635,7 @@ function chronoDetail(opts = {}) {
   const playingTrack = currentId && audio.src ? byId(currentId) : null;
   if (playingTrack) syncChronoLyrics(playingTrack, audio.currentTime || 0);
   else if (target) syncChronoLyrics(target, position);
+  if (heroTrack) ensureStageWiki(heroTrack);
   if (target) {
     const row = document.querySelector(`tr[data-track="${CSS.escape(target.id)}"]`);
     if (row) row.classList.add('chrono-resume');
@@ -4330,6 +4781,7 @@ function openExpandedPlayer() {
   if (expandedSpectrumOn) startChronoSpectrum();
   bindChronoLyrics();
   syncChronoLyrics(track, audio.currentTime || 0);
+  ensureStageWiki(track);
   overlay.querySelector('.expanded-close').focus({ preventScroll: true });
   /* nasce deslocado/transparente (.pre-enter) e no quadro
      seguinte desliza para o lugar; os pedaços do palco entram
@@ -4484,9 +4936,10 @@ function info(t) {
     ${t.producers ? `<h3>Produção</h3><p>${split(t.producers).map(n => `<button class="person-chip" data-person="producer:${esc(n)}">${coverHTML(n, 'round small', 'producer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${t.composers ? `<h3>Composição</h3><p>${split(t.composers).map(n => `<button class="person-chip" data-person="composer:${esc(n)}">${coverHTML(n, 'round small', 'composer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${(() => { const base = t.title.replace(/\s*\([^)]*\)\s*$/, ''); const others = tracks.filter(x => x.id !== t.id && x.title.replace(/\s*\([^)]*\)\s*$/, '') === base); return others.length ? `<h3>Outras versões</h3><p>${others.map(x => `<button class="chip" data-otherversion="${x.id}">${qual(x.title)}</button>`).join(' ')}</p>` : ''; })()}
+    ${wikiTrackSectionHTML(t)}
     <p>${hasSource(t) ? '<button class="btn" data-playinfo="' + t.id + '">' + ICON.playSmall + ' Tocar</button>' : 'Ainda não está na sua coleção — adicione na engrenagem de configurações.'}
     <button class="btn ghost" data-addtoplaylist="${t.id}">${ICON.plus} Adicionar à playlist</button></p></div>`;
-  modal.hidden = false; hydrateCovers(modal);
+  modal.hidden = false; hydrateCovers(modal); fillWikiTrackSection(t);
 }
 
 /* ---------- estatísticas ---------- */

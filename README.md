@@ -112,6 +112,13 @@ Na mesma aba, **Desfoque do fundo**
 e **Opacidade do gradiente preto** (0–100%, padrão 100%) ajustam o
 visual do fundo e ficam guardados naquele navegador.
 
+Informação que o catálogo não traz — compositor, produtor ou ano de
+uma faixa, dados de um álbum além do ano — é buscada na
+[Michael Jackson Wiki](https://michael-jackson.fandom.com/wiki/),
+mostrada com a fonte linkada e guardada em cache só no navegador.
+Sem página ou sem o campo na wiki, o espaço continua em branco:
+nada é inventado.
+
 ## Instalar como app
 
 O site é um **PWA instalável**: ícone na tela inicial, janela própria
