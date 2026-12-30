@@ -1055,12 +1055,17 @@ html{font-size:calc(16px * var(--ui-scale,1))}
    aba Videoclipes). Duas camadas cruzam em fade; o véu por cima
    mantém o texto legível e a opacidade do gradiente continua valendo. */
 #bg-wrap #bg-cover{position:absolute;inset:0;pointer-events:none}
-.bg-cover-layer{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(calc(60px * var(--ui-scale,1))) brightness(.5) saturate(1.15);transform:scale(1.25);opacity:0;transition:opacity 1.2s ease}
+.bg-cover-layer{position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;filter:blur(var(--bg-cover-blur,60px)) brightness(.5) saturate(1.15);transform:scale(1.25);opacity:0;transition:opacity 1.2s ease}
 .bg-cover-layer.on{opacity:1}
+/* animação em movimento da capa de fundo (interruptor na aba
+   Videoclipes): deriva lenta com zoom, ida e volta, nas duas
+   camadas ao mesmo tempo para o crossfade não dar salto */
+body.cover-bg-motion .bg-cover-layer{animation:bg-cover-drift 26s ease-in-out infinite alternate}
+@keyframes bg-cover-drift{from{transform:scale(1.22) translate(-1.6%,-1%)}to{transform:scale(1.42) translate(1.6%,1.2%)}}
 body.cover-bg #bg-video{display:none}
 body.cover-bg .album-page{background:transparent}
 body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(18,18,18,.66) 34%,rgba(18,18,18,.92) 64%,#121212 86%)}
-@media(prefers-reduced-motion:reduce){.bg-cover-layer{transition:none}}
+@media(prefers-reduced-motion:reduce){.bg-cover-layer{transition:none}body.cover-bg-motion .bg-cover-layer{animation:none}}
 
 /* ===== barra expandida em tela cheia (30/12/2026): o topo da
    cronológica sem os textos da jornada — capa, spectrum na cor

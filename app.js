@@ -4189,6 +4189,19 @@ let syncBg = localStorage.getItem('soh-bg-sync') !== '0';
    desfocada atrás de tudo, mudando levemente a cada faixa.
    Ligado por padrão; com clipe sincronizado, o clipe manda. */
 let coverBg = localStorage.getItem('soh-bg-cover') !== '0';
+/* desfoque da capa de fundo (slider na aba Videoclipes, pedido de
+   Luigy em 30/12/2026): 0–100px, padrão 60 como era fixo. E a
+   animação em movimento dessa imagem (deriva lenta com zoom,
+   tipo Ken Burns), ligável/desligável no interruptor ao lado —
+   ligada por padrão, guardada só neste navegador. */
+let coverBgBlur = Math.min(100, Math.max(0,
+  parseInt(localStorage.getItem('soh-bg-cover-blur') ?? '60', 10) || 0));
+let coverBgMotion = localStorage.getItem('soh-bg-cover-motion') !== '0';
+function applyCoverBgOptions() {
+  document.documentElement.style.setProperty('--bg-cover-blur', coverBgBlur + 'px');
+  document.body.classList.toggle('cover-bg-motion', coverBgMotion);
+}
+applyCoverBgOptions();
 let videoQuery = '', videoFilter = 'all';
 
 function openSettings(prefill = '', tab = 'tracks') {
@@ -4493,6 +4506,10 @@ function renderVideoSettings() {
   $('#set-body').innerHTML = `
     <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
     <p class="sync-row"><span class="sync-label">Capa do álbum desfocada no fundo sem clipe</span><button class="switch ${coverBg ? 'on' : ''}" data-coverbg role="switch" aria-checked="${coverBg}" aria-label="Capa do álbum desfocada no fundo sem clipe"><span class="switch-knob"></span></button><span class="sync-state">${coverBg ? 'ligado' : 'desligado'}</span></p>
+    <p class="sync-row"><span class="sync-label">Animação em movimento da capa de fundo</span><button class="switch ${coverBgMotion ? 'on' : ''}" data-coverbgmotion role="switch" aria-checked="${coverBgMotion}" aria-label="Animação em movimento da capa de fundo"><span class="switch-knob"></span></button><span class="sync-state">${coverBgMotion ? 'ligado' : 'desligado'}</span></p>
+    <p class="blur-row"><label for="bg-cover-blur"><strong>Desfoque da capa de fundo</strong></label>
+    <input type="range" id="bg-cover-blur" min="0" max="100" step="1" value="${coverBgBlur}" aria-label="Intensidade do desfoque da capa do álbum de fundo">
+    <span class="muted" id="bg-cover-blur-val">${coverBgBlur}px</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
     <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
@@ -4525,6 +4542,8 @@ function renderVideoSettings() {
   if (blurInput) blurInput.oninput = e => { bgBlur = parseInt(e.target.value, 10) || 0; localStorage.setItem('soh-bg-blur', String(bgBlur)); $('#bg-blur-val').textContent = bgBlur + 'px'; applyBgBlur(); document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`); };
   const veilInput = $('#bg-veil-opacity');
   if (veilInput) veilInput.oninput = e => { bgVeilOpacity = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-veil-opacity', String(bgVeilOpacity)); $('#bg-veil-val').textContent = bgVeilOpacity + '%'; applyBgVeil(); };
+  const coverBlurInput = $('#bg-cover-blur');
+  if (coverBlurInput) coverBlurInput.oninput = e => { coverBgBlur = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-cover-blur', String(coverBgBlur)); $('#bg-cover-blur-val').textContent = coverBgBlur + 'px'; applyCoverBgOptions(); };
   document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`);
   document.querySelectorAll('[data-bgpreview]').forEach(async v => {
     const blob = await idb('get', bgBlobKey(v.dataset.bgpreview)).catch(() => null);
@@ -5035,6 +5054,12 @@ document.addEventListener('click', async e => {
     coverBg = !coverBg;
     localStorage.setItem('soh-bg-cover', coverBg ? '1' : '0');
     updateCoverBg(true);
+    renderVideoSettings(); return;
+  }
+  if (e.target.closest('[data-coverbgmotion]')) {
+    coverBgMotion = !coverBgMotion;
+    localStorage.setItem('soh-bg-cover-motion', coverBgMotion ? '1' : '0');
+    applyCoverBgOptions();
     renderVideoSettings(); return;
   }
   const videoFilterBtn = e.target.closest('[data-videofilter]');
