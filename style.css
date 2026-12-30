@@ -896,7 +896,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
    backdrop-filter sobre o clipe sincronizado, a barra ficava
    "quebrada" (trechos do vídeo vazando e artefato do blur).
    Fundo opaco, sem blur, cobrindo também o respiro lateral do #view. */
-.chrono-year-head{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:calc(14px * var(--ui-scale,1));margin:0 calc(-22px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(34px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));background:#121212;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.08);isolation:isolate}
+.chrono-year-head{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:calc(14px * var(--ui-scale,1));margin:0 calc(-22px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(34px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));background:#000;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.08);isolation:isolate}
 .chrono-year-num{font-size:calc(34px * var(--ui-scale,1));font-weight:800;line-height:1;letter-spacing:-.03em}
 .chrono-page .tracks tr.chrono-resume{background:rgba(227,6,19,.14);box-shadow:inset calc(3px * var(--ui-scale,1)) 0 0 #e30613}
 .chrono-page .tracks tr.chrono-resume strong{color:#fff}
