@@ -248,6 +248,13 @@ body.recents-hidden main{margin-left:calc(8px * var(--ui-scale,1))}
 .mosaic.empty.favorites-empty{color:#e30613}
 .mosaic.empty.favorites-empty .icon{fill:currentColor;width:calc(34px * var(--ui-scale,1));height:calc(34px * var(--ui-scale,1))}
 @media(prefers-reduced-motion:reduce){#favorite.pop .icon{animation:none}}
+/* troca de música no reprodutor: a atual desce e a nova entra
+   da esquerda para a direita (30/12/2026) */
+.player{overflow:hidden}
+.player .now.now-entering{animation:now-enter .48s cubic-bezier(.22,.61,.21,1) both}
+@keyframes now-enter{from{transform:translateX(calc(-48px * var(--ui-scale,1)));opacity:0}to{transform:none;opacity:1}}
+.player .now-leaving{position:absolute;z-index:2;pointer-events:none;margin:0;animation:now-leave .42s ease both}
+@keyframes now-leave{to{transform:translateY(130%);opacity:0}}
 .repeat-one{position:absolute;right:calc(1px * var(--ui-scale,1));bottom:0;font-size:calc(9px * var(--ui-scale,1));font-weight:800;line-height:1}
 @media(max-width:760px){.player{grid-template-columns:minmax(0,1fr) auto;padding:calc(8px * var(--ui-scale,1))}.player .cover.small{width:calc(48px * var(--ui-scale,1));height:calc(48px * var(--ui-scale,1));flex-basis:calc(48px * var(--ui-scale,1))}#volume-wrap{display:none}.player .controls>button{margin:0 calc(3px * var(--ui-scale,1))}}
 /* recentes e topo: ícones minimalistas, como no app */

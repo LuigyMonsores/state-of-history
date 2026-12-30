@@ -113,6 +113,46 @@ function updateFavoriteButton() {
     ? (on ? `Tirar ${t.title} dos favoritos` : `Favoritar ${t.title}`)
     : 'Favoritar esta música');
 }
+/* botão de adicionar à playlist no reprodutor (pedido de Luigy
+   em 30/12/2026): abre o mesmo seletor das listagens, com a
+   faixa que está tocando; sem faixa, fica desligado */
+function updateAddPlaylistButton() {
+  const btn = $('#add-playlist'); if (!btn) return;
+  const t = currentId ? byId(currentId) : null;
+  btn.disabled = !t;
+  btn.title = 'Adicionar à playlist';
+  btn.setAttribute('aria-label', t
+    ? `Adicionar ${t.title} à playlist`
+    : 'Adicionar esta música à playlist');
+}
+/* animação ao trocar de música no reprodutor (pedido de Luigy
+   em 30/12/2026): a música que estava desce e some, a nova
+   entra da esquerda para a direita. Chamada antes de trocar
+   título/capa, com o conteúdo antigo ainda na barra. */
+function animatePlayerTrackChange() {
+  const player = $('#player');
+  const now = player && player.querySelector('.now');
+  if (!player || !now) return;
+  player.querySelectorAll('.now-leaving').forEach(el => el.remove());
+  const clone = now.cloneNode(true);
+  clone.classList.remove('now-entering');
+  clone.classList.add('now-leaving');
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  clone.setAttribute('aria-hidden', 'true');
+  const pRect = player.getBoundingClientRect();
+  const nRect = now.getBoundingClientRect();
+  clone.style.left = (nRect.left - pRect.left) + 'px';
+  clone.style.top = (nRect.top - pRect.top) + 'px';
+  clone.style.width = nRect.width + 'px';
+  clone.style.height = nRect.height + 'px';
+  player.appendChild(clone);
+  setTimeout(() => clone.remove(), 480);
+  now.classList.remove('now-entering');
+  void now.offsetWidth; /* reinicia a entrada em trocas rápidas */
+  now.classList.add('now-entering');
+  setTimeout(() => now.classList.remove('now-entering'), 560);
+}
 function toggleFavorite() {
   if (!currentId || !byId(currentId)) return;
   const i = favoritesPlaylist.trackIds.indexOf(currentId);
@@ -3532,6 +3572,7 @@ async function load(t, opts = {}) {
   if (uploads.has(t.id)) blob = await idb('get', 'audio:' + t.id).catch(() => null);
   if (token !== transitionToken || myLoad !== loadToken) return;
   const oldAudio = audio;
+  const prevTrackId = currentId;
   const oldPlaying = Boolean(oldAudio.src && currentId && currentId !== t.id && !oldAudio.paused);
   const useStandby = Boolean(blob && currentId !== t.id && !opts.noTransition
     && (transitionMode === 'crossfade' || transitionMode === 'fade-in'));
@@ -3582,8 +3623,9 @@ async function load(t, opts = {}) {
   }
   if (target !== oldAudio) inactiveAudio = oldAudio;
   $('#player').classList.remove('empty'); stopPreview();
+  if (prevTrackId && prevTrackId !== t.id) animatePlayerTrackChange();
   $('#now-title').textContent = t.title;
-  updateFavoriteButton();
+  updateFavoriteButton(); updateAddPlaylistButton();
   $('#now-album').textContent = objectURL ? (split(t.album)[0] || t.era || '')
     : 'Arquivo não encontrado neste navegador — upe de novo na engrenagem.';
   const nc = $('#now-cover'); nc.outerHTML = trackCoverHTML(t, 'small').replace('class="cover', 'id="now-cover" class="cover');
@@ -3918,6 +3960,20 @@ paintShuffleButton();
 $('#repeat').onclick = e => { repeatOn = (repeatOn + 1) % 3; e.currentTarget.classList.toggle('on', repeatOn > 0); e.currentTarget.innerHTML = ICON.repeat + (repeatOn === 2 ? '<span class="repeat-one">1</span>' : ''); };
 $('#favorite').onclick = () => toggleFavorite();
 updateFavoriteButton();
+$('#add-playlist').onclick = () => {
+  const t = currentId ? byId(currentId) : null;
+  if (!t) return;
+  /* na tela cheia o modal entra dentro dela, como o das
+     Configurações: fora, em fullscreen de verdade, o seletor
+     nem apareceria atrás do palco */
+  const overlay = document.querySelector('#expanded-player');
+  const modal = $('#modal');
+  if (overlay && modal.parentElement !== overlay) overlay.appendChild(modal);
+  openPlaylistPicker([t.id], t.title);
+  const closeBtn = modal.querySelector('[data-close]');
+  if (closeBtn) closeBtn.focus({ preventScroll: true });
+};
+updateAddPlaylistButton();
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
 const saveChronoPointNow = () => {
   if (chronoQueueActive && currentId) saveChronoResume(currentId, audio.currentTime);
@@ -4325,9 +4381,10 @@ function finishCloseExpandedPlayer() {
      Configurações reabrem aqui fora, na aba Reprodutor */
   const modal = $('#modal');
   const reopenSettings = Boolean(overlay && modal
-    && modal.parentElement === overlay && !modal.hidden);
+    && modal.parentElement === overlay && !modal.hidden
+    && modal.querySelector('.settings-sheet'));
   if (modal && overlay && modal.parentElement === overlay) {
-    modal.hidden = true;
+    if (reopenSettings) modal.hidden = true;
     document.body.appendChild(modal);
   }
   /* a barra volta ao lugar dela no corpo da página, antes das janelas */

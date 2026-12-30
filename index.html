@@ -24,7 +24,7 @@ try {
   if (isFinite(sohVeil)) document.documentElement.style.setProperty('--bg-veil-opacity', String(sohVeil / 100));
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="style.css?v=20261230-tier-list-previa-refrao">
+<link rel="stylesheet" href="style.css?v=20261230-playlist-troca-musica">
 </head>
 <body>
 <header>
@@ -49,6 +49,7 @@ try {
     <button id="next" title="Próxima" aria-label="Próxima faixa"><svg class="icon" width="18" height="18" style="--icon-size:18px" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 11 7-11 7z"/><path d="M18 5v14"/></svg></button>
     <button id="repeat" title="Repetir" aria-label="Repetir"><svg class="icon" width="16" height="16" style="--icon-size:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></button>
     <button id="favorite" title="Favoritar" aria-label="Favoritar esta música" aria-pressed="false" disabled><svg class="icon" width="16" height="16" style="--icon-size:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4z"/></svg></button>
+    <button id="add-playlist" title="Adicionar à playlist" aria-label="Adicionar esta música à playlist" disabled><svg class="icon" width="16" height="16" style="--icon-size:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h13"/><path d="M4 11h13"/><path d="M4 16h7"/><path d="M16 15v6"/><path d="M13 18h6"/></svg></button>
     <div class="progress"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="100" value="0"><span id="dur">0:00</span></div>
   </div>
   <span id="volume-wrap"><svg class="icon" width="17" height="17" style="--icon-size:17px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg><input id="volume" type="range" min="0" max="100" value="90" title="Volume" aria-label="Volume"></span>
@@ -62,7 +63,7 @@ try {
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261230-tier-list-previa-refrao"></script>
+<script src="app.js?v=20261230-playlist-troca-musica"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
