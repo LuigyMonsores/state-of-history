@@ -4852,7 +4852,7 @@ function openExpandedSettings() {
      de verdade, ele nem apareceria; as opções valem na hora,
      atrás dele, sem recolher o reprodutor */
   if (overlay && modal.parentElement !== overlay) overlay.appendChild(modal);
-  openSettings('', 'player');
+  openSettings('', 'player-fullscreen');
   const closeBtn = modal.querySelector('[data-close]');
   if (closeBtn) closeBtn.focus({ preventScroll: true });
 }
@@ -5162,7 +5162,7 @@ function finishCloseExpandedPlayer() {
   const player = $('#player');
   if (player) document.body.insertBefore(player, $('#modal'));
   if (overlay) overlay.remove();
-  if (reopenSettings) openSettings('', 'player');
+  if (reopenSettings) openSettings('', 'player-fullscreen');
   paintExpandButton();
   if (chronoViewActive) {
     /* de volta à cronológica: spectrum e letra no painel dela,
@@ -6107,6 +6107,7 @@ function renderAddTrackList(id) {
    Videoclipes) | Interface | Reprodutor | Conta
    (reorganização pedida por Luigy em 30/12/2026) ---------- */
 let setFilter = 'all', setType = '', setQuery = '', setTab = 'files', fileTab = 'tracks';
+let playerTab = 'standard'; /* subcategoria da aba Reprodutor: padrão | tela cheia */
 let photoQuery = '', photoCat = 'all';
 
 /* clipes de fundo enviados pela pessoa (vários, em rotação) */
@@ -6265,6 +6266,8 @@ function openSettings(prefill = '', tab = 'files') {
   /* Faixas/Imagens/Videoclipes viraram subcategorias de Envio de
      arquivos: quem pede uma delas abre já na subcategoria certa */
   if (['tracks', 'photos', 'videos'].includes(tab)) { fileTab = tab; setTab = 'files'; }
+  else if (tab === 'player-fullscreen') { playerTab = 'fullscreen'; setTab = 'player'; }
+  else if (tab === 'player') { playerTab = 'standard'; setTab = 'player'; }
   else if (tab === 'general') setTab = 'interface'; /* aba antiga, esvaziada na reorganização */
   else setTab = tab;
   const modal = $('#modal');
@@ -6393,11 +6396,13 @@ function renderInterfaceSettings() {
   if (coverBlurInput) coverBlurInput.oninput = e => { coverBgBlur = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-cover-blur', String(coverBgBlur)); $('#bg-cover-blur-val').textContent = coverBgBlur + 'px'; applyCoverBgOptions(); };
 }
 
-/* --- aba Reprodutor (pedido de Luigy em 30/12/2026): transição
-   entre músicas e duração, depois as opções da tela cheia —
+/* --- aba Reprodutor (pedido de Luigy em 30/12/2026), dividida
+   em duas subcategorias: Reprodutor padrão (transição entre
+   músicas, duração e equalizador) e Tela cheia (letra, layout,
+   palco, posição das informações e visualização da capa) —
    para não poluir a interface do reprodutor, lá fica só o atalho
-   para cá. Valem na hora, inclusive com o reprodutor aberto
-   atrás desta janela. --- */
+   para cá, que já abre na subcategoria Tela cheia. Valem na
+   hora, inclusive com o reprodutor aberto atrás desta janela. --- */
 function renderPlayerSettings() {
   const switchRow = (option, label, on) => `
     <p class="sync-row"><span class="sync-label">${label}</span><button class="switch ${on ? 'on' : ''}" data-player-switch="${option}" role="switch" aria-checked="${on}" aria-label="${label}"><span class="switch-knob"></span></button><span class="sync-state">${on ? 'ligado' : 'desligado'}</span></p>`;
@@ -6421,7 +6426,9 @@ function renderPlayerSettings() {
       <span class="pos-dot" aria-hidden="true"></span>
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
-  $('#set-body').innerHTML = `
+  const sub = (value, icon, label) => `
+      <button class="file-subtab ${playerTab === value ? 'on' : ''}" data-playertab="${value}" role="tab" aria-selected="${playerTab === value}">${icon} ${label}</button>`;
+  const standardHTML = `
     <h3 class="stats-title">Transição entre músicas</h3>
     <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
       ${transOpt('none', 'Sem transição', 'Corte seco de uma música para a outra, como era.')}
@@ -6454,7 +6461,8 @@ function renderPlayerSettings() {
       <input type="range" id="eq-preamp" min="-12" max="6" step="1" value="${eqPreamp}" aria-label="Pré-amplificação em decibéis">
       <span class="muted" id="eq-preamp-val">${eqPreamp > 0 ? '+' : ''}${eqPreamp} dB</span></p>
       <p><button class="btn ghost" data-eq-reset>Zerar bandas</button></p>
-    </div>
+    </div>`;
+  const fullscreenHTML = `
     <h3 class="stats-title">Letra</h3>
     ${switchRow('lyrics', 'Mostrar a letra sincronizada', expandedLyricsOn)}
     <h3 class="stats-title">Layout da letra</h3>
@@ -6481,8 +6489,13 @@ function renderPlayerSettings() {
       ${discOpt('off', 'Capa quadrada', 'A capa do álbum, como sempre.')}
       ${discOpt('vinyl', 'Vinil rodando', 'A capa vira o selo de um vinil girando enquanto toca.')}
       ${discOpt('cd', 'CD rodando', 'A capa vira um CD girando enquanto toca.')}
+    </div>`;
+  $('#set-body').innerHTML = `
+    <div class="file-subtabs" role="tablist" aria-label="Subcategorias do reprodutor">
+      ${sub('standard', ICON.play, 'Reprodutor padrão')}
+      ${sub('fullscreen', ICON.layout, 'Tela cheia')}
     </div>
-`;
+    ${playerTab === 'fullscreen' ? fullscreenHTML : standardHTML}`;
   const transSlider = $('#transition-seconds');
   if (transSlider) transSlider.oninput = e => {
     transitionSeconds = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 4));
@@ -7263,6 +7276,8 @@ document.addEventListener('click', async e => {
   }
   const settab = e.target.closest('[data-settab]');
   if (settab) { setTab = settab.dataset.settab; renderSettingsTab(); return; }
+  const playertab = e.target.closest('[data-playertab]');
+  if (playertab) { playerTab = playertab.dataset.playertab === 'fullscreen' ? 'fullscreen' : 'standard'; renderPlayerSettings(); return; }
   const filetab = e.target.closest('[data-filetab]');
   if (filetab) { fileTab = filetab.dataset.filetab; renderFileSettings(); return; }
   const langBtn = e.target.closest('[data-langoption]');
