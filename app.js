@@ -1559,7 +1559,7 @@ function home() {
     ${playlistPos === 'home' ? `<h2>Suas playlists</h2><div class="row playlists-row">${playlists.map(playlistCard).join('')}${newPlaylistCard()}</div>${playlists.length ? '' : '<p class="muted playlists-hint">Crie uma playlist e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}` : ''}
     <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
     <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
-    <h2>The Jacksons 5 Álbuns</h2><div class="row">${EARLY_ALBUMS.filter(a => a.kind === 'jackson5' || a.kind === 'jacksons').map(earlyAlbumCard).join('')}</div>
+    <h2>Michael & Jacksons</h2><div class="row">${EARLY_ALBUMS.filter(a => a.kind === 'jackson5' || a.kind === 'jacksons').map(earlyAlbumCard).join('')}</div>
     <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compilationTracks(c.name).find(t => !t.placeholder); return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
     <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id, 'guest', null, !hasSource(t))).join('')}</div>
     <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true, '', 'producer'); }).join('')}</div>
@@ -3300,7 +3300,7 @@ function photoItems() {
   const editions = Object.entries(EDITIONS).flatMap(([base, list]) => list.filter(v => v !== base));
   return [
     ['album', 'Álbuns', [...MOTOWN_ALBUMS.map(a => a.name), ...albums.map(a => a.name)]],
-    ['guestalbum', 'The Jacksons 5 Álbuns', [...JACKSON5_ALBUMS, ...THE_JACKSONS_ALBUMS].map(a => a.name)],
+    ['guestalbum', 'Michael & Jacksons', [...JACKSON5_ALBUMS, ...THE_JACKSONS_ALBUMS].map(a => a.name)],
     ['edition', 'Edições e extras', editions],
     ['single', 'Singles', singles.map(t => t.title)],
     ['promo', 'Singles promocionais', promos.map(t => t.title)],
