@@ -827,7 +827,7 @@ function stars(t) {
 function ratingWindow(t) {
   const r = ratings[t.id] || 0;
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet rating-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet rating-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Sua nota</h2><p>${qual(t.title)}</p>
     <div class="rating-stars">${[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v =>
       `<button data-rate="${t.id}:${v}" class="${r >= v ? 'on' : ''}" title="${String(v).replace('.', ',')}">${Number.isInteger(v) ? '★' : '☆'}</button>`).join('')}</div></div>`;
@@ -2789,7 +2789,7 @@ function openPresence(kind, name) {
 }
 function info(t) {
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>${qual(t.title)}</h2>
     <p class="muted">${esc(t.artist)}${t.type ? ' · ' + esc(t.type) : ''}${t.productionYear ? ' · produzido em ' + esc(t.productionYear) : ''}${t.releaseYear ? ' · lançado em ' + esc(t.releaseYear) : ''}</p>
     ${(() => { const names = [...new Set([...earlyAlbumNamesForTrack(t.id), ...split(t.album)])];
@@ -2979,7 +2979,7 @@ function openStats(period = statsPeriod, keepScroll = false) {
   const maxDay = Math.max(1, ...days14.map(d => d.seconds));
   const modal = $('#modal');
   const prevScroll = keepScroll ? modal.querySelector('.sheet')?.scrollTop : null;
-  modal.innerHTML = `<div class="sheet stats-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet stats-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Estatísticas</h2>
     <p class="muted">O que você mais ouviu neste navegador. Reprodução conta quando a faixa começa a tocar; o tempo é o tempo real ouvido. Prévia do hover não conta.</p>
     <p>${[['all', 'Tudo'], ['30', '30 dias'], ['7', '7 dias'], ['1', 'Hoje']]
@@ -3060,7 +3060,7 @@ function newPlaylistCard() {
 /* janela das playlists, aberta pelo botão da barra superior */
 function openPlaylists() {
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Suas playlists</h2>
     ${playlists.length ? `<div class="playlist-pick-list">${playlists.map(pl => {
       const list = playlistTracks(pl);
@@ -3109,7 +3109,7 @@ function createPlaylist(name) {
 }
 function openNewPlaylist() {
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Nova playlist</h2>
     <p class="muted">Dê um nome e depois adicione as faixas pelo botão + ao lado de cada música, ou pelo + Playlist dentro de um álbum.</p>
     <p class="playlist-form"><input type="text" id="playlist-name" placeholder="Nome da playlist" maxlength="80" autocomplete="off">
@@ -3120,7 +3120,7 @@ function openNewPlaylist() {
 function openRenamePlaylist(id) {
   const pl = playlistById(id); if (!pl) return;
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Renomear playlist</h2>
     <p class="playlist-form"><input type="text" id="playlist-name" value="${esc(pl.name)}" maxlength="80" autocomplete="off">
     <button class="btn" data-saverename="${pl.id}">Salvar</button></p></div>`;
@@ -3133,7 +3133,7 @@ function openPlaylistPicker(trackIds, label) {
   pickerTrackIds = [...new Set(trackIds)].filter(id => byId(id));
   pickerLabelText = label || '';
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Adicionar à playlist</h2>
     ${pickerLabelText ? `<p class="muted">${esc(pickerLabelText)}</p>` : ''}
     <div class="playlist-pick-list">${playlists.length ? playlists.map(pl => {
@@ -3156,7 +3156,7 @@ function addToPlaylist(pl, trackIds) {
 }
 function playlistAddedFeedback(pl, added) {
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet playlist-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Pronto!</h2>
     <p>${added} ${added === 1 ? 'faixa adicionada' : 'faixas adicionadas'} em <strong>${esc(pl.name)}</strong> (${pl.trackIds.length} no total).</p>
     <p><button class="btn" data-viewplaylist="${pl.id}">Ver playlist</button>
@@ -3169,7 +3169,7 @@ function openAddTracks(id) {
   const pl = playlistById(id); if (!pl) return;
   addTracksQuery = '';
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet playlist-sheet addtracks-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet playlist-sheet addtracks-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Adicionar faixas</h2>
     <p class="muted">Em <strong>${esc(pl.name)}</strong>. Busque pelo nome da música, álbum ou artista e clique em Adicionar — pode adicionar várias seguidas.</p>
     <p><input type="search" id="addtrack-search" placeholder="Buscar faixa…" autocomplete="off"></p>
@@ -3336,7 +3336,7 @@ function openSettings(prefill = '', tab = 'tracks') {
   if (prefill) setQuery = prefill;
   setTab = tab;
   const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet settings-sheet"><button class="chip" data-close>✕ Fechar</button>
+  modal.innerHTML = `<div class="sheet settings-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Configurações — sua coleção</h2>
     <p class="muted">Tudo que você upar fica guardado só neste navegador. A única exceção é opcional: se você configurar a conta na aba Configurações, só as estatísticas de audição sincronizam.</p>
     <div class="set-tabs" role="tablist">
@@ -3373,18 +3373,15 @@ function renderGeneralSettings() {
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui ficam as <strong>preferências</strong> do site. A escolha vale na hora e fica guardada só neste navegador.</p>
     <h3 class="stats-title">Onde você prefere as playlists?</h3>
     <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
     <h3 class="stats-title">Bolhas nas listagens</h3>
-    <p class="notice">Snippets, demos e comentários da mesma música (como <em>Quincy Jones Commentary</em> #1–#4) agrupados numa linha só, com bolhas <strong>#1, #2, #3…</strong> no título, tocando um em seguida do outro. Remixes da mesma música também agrupam, com <strong>o nome do remix</strong> na bolha, e nos Unreleased Extras e no MJ11 as <strong>versões diferentes</strong> da mesma música (como We Are Here to Change the World Captain EO Version, 1985 Session e 1985 Mix) agrupam com o nome de cada versão. As bolhas são <strong>ativáveis</strong>: clicar numa bolha liga/desliga aquela faixa — desligada, ela fica vazia e é pulada ao reproduzir o álbum, no sequencial e no aleatório; se nenhuma bolha do grupo estiver ligada, o grupo inteiro é pulado. Desligado o agrupamento, cada faixa volta a ser uma linha própria. Vale na hora e fica guardado só neste navegador.</p>
     <p class="sync-row"><span class="sync-label">Agrupar snippets, demos, comentários, remixes e versões em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos, comentários, remixes e versões em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
     ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
     <h3 class="stats-title">Transição entre músicas</h3>
-    <p class="notice">Como o reprodutor passa de uma música para a outra: <strong>fade in</strong> a próxima entra subindo o volume, <strong>fade out</strong> a atual sai baixando o volume, e <strong>crossfade</strong> cruza as duas ao mesmo tempo. Vale na hora e fica guardado só neste navegador.</p>
     <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
       ${transOpt('none', 'Sem transição', 'Corte seco de uma música para a outra, como era.')}
       ${transOpt('fade-in', 'Fade in', 'A próxima música entra subindo o volume.')}
@@ -3397,7 +3394,6 @@ function renderGeneralSettings() {
       <span class="ui-scale-val" id="transition-seconds-val">${transitionSeconds}s</span>
     </div>
     <h3 class="stats-title">Tamanho da interface</h3>
-    <p class="notice">Aumenta ou diminui <strong>elementos, textos, capas e botões</strong> de uma vez — útil no celular, se estiver tudo grande demais. Vale na hora e fica guardado só neste navegador; no computador a escolha é separada.</p>
     <div class="ui-scale-row">
       <button class="ui-scale-btn" id="ui-scale-minus" aria-label="Diminuir o tamanho da interface" ${uiScale <= UI_SCALE_MIN ? 'disabled' : ''}>−</button>
       <input type="range" id="ui-scale" min="${UI_SCALE_MIN}" max="${UI_SCALE_MAX}" step="5" value="${uiScale}" aria-label="Tamanho da interface">
@@ -3433,7 +3429,6 @@ function renderGeneralSettings() {
           : 'Ainda não configurado neste aparelho.'))}</p>
     </div>
     <h3 class="stats-title">Instalar como app</h3>
-    <p class="notice">O site pode ser <strong>instalado como aplicativo</strong>: ícone na tela inicial, janela própria em tela cheia e abertura offline do código e do catálogo. Os arquivos que você upou continuam guardados neste navegador — instalar não apaga nem move nada.</p>
     <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
     <p class="muted" id="install-done" ${isStandaloneApp() ? '' : 'hidden'}>Você já está usando o aplicativo instalado.</p>
     <p class="muted" id="install-hint" ${deferredInstallPrompt || isStandaloneApp() ? 'hidden' : ''}>Se o botão não aparecer: no <strong>Android (Chrome)</strong>, menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”. No <strong>Windows (Chrome/Edge)</strong>, ícone de instalar na barra de endereço ou menu → “Instalar State of HIStory”. No <strong>iPhone (Safari)</strong>, Compartilhar → “Adicionar à Tela de Início”.</p>`;
@@ -3515,7 +3510,6 @@ function renderGeneralSettings() {
 function renderTrackSettings() {
   const types = [...new Set(tracks.map(t => t.type).filter(Boolean))].sort();
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão os <strong>áudios</strong>: upe o arquivo local de cada faixa, um por um ou vários de uma vez pelo botão de lote abaixo. Os arquivos ficam guardados só neste navegador.</p>
     ${bulkBoxHTML('tracks')}
     <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo']]
       .map(([v, l]) => `<button class="chip ${setFilter === v ? 'on' : ''}" data-filter="${v}">${l}</button>`).join('')}
@@ -3622,7 +3616,6 @@ function renderVideoSettings() {
     </div>`;
   };
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão <strong>todos os videoclipes do Michael Jackson</strong>, um por faixa, para você upar cada um. Com a sincronia ligada, quando a faixa daquele clipe estiver tocando, o fundo muda sozinho para o clipe dela e acompanha em tempo real — pausa, avanço e volta na música acompanham no clipe. Sem clipe para a faixa tocando, o fundo segue na rotação normal. O clipe fica desfocado e mudo atrás da janela, como o de fundo. Clipe com introdução longa já vem com o <strong>deslocamento fixo</strong> embutido no código, calculado pela duração da faixa e do clipe oficial — não precisa ajustar nada: <em>Beat It</em> 21s, <em>Thriller</em> 224s, <em>Bad</em> 529s, <em>The Way You Make Me Feel</em> 55s, <em>Smooth Criminal</em> 60s, <em>Black or White</em> 84s, <em>Remember the Time</em> 210s e <em>You Rock My World</em> 193s; os demais usam 0. Como vários curtas reordenam ou esticam trechos (dance break, narração e refrões no fim), o parâmetro alinha a entrada da música, mas nenhum deslocamento único mantém a faixa inteira alinhada nesses casos — por isso <em>Thriller</em> tem um <strong>mapa de trechos com cortes</strong>: conforme a música do álbum avança, o fundo pula para o trecho certo do curta de 13:42 (versos, refrões, dança na ponte e narração do Vincent Price), encaixando do começo ao fim.</p>
     <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
     <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
     <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
@@ -3933,7 +3926,6 @@ async function bulkVideos(files) {
 function renderPhotoSettings() {
   const cats = photoItems();
   $('#set-body').innerHTML = `
-    <p class="notice">Aqui vão as <strong>fotos e capas</strong>: álbuns, edições, singles, singles promocionais, coletâneas, participações, produtores e compositores. Ache o item, clique em <strong>Upar foto</strong> ou <strong>Trocar foto</strong> e escolha a imagem — ela passa a valer no lugar da foto do projeto. <strong>Remover</strong> volta à foto do projeto.</p>
     ${bulkBoxHTML('photos')}
     <p><button class="chip ${photoCat === 'all' ? 'on' : ''}" data-photocat="all">Todas</button>${cats.map(c =>
       `<button class="chip ${photoCat === c.cat ? 'on' : ''}" data-photocat="${c.cat}">${c.label} (${c.items.length})</button>`).join('')}
@@ -3969,7 +3961,7 @@ function closeModal() {
 $('#logo-home').onclick = () => { $('#search').value = ''; home(); };
 $('#open-chrono').onclick = () => openChrono();
 $('#open-info').onclick = () => { const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button><div class="logo logo-large" aria-label="State of HIStory"><span class="logo-state">STATE OF</span><span class="logo-history" aria-hidden="true"></span></div><h2>Sobre a coleção</h2>
+  modal.innerHTML = `<div class="sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button><div class="logo logo-large" aria-label="State of HIStory"><span class="logo-state">STATE OF</span><span class="logo-history" aria-hidden="true"></span></div><h2>Sobre a coleção</h2>
   <p>${tracks.length} faixas · ${tracks.filter(hasSource).length} na sua coleção · ${albums.length + MOTOWN_ALBUMS.length} álbuns · ${JACKSON5_ALBUMS.length + THE_JACKSONS_ALBUMS.length} álbuns dos Jackson 5/The Jacksons · ${singles.length} singles · ${promos.length} singles promocionais · ${compilations.length} coletâneas · ${guests.length} participações · ${producers.length} produtores · ${composers.length} compositores.</p>
   <p class="muted">Projeto de fã, sem afiliação com o espólio. Nenhum áudio vem embutido: cada pessoa coloca as próprias faixas na engrenagem de configurações, guardadas só no navegador dela.</p></div>`;
   modal.hidden = false; };
