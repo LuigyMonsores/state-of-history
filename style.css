@@ -897,6 +897,23 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .chrono-year-num{font-size:calc(34px * var(--ui-scale,1));font-weight:800;line-height:1;letter-spacing:-.03em}
 .chrono-page .tracks tr.chrono-resume{background:rgba(227,6,19,.14);box-shadow:inset calc(3px * var(--ui-scale,1)) 0 0 #e30613}
 .chrono-page .tracks tr.chrono-resume strong{color:#fff}
+/* linhas alinhadas entre os anos: cada ano é uma tabela própria,
+   então sem layout fixo as colunas mudavam de largura conforme o
+   título mais longo de cada ano e as linhas ficavam desalinhadas */
+.chrono-page .tracks{table-layout:fixed;width:100%}
+.chrono-page .tracks td{padding:calc(10px * var(--ui-scale,1)) calc(12px * var(--ui-scale,1));vertical-align:middle}
+.chrono-page .tracks td.num{width:calc(52px * var(--ui-scale,1));padding-right:0;text-align:center;color:#a7a7b8;font-variant-numeric:tabular-nums}
+.chrono-page .tracks td.t-main{min-width:0;padding-left:calc(12px * var(--ui-scale,1))}
+.chrono-page .tracks td.t-side{display:table-cell;width:calc(340px * var(--ui-scale,1));text-align:right;white-space:nowrap}
+.chrono-page .tracks td.t-side>*{display:inline-flex;align-items:center;vertical-align:middle;margin-left:calc(8px * var(--ui-scale,1))}
+.chrono-page .tracks td.t-side>*:first-child{margin-left:0}
+.chrono-page .tracks td.t-side .t-dur{justify-content:flex-end}
+.chrono-page .tracks strong{font-weight:600;color:#fff}
+.chrono-page .tracks tr.dim{opacity:1}
+.chrono-page .tracks tr.dim strong{color:#a7a7b8}
+.chrono-page .tracks tr:hover{background:rgba(255,255,255,.06)}
+.chrono-page .tracks tr.playing{background:rgba(239,68,68,.1)}
+.chrono-page .tracks tr.playing strong{color:#fca5a5}
 
 /* intro: painéis de capas virando atrás do ano gigante */
 #chrono-intro{position:fixed;inset:0;z-index:30;background:#000;overflow:hidden;cursor:pointer;animation:chrono-intro-in .22s ease both;transition:opacity .3s ease}
@@ -925,6 +942,9 @@ html{font-size:calc(16px * var(--ui-scale,1))}
   .chrono-hero-cover .cover{width:calc(160px * var(--ui-scale,1));height:calc(160px * var(--ui-scale,1));flex-basis:calc(160px * var(--ui-scale,1))}
   .chrono-hero h1{font-size:calc(38px * var(--ui-scale,1))}
   .chrono-year-num{font-size:calc(28px * var(--ui-scale,1))}
+  .chrono-page .tracks td.num{width:calc(40px * var(--ui-scale,1))}
+  .chrono-page .tracks td.t-side{width:calc(132px * var(--ui-scale,1))}
+  .chrono-page .tracks td{padding:calc(10px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1))}
   .chrono-intro-grid{grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(6,1fr)}
   .chrono-intro-year{font-size:clamp(96px,34vw,190px)}
   .chrono-intro-skip{right:calc(14px * var(--ui-scale,1));bottom:calc(14px * var(--ui-scale,1))}
