@@ -135,6 +135,7 @@ function clearChronoResume() {
 }
 function setChronoViewActive(on) {
   chronoViewActive = Boolean(on);
+  if (!chronoViewActive && typeof stopChronoSpectrogram === 'function') stopChronoSpectrogram();
   const btn = $('#open-chrono');
   if (btn) {
     btn.classList.toggle('on', chronoViewActive);
@@ -1745,9 +1746,17 @@ function searchView(q) {
 /* ---------- ordem cronológica ----------
    Só as faixas lançadas oficialmente numa jornada só (pedido de
    Luigy em 30/12/2026: nada de MJ11 e nada de extras): ficam
-   álbuns e edições oficiais (inclusive demos/bônus que o espólio
-   lançou nelas), singles, coletâneas oficiais e participações;
-   saem MJ11, todos os Unreleased Extras e as inéditas. A ordem é
+   álbuns e edições oficiais, singles, coletâneas oficiais e
+   participações; saem MJ11, todos os Unreleased Extras e as
+   inéditas. E sem música repetida (pedido dele no mesmo dia):
+   de cada música fica só a versão completa e original — versão
+   de single, demo, edit, extended, alternate, ao vivo,
+   instrumental, intro, entrevista/comentário, medley/megamix e
+   a mesma faixa repetida em coletânea não entram quando a
+   original já está na lista. Demo que o espólio lançou e é a
+   única versão oficial da música (as originais do Xscape
+   Deluxe, Got the Hots, Al Capone e afins) continua, porque
+   sem ela a música sumiria da jornada. A ordem é
    pelo ano em que foram feitas
    (ano de produção; sem ele, o ano da era; sem era conhecida, o
    de lançamento): demo do Thriller lançada no Thriller 40 fica
@@ -1889,11 +1898,82 @@ function chronoOriginCover(t) {
   if (early) return [name, early.coverCat];
   return [name, compilations.some(c => c.name === name) ? 'compilation' : 'album'];
 }
+/* sem repetidas na jornada: a mesma música aparece no catálogo
+   em versão de single, demo, edit, ao vivo, instrumental e
+   repetida em coletânea (a Ultimate Fan traz até remix com o
+   título truncado, tipo Completa). Agrupa pelo nome da música
+   sem qualificador e fica uma só, a completa e original:
+   completa antes de demo/edit/ao vivo/instrumental, título sem
+   qualificador de versão antes do qualificado, álbum/participação
+   antes de coletânea (Ultimate Fan por último) e lançamento mais
+   antigo no desempate. Entrevista/comentário, intro, medley,
+   megamix e o bloco Immortal da Ultimate Fan (UFEC58–84, versões
+   Immortal e medleys) não são a música original e saem direto;
+   Diamonds Are Invincible é mashup/remix promocional e também
+   sai. Versão em outro idioma e regravação contam como a mesma
+   música (Todo Mi Amor Eres Tu e Je Ne Veux Pas La Fin De Nous
+   são I Just Can't Stop Loving You; We Are the World 25 for
+   Haiti é We Are the World; a demo There Must Be More To Life
+   é There Must Be More to Life Than This). */
+const CHRONO_SONG_ALIAS = {
+  BAD259: 'i just can t stop loving you',
+  BAD2510: 'i just can t stop loving you',
+  PAR36: 'we are the world',
+  MBG1: 'there must be more to life than this',
+  UFEC8: 'beat it', /* "Beat It Thriller (25th Annivers…" truncado */
+};
+const chronoNonSong = t => {
+  const ufec = /^UFEC(\d+)$/.exec(t.id);
+  return t.id === 'PRM3'
+    || t.type === 'Entrevista/Comentário' || t.type === 'Intro'
+    || /^intro\b/i.test(t.title)
+    || /\b(?:megamix|medley)\b/i.test(t.title)
+    || (ufec && +ufec[1] >= 58 && +ufec[1] <= 84);
+};
+function chronoSongKey(t) {
+  if (CHRONO_SONG_ALIAS[t.id]) return CHRONO_SONG_ALIAS[t.id];
+  if (/\(this is it demo\)/i.test(t.title)) return 'this is it';
+  let title = String(t.title)
+    .replace(/^\s*\([^)]*\)\s*/, '')
+    .replace(/\s*\|\s*.*$/, '')
+    .replace(/\s*#\d+\s*$/, '')
+    .replace(/\s*-\s*[^-]*\b(?:single edit|radio edit|edit|version|mix|remix)\b[^-]*$/i, '');
+  while (/\s*[[(][^\])]*[\])]\s*$/.test(title) || /\s*[[(][^\])]*$/.test(title))
+    title = title.replace(/\s*[[(][^\])]*[\])]?\s*$/, '');
+  return bubbleBaseKey(title.replace(/\s+feat\..*$/i, ''))
+    .replace(/\btill\b/g, 'til')
+    .replace(/\bworking\b/g, 'workin');
+}
+const CHRONO_VERSION_QUALIFIER =
+  /\b(?:single version|radio edit|uk edit|special edit|edit|live|instrumental|demo|extended|alternate|orchestra|vocal version|mission|teddy|roger|with intro|original lp|long version|short version|early|leaked|original version|a k a)\b/i;
+function chronoOriginalRank({ t, i }) {
+  const names = split(t.album);
+  const compNames = new Set(compilations.map(c => c.name));
+  return [
+    t.type === 'Completa' ? 0 : (t.type === 'Demo' || t.type === 'Early Version') ? 3 : 4,
+    /[[(]/.test(t.title) && CHRONO_VERSION_QUALIFIER.test(t.title.replace(/^[^\[(]*[[(]/, '')) ? 1 : 0,
+    names.some(n => !compNames.has(n) && !isExtrasName(n)) ? 0
+      : names.includes('The Ultimate Fan Extras Collection') ? 2 : 1,
+    chronoFirstYear(t.releaseYear) || 9999,
+    i,
+  ];
+}
+const chronoRankCmp = (a, b) => {
+  for (let j = 0; j < a.length; j++) if (a[j] !== b[j]) return a[j] - b[j];
+  return 0;
+};
 let chronoListCache = null;
 function chronoTracks() {
   if (!chronoListCache) {
-    chronoListCache = tracks.map((t, i) => ({ t, i, year: chronoYear(t) }))
-      .filter(x => chronoOfficial(x.t))
+    const best = new Map();
+    for (const x of tracks.map((t, i) => ({ t, i, year: chronoYear(t) }))
+      .filter(x => chronoOfficial(x.t) && !chronoNonSong(x.t))) {
+      const key = chronoSongKey(x.t);
+      const prev = best.get(key);
+      if (!prev || chronoRankCmp(chronoOriginalRank(x), chronoOriginalRank(prev)) < 0)
+        best.set(key, x);
+    }
+    chronoListCache = [...best.values()]
       .sort((a, b) => a.year - b.year
         || (CHRONO_ERA_RANK[a.t.era] ?? 99) - (CHRONO_ERA_RANK[b.t.era] ?? 99)
         || a.i - b.i)
@@ -1908,8 +1988,8 @@ function chronoPoint() {
   const list = chronoTracks();
   const savedTrack = chronoResume ? byId(chronoResume.trackId) : null;
   const savedIndex = savedTrack ? list.findIndex(t => t.id === savedTrack.id) : -1;
-  /* ponto guardado numa faixa fora do escopo oficial (MJ11/extras/remix
-     de antes desta regra) não vale mais: a jornada recomeça */
+  /* ponto guardado numa faixa fora do escopo (MJ11/extras/remix ou
+     repetida de antes desta regra) não vale mais: a jornada recomeça */
   if (savedTrack && savedIndex < 0) clearChronoResume();
   const saved = savedIndex >= 0 ? savedTrack : null;
   const from = savedIndex >= 0 ? savedIndex : 0;
@@ -1975,6 +2055,106 @@ function updateChronoResumeBox(track, position = 0) {
     hydrateCovers(cover);
   }
 }
+/* espectrograma atrás do topo da cronológica (pedido de Luigy em
+   30/12/2026): cascata rolando da direita para a esquerda atrás
+   da capa e da caixa "Você parou em", reagindo à música tocando
+   — tempo no eixo horizontal, frequência (grave embaixo, agudo
+   em cima, escala log) no vertical e intensidade na cor, do
+   preto ao vermelho/laranja. Os dois elementos do player (ativo
+   e reserva do crossfade) passam pelo mesmo analisador; o grafo
+   só é criado ao abrir a cronológica (gesto da pessoa, para o
+   navegador liberar o contexto) e, se algo falhar, o canvas fica
+   só no degradê do topo e a música segue como era. Pausado, a
+   cascata congela; fora da cronológica, o desenho para. */
+let chronoSpecGraph = null; /* { ctx, analyser } criado uma vez */
+let chronoSpecRAF = 0;
+function ensureChronoSpecGraph() {
+  if (chronoSpecGraph) {
+    chronoSpecGraph.ctx.resume().catch(() => {});
+    return chronoSpecGraph.analyser;
+  }
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    const ctx = new Ctx();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.45;
+    analyser.connect(ctx.destination);
+    for (const el of [audio, reserveAudio]) {
+      ctx.createMediaElementSource(el).connect(analyser);
+      el.addEventListener('play', () => ctx.resume().catch(() => {}));
+    }
+    chronoSpecGraph = { ctx, analyser };
+    ctx.resume().catch(() => {});
+    return analyser;
+  } catch { return null; }
+}
+function stopChronoSpectrogram() {
+  if (chronoSpecRAF) cancelAnimationFrame(chronoSpecRAF);
+  chronoSpecRAF = 0;
+}
+function startChronoSpectrogram() {
+  stopChronoSpectrogram();
+  const canvas = document.querySelector('.chrono-spectrogram');
+  if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const analyser = ensureChronoSpecGraph();
+  if (!analyser) return;
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const data = new Uint8Array(analyser.frequencyBinCount);
+  const sampleRate = chronoSpecGraph.ctx.sampleRate || 44100;
+  let rowBin = [];
+  const resize = () => {
+    const w = Math.max(2, Math.round(canvas.clientWidth));
+    const h = Math.max(2, Math.round(canvas.clientHeight));
+    if (canvas.width === w && canvas.height === h) return;
+    const old = document.createElement('canvas');
+    old.width = canvas.width; old.height = canvas.height;
+    if (old.width > 1) old.getContext('2d').drawImage(canvas, 0, 0);
+    canvas.width = w; canvas.height = h;
+    if (old.width > 1) g.drawImage(old, 0, 0, w, h);
+    /* linha -> bin do FFT: 40 Hz embaixo a 16 kHz em cima, log */
+    rowBin = Array.from({ length: h }, (_, row) => {
+      const freq = 40 * Math.pow(16000 / 40, 1 - row / Math.max(1, h - 1));
+      return Math.min(data.length - 1, Math.round(freq / (sampleRate / 2) * data.length));
+    });
+  };
+  /* cor por intensidade: preto -> vermelho escuro -> vermelho do
+     site -> laranja -> amarelo pálido */
+  const ramp = [[0, 0, 0], [90, 0, 8], [227, 6, 19], [255, 140, 0], [255, 240, 200]];
+  const color = v => {
+    const x = Math.min(1, v / 255) * (ramp.length - 1);
+    const i = Math.min(ramp.length - 2, Math.floor(x));
+    const f = x - i;
+    return [0, 1, 2].map(c => Math.round(ramp[i][c] + (ramp[i + 1][c] - ramp[i][c]) * f));
+  };
+  const step = 2; /* px por quadro: ~10 s de cascata no topo */
+  const draw = () => {
+    if (!chronoViewActive || !canvas.isConnected) { chronoSpecRAF = 0; return; }
+    chronoSpecRAF = requestAnimationFrame(draw);
+    if (document.hidden) return;
+    resize();
+    const playing = [audio, reserveAudio].some(el => !el.paused && !el.ended && el.src);
+    if (!playing) return; /* pausado: a cascata congela onde está */
+    analyser.getByteFrequencyData(data);
+    g.drawImage(canvas, -step, 0);
+    const col = g.createImageData(step, canvas.height);
+    for (let row = 0; row < canvas.height; row++) {
+      const boost = 1.25 - 0.4 * (row / Math.max(1, canvas.height - 1)); /* agudo mais fraco, compensa */
+      const v = Math.min(255, data[rowBin[row]] * boost);
+      const [r, gg, b] = color(v);
+      const a = v < 10 ? 0 : Math.min(255, v * 1.15);
+      for (let x = 0; x < step; x++) {
+        const p = (row * step + x) * 4;
+        col.data[p] = r; col.data[p + 1] = gg; col.data[p + 2] = b; col.data[p + 3] = a;
+      }
+    }
+    g.putImageData(col, canvas.width - step, 0);
+  };
+  resize();
+  chronoSpecRAF = requestAnimationFrame(draw);
+}
 function chronoDetail(opts = {}) {
   document.body.classList.remove('on-home');
   albumState = null;
@@ -1999,6 +2179,7 @@ function chronoDetail(opts = {}) {
   }
   setView(`<div class="chrono-page">
     <section class="chrono-hero">
+      <canvas class="chrono-spectrogram" aria-hidden="true"></canvas>
       <div class="chrono-hero-cover">${coverHTML(coverName, '', coverCat)}</div>
       <div class="chrono-hero-text">
         <div class="chrono-kicker">Ordem cronológica</div>
@@ -2015,6 +2196,7 @@ function chronoDetail(opts = {}) {
     </section>`).join('')}
   </div>`);
   setChronoViewActive(true);
+  startChronoSpectrogram();
   if (target) {
     const row = document.querySelector(`tr[data-track="${CSS.escape(target.id)}"]`);
     if (row) row.classList.add('chrono-resume');
@@ -2053,8 +2235,7 @@ function chronoCoverItems(targetYear) {
   for (const t of promos) add(t.singleYear, t.title, 'promo', 3);
   for (const v of KOP) add(2008, v.name, 'kingofpop', 4);
   for (const t of guests) add(chronoYear(t), t.title, 'guest', 5);
-  for (const t of tracks) {
-    if (!chronoOfficial(t)) continue;
+  for (const t of chronoTracks()) {
     const [name, cat] = chronoOriginCover(t);
     add(chronoYear(t), name, cat, 6);
   }
