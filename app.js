@@ -1978,7 +1978,7 @@ function chronoDetail(opts = {}) {
       <div class="chrono-hero-text">
         <div class="chrono-kicker">Ordem cronológica</div>
         <h1>${firstYear} → ${CHRONO_END_YEAR}${hasPosthumous ? ' <span class="chrono-post">+ póstumo</span>' : ''}</h1>
-        <p class="muted">${list.length} faixas lançadas oficialmente, pelo ano em que foram feitas — sem MJ11, sem extras e sem remixes · ${playable} na sua coleção</p>
+        <p class="muted">Conheça a trajetória do Rei do Pop</p>
         ${target ? `<div class="chrono-resume-box">
           <div class="chrono-resume-label">${saved ? 'Você parou em' : 'A jornada começa em'}</div>
           <strong>${qual(target.title)}</strong>
