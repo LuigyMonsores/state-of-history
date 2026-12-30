@@ -1948,18 +1948,20 @@ function startChronoPlayback(track, position = 0) {
   });
 }
 /* caixa "Você parou em": informações da faixa do ponto de
-   retomada — ano, álbum de origem e compositores — atualizando
-   conforme a música troca na fila cronológica */
+   retomada — ano, álbum de origem, compositores e produtores —
+   atualizando conforme a música troca na fila cronológica */
 function chronoResumeBoxHTML(track, position = 0) {
   const list = chronoTracks();
   const index = Math.max(0, list.findIndex(t => t.id === track.id));
   const progress = list.length ? Math.round(index / list.length * 100) : 0;
   const fmtPos = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   const composers = split(track.composers);
+  const producers = split(track.producers);
   return `<div class="chrono-resume-label">Você parou em</div>
           <strong>${qual(track.title)}</strong>
           <span class="muted">${chronoYear(track)} · ${esc(chronoOriginAlbum(track))}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
           <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : 'não informada'}</span>
+          <span class="muted chrono-producers">Produtor(es): ${producers.length ? esc(producers.join(', ')) : 'não informado'}</span>
           <div class="chrono-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>`;
 }
 function updateChronoResumeBox(track, position = 0) {

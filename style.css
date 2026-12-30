@@ -892,11 +892,11 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .chrono-progress span{display:block;height:100%;border-radius:999px;background:#e30613;transition:width .3s ease}
 .chrono-continue{display:inline-flex;align-items:center;gap:calc(8px * var(--ui-scale,1));background:#e30613;color:#fff}
 .chrono-continue:hover{background:#ff1a26;opacity:1}
-/* barra do ano sólida e de ponta a ponta: com fundo translúcido e
-   backdrop-filter sobre o clipe sincronizado, a barra ficava
-   "quebrada" (trechos do vídeo vazando e artefato do blur).
-   Fundo opaco, sem blur, cobrindo também o respiro lateral do #view. */
-.chrono-year-head{position:sticky;top:0;z-index:2;display:flex;align-items:baseline;gap:calc(14px * var(--ui-scale,1));margin:0 calc(-22px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(34px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));background:#000;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.08);isolation:isolate}
+/* cabeçalho do ano transparente igual ao resto (pedido de Luigy em
+   30/12/2026): sem fundo, sem blur e sem ficar fixo no topo, para o
+   clipe aparecer atrás como nas outras partes e as faixas não
+   passarem por baixo do ano ao rolar. */
+.chrono-year-head{display:flex;align-items:baseline;gap:calc(14px * var(--ui-scale,1));margin:0 calc(-22px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(34px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1));background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.08)}
 .chrono-year-num{font-size:calc(34px * var(--ui-scale,1));font-weight:800;line-height:1;letter-spacing:-.03em}
 .chrono-page .tracks tr.chrono-resume{background:rgba(227,6,19,.14);box-shadow:inset calc(3px * var(--ui-scale,1)) 0 0 #e30613}
 .chrono-page .tracks tr.chrono-resume strong{color:#fff}
