@@ -2316,6 +2316,8 @@ function renderChronoLyrics() {
     }
   }
   body.dataset.lyricsRendered = `${chronoLyricsState.trackId}:${status}`;
+  body.dataset.lyricsStatus = status;
+  panel.dataset.lyricsStatus = status;
   chronoLyricsState.active = -1;
   updateChronoLyricsPosition(true);
 }
@@ -2341,7 +2343,11 @@ function updateChronoLyricsPosition(force = false) {
     el.classList.toggle('past', i < active);
   });
   const line = active >= 0 ? body.querySelector(`[data-lyric-index="${active}"]`) : null;
-  const top = line
+  /* layout "só linha atual": as outras somem e a atual fica
+     centrada pelo flex, sem rolagem para acompanhar */
+  const onlyCurrent = document.querySelector(
+    '#expanded-player.lyrics-layout-atual .chrono-lyrics-body') === body;
+  const top = line && !onlyCurrent
     ? Math.max(0, line.offsetTop - body.clientHeight / 2 + line.clientHeight / 2)
     : 0;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -3518,12 +3524,27 @@ let expandedLyricsOn = localStorage.getItem('soh-expanded-lyrics') !== '0';
 let expandedSpectrumOn = localStorage.getItem('soh-expanded-spectrum') !== '0';
 let expandedDiscMode = ['vinyl', 'cd'].includes(localStorage.getItem('soh-expanded-disc'))
   ? localStorage.getItem('soh-expanded-disc') : 'off';
+/* layouts da letra na tela cheia (pedido de Luigy em 30/12/2026):
+   clássico à direita, karaokê centralizado grande e só a linha
+   atual; o botão Layout alterna entre eles ali mesmo */
+const EXPANDED_LYRICS_LAYOUTS = [
+  { id: 'classico', label: 'Clássico' },
+  { id: 'karaoke', label: 'Karaokê' },
+  { id: 'atual', label: 'Linha atual' },
+];
+let expandedLyricsLayout = EXPANDED_LYRICS_LAYOUTS
+  .some(l => l.id === localStorage.getItem('soh-expanded-lyrics-layout'))
+  ? localStorage.getItem('soh-expanded-lyrics-layout') : 'classico';
+const expandedLyricsLayoutLabel = () =>
+  (EXPANDED_LYRICS_LAYOUTS.find(l => l.id === expandedLyricsLayout)
+    || EXPANDED_LYRICS_LAYOUTS[0]).label;
 let expandedSpectrumStopTimer = 0; /* spectrum desligando: desenha até sumir */
 let expandedLyricsCenterTimer = 0; /* recentra a letra ao fim da abertura dela */
 let expandedEnterTimer = 0;
 let expandedCloseTimer = 0;
 const EXPANDED_OPTION_ICONS = {
   lyrics: svgIcon('<path d="M4 6h16"/><path d="M4 11h16"/><path d="M4 16h10"/>', 15),
+  layout: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/><path d="M17 9h1"/><path d="M17 13h1"/>', 15),
   spectrum: svgIcon('<path d="M4 20v-6"/><path d="M9 20V8"/><path d="M14 20v-9"/><path d="M19 20V5"/>', 15),
   vinyl: svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>', 15),
   cd: svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>', 15),
@@ -3531,6 +3552,7 @@ const EXPANDED_OPTION_ICONS = {
 const expandedOptionsHTML = () => `
     <div class="expanded-options" role="group" aria-label="Opções da tela cheia">
       <button type="button" class="expanded-option" data-expanded-option="lyrics" aria-pressed="${expandedLyricsOn}" title="${expandedLyricsOn ? 'Ocultar a letra' : 'Mostrar a letra'}">${EXPANDED_OPTION_ICONS.lyrics}<span>Letra</span></button>
+      <button type="button" class="expanded-option" data-expanded-option="lyrics-layout" title="Mudar o layout da letra">${EXPANDED_OPTION_ICONS.layout}<span class="expanded-option-label">Layout: ${expandedLyricsLayoutLabel()}</span></button>
       <button type="button" class="expanded-option" data-expanded-option="spectrum" aria-pressed="${expandedSpectrumOn}" title="${expandedSpectrumOn ? 'Desligar o spectrum' : 'Ligar o spectrum'}">${EXPANDED_OPTION_ICONS.spectrum}<span>Spectrum</span></button>
       <button type="button" class="expanded-option" data-expanded-option="vinyl" aria-pressed="${expandedDiscMode === 'vinyl'}" title="Vinil rodando com a capa da música">${EXPANDED_OPTION_ICONS.vinyl}<span>Vinil</span></button>
       <button type="button" class="expanded-option" data-expanded-option="cd" aria-pressed="${expandedDiscMode === 'cd'}" title="CD rodando com a capa da música">${EXPANDED_OPTION_ICONS.cd}<span>CD</span></button>
@@ -3560,6 +3582,10 @@ function applyExpandedOptions() {
   const overlay = document.querySelector('#expanded-player');
   if (!overlay) return;
   overlay.classList.toggle('hide-lyrics', !expandedLyricsOn);
+  for (const { id } of EXPANDED_LYRICS_LAYOUTS)
+    overlay.classList.toggle(`lyrics-layout-${id}`,
+      expandedLyricsLayout === id);
+  overlay.dataset.lyricsLayout = expandedLyricsLayout;
   overlay.classList.toggle('hide-spectrum', !expandedSpectrumOn);
   overlay.classList.toggle('disc-vinyl', expandedDiscMode === 'vinyl');
   overlay.classList.toggle('disc-cd', expandedDiscMode === 'cd');
@@ -3576,10 +3602,19 @@ function applyExpandedOptions() {
   if (canvas) canvas.hidden = false;
   overlay.querySelectorAll('[data-expanded-option]').forEach(btn => {
     const on = btn.dataset.expandedOption === 'lyrics' ? expandedLyricsOn
+      : btn.dataset.expandedOption === 'lyrics-layout' ? expandedLyricsOn
       : btn.dataset.expandedOption === 'spectrum' ? expandedSpectrumOn
       : expandedDiscMode === btn.dataset.expandedOption;
     btn.classList.toggle('on', on);
-    btn.setAttribute('aria-pressed', String(on));
+    if (btn.dataset.expandedOption === 'lyrics-layout') {
+      btn.removeAttribute('aria-pressed');
+      btn.setAttribute('aria-label',
+        `Layout da letra: ${expandedLyricsLayoutLabel()}. Mudar o layout`);
+      const label = btn.querySelector('.expanded-option-label');
+      if (label) label.textContent = `Layout: ${expandedLyricsLayoutLabel()}`;
+    } else {
+      btn.setAttribute('aria-pressed', String(on));
+    }
     if (btn.dataset.expandedOption === 'lyrics')
       btn.title = on ? 'Ocultar a letra' : 'Mostrar a letra';
     if (btn.dataset.expandedOption === 'spectrum')
@@ -3607,6 +3642,26 @@ function toggleExpandedOption(option) {
           updateChronoLyricsPosition(true);
       }, 460);
     }
+  } else if (option === 'lyrics-layout') {
+    const index = EXPANDED_LYRICS_LAYOUTS
+      .findIndex(l => l.id === expandedLyricsLayout);
+    expandedLyricsLayout = EXPANDED_LYRICS_LAYOUTS[
+      (index + 1) % EXPANDED_LYRICS_LAYOUTS.length].id;
+    localStorage.setItem('soh-expanded-lyrics-layout', expandedLyricsLayout);
+    /* trocar o layout com a letra escondida mostra a letra:
+       senão a pessoa clica e não vê nada mudar */
+    if (!expandedLyricsOn) {
+      expandedLyricsOn = true;
+      localStorage.setItem('soh-expanded-lyrics', '1');
+    }
+    applyExpandedOptions();
+    updateChronoLyricsPosition(true);
+    clearTimeout(expandedLyricsCenterTimer);
+    expandedLyricsCenterTimer = setTimeout(() => {
+      expandedLyricsCenterTimer = 0;
+      if (expandedPlayerOpen && expandedLyricsOn)
+        updateChronoLyricsPosition(true);
+    }, 460);
   } else if (option === 'spectrum') {
     expandedSpectrumOn = !expandedSpectrumOn;
     localStorage.setItem('soh-expanded-spectrum', expandedSpectrumOn ? '1' : '0');

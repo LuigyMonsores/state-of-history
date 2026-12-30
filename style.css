@@ -1145,6 +1145,31 @@ body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(
    enquanto o painel colapsa e o palco ocupa o espaço liberado */
 #expanded-player .chrono-lyrics{overflow:hidden;opacity:1;transform:none;visibility:visible;transition:flex-basis .44s cubic-bezier(.22,.61,.21,1),min-width .44s cubic-bezier(.22,.61,.21,1),width .44s cubic-bezier(.22,.61,.21,1),max-height .44s cubic-bezier(.22,.61,.21,1),min-height .44s cubic-bezier(.22,.61,.21,1),padding .44s cubic-bezier(.22,.61,.21,1),margin .44s cubic-bezier(.22,.61,.21,1),opacity .3s ease .1s,transform .44s cubic-bezier(.22,.61,.21,1),visibility 0s linear 0s}
 #expanded-player.hide-lyrics .chrono-lyrics{flex-basis:0;min-width:0;width:0;padding-left:0;padding-right:0;margin-left:calc(-36px * var(--ui-scale,1));opacity:0;transform:translateX(calc(38px * var(--ui-scale,1))) scale(.985);visibility:hidden;pointer-events:none;transition:flex-basis .44s cubic-bezier(.22,.61,.21,1),min-width .44s cubic-bezier(.22,.61,.21,1),width .44s cubic-bezier(.22,.61,.21,1),max-height .44s cubic-bezier(.22,.61,.21,1),min-height .44s cubic-bezier(.22,.61,.21,1),padding .44s cubic-bezier(.22,.61,.21,1),margin .44s cubic-bezier(.22,.61,.21,1),opacity .22s ease,transform .44s cubic-bezier(.22,.61,.21,1),visibility 0s linear .44s}
+/* layouts da letra na tela cheia (30/12/2026): clássico é o de
+   sempre, à direita; karaokê centraliza grande num painel mais
+   largo; linha atual mostra só a linha do momento, bem grande.
+   Letra sem sincronia nunca some no layout linha atual. */
+#expanded-player.lyrics-layout-karaoke .chrono-lyrics{flex-basis:calc(560px * var(--ui-scale,1))}
+#expanded-player.lyrics-layout-karaoke .chrono-lyrics-body{text-align:center}
+#expanded-player.lyrics-layout-karaoke .chrono-lyric-line{font-size:calc(26px * var(--ui-scale,1));line-height:1.35;padding:calc(10px * var(--ui-scale,1)) calc(6px * var(--ui-scale,1));transform-origin:center}
+#expanded-player.lyrics-layout-karaoke .chrono-lyric-line.active{transform:scale(1.07);text-shadow:0 0 calc(24px * var(--ui-scale,1)) rgba(227,6,19,.55)}
+#expanded-player.lyrics-layout-atual .chrono-lyrics{flex-basis:calc(500px * var(--ui-scale,1))}
+#expanded-player.lyrics-layout-atual .chrono-lyrics-body{display:flex;flex-direction:column;justify-content:center;text-align:center;overflow:hidden;-webkit-mask-image:none;mask-image:none}
+#expanded-player.lyrics-layout-atual .chrono-lyrics-body[data-lyrics-status="synced"] .chrono-lyric-line{display:none}
+#expanded-player.lyrics-layout-atual .chrono-lyrics-body[data-lyrics-status="synced"] .chrono-lyric-line.active{display:block;font-size:calc(34px * var(--ui-scale,1));line-height:1.3;font-weight:800;color:#fff;transform:none;transform-origin:center;text-shadow:0 0 calc(28px * var(--ui-scale,1)) rgba(227,6,19,.5);animation:expanded-lyric-current .45s cubic-bezier(.22,.61,.21,1)}
+/* introdução da música, ainda sem linha ativa: a primeira
+   aparece esmaecida, esperando a vez dela */
+#expanded-player.lyrics-layout-atual .chrono-lyrics-body[data-lyrics-status="synced"]:not(:has(.chrono-lyric-line.active)) .chrono-lyric-line:first-of-type{display:block;font-size:calc(26px * var(--ui-scale,1));line-height:1.35;color:rgba(255,255,255,.45);transform:none}
+#expanded-player.lyrics-layout-atual .chrono-lyrics-body[data-lyrics-status="plain"] .chrono-lyric-line{font-size:calc(20px * var(--ui-scale,1));text-align:left}
+@keyframes expanded-lyric-current{from{opacity:0;transform:translateY(calc(14px * var(--ui-scale,1))) scale(.97)}to{opacity:1;transform:none}}
+@media(max-width:860px){
+  /* em coluna o flex-basis é altura: painel volta a fluir */
+  #expanded-player.lyrics-layout-karaoke .chrono-lyrics,#expanded-player.lyrics-layout-atual .chrono-lyrics{flex:1 1 auto}
+  #expanded-player.lyrics-layout-karaoke .chrono-lyric-line{font-size:calc(21px * var(--ui-scale,1))}
+  #expanded-player.lyrics-layout-atual .chrono-lyrics-body[data-lyrics-status="synced"] .chrono-lyric-line.active{font-size:calc(27px * var(--ui-scale,1))}
+}
+/* ocultar vence o layout: painel colapsa em qualquer um deles */
+#expanded-player.hide-lyrics.lyrics-layout-karaoke .chrono-lyrics,#expanded-player.hide-lyrics.lyrics-layout-atual .chrono-lyrics{flex-basis:0}
 .expanded-options{position:absolute;top:calc(14px * var(--ui-scale,1));left:calc(16px * var(--ui-scale,1));z-index:2;display:flex;gap:calc(8px * var(--ui-scale,1));flex-wrap:wrap;max-width:calc(100% - 84px * var(--ui-scale,1))}
 .expanded-option{display:inline-flex;align-items:center;gap:calc(6px * var(--ui-scale,1));padding:calc(8px * var(--ui-scale,1)) calc(13px * var(--ui-scale,1));border-radius:999px;background:rgba(0,0,0,.45);color:rgba(255,255,255,.72);font-size:calc(13px * var(--ui-scale,1));font-weight:700;transition:background .25s ease,color .25s ease,transform .18s ease}
 .expanded-option .icon{transition:transform .3s cubic-bezier(.22,.61,.21,1)}
