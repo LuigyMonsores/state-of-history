@@ -648,9 +648,53 @@ const JACKSON5_ALBUMS = [
     [null, 'Breezy'], [null, 'Call of the Wild'], [null, 'Time Explosion'],
   ] },
 ];
+/* The Jacksons (pós-Motown, com Michael): os 6 álbuns de estúdio
+   da Epic entram na mesma fileira dos Jackson 5, em ordem
+   cronológica depois deles. No 2300 Jackson Street o Michael só
+   participa da faixa-título. Mesma regra: tracklist oficial, só
+   toca o que já existe no catálogo, resto esmaecido. */
+const THE_JACKSONS_ALBUMS = [
+  { name: 'The Jacksons', year: 1976, artist: 'The Jacksons', tracks: [
+    ['UFEC39', 'Enjoy Yourself'], [null, 'Think Happy'], [null, 'Good Times'],
+    [null, 'Keep on Dancing'], [null, 'Blues Away'],
+    [null, 'Show You the Way to Go'], [null, 'Living Together'],
+    [null, 'Strength of One Man'], [null, 'Dreamer'], [null, 'Style of Life'],
+  ] },
+  { name: "Goin' Places", year: 1977, artist: 'The Jacksons', tracks: [
+    [null, "Music's Takin' Over"], [null, "Goin' Places"],
+    [null, 'Different Kind of Lady'], [null, "Even Though You're Gone"],
+    [null, 'Jump for Joy'], [null, 'Heaven Knows I Love You, Girl'],
+    [null, 'Man of War'], [null, 'Do What You Wanna'], [null, 'Find Me a Girl'],
+  ] },
+  { name: 'Destiny', year: 1978, artist: 'The Jacksons', tracks: [
+    ['COL7', 'Blame It on the Boogie'], [null, 'Push Me Away'],
+    [null, 'Things I Do for You'], ['COL8', 'Shake Your Body (Down to the Ground)'],
+    [null, 'Destiny'], [null, 'Bless His Soul'], [null, "All Night Dancin'"],
+    [null, "That's What You Get (For Being Polite)"],
+  ] },
+  { name: 'Triumph', year: 1980, artist: 'The Jacksons', tracks: [
+    ['UFEC85', 'Can You Feel It'], ['UFEC40', 'Lovely One'], [null, 'Your Ways'],
+    [null, 'Everybody'], ['COL5', 'This Place Hotel'],
+    [null, 'Time Waits for No One'], [null, 'Walk Right Now'],
+    [null, 'Give It Up'], [null, 'Wondering Who'],
+  ] },
+  { name: 'Victory', year: 1984, artist: 'The Jacksons', tracks: [
+    ['COL9', 'Torture'], [null, 'Wait'], [null, 'One More Chance'],
+    [null, 'Be Not Always'], ['VIC1', 'State of Shock'],
+    [null, 'We Can Change the World'], [null, 'The Hurt'], [null, 'Body'],
+  ] },
+  { name: '2300 Jackson Street', year: 1989, artist: 'The Jacksons', tracks: [
+    [null, 'Art of Madness'], [null, "Nothin' (That Compares 2 U)"],
+    [null, 'Maria'], [null, 'Private Affair'], ['PAR1', '2300 Jackson Street'],
+    [null, 'Harley'], [null, 'She'], [null, 'Alright with Me'],
+    [null, 'Play It Up'], [null, 'Midnight Rendezvous'],
+    [null, "If You'd Only Believe"],
+  ] },
+];
 const EARLY_ALBUMS = [
   ...MOTOWN_ALBUMS.map(a => ({ ...a, kind: 'motown', coverCat: 'album' })),
   ...JACKSON5_ALBUMS.map(a => ({ ...a, kind: 'jackson5', coverCat: 'guestalbum' })),
+  ...THE_JACKSONS_ALBUMS.map(a => ({ ...a, kind: 'jacksons', coverCat: 'guestalbum' })),
 ];
 const earlyAlbumByName = name => EARLY_ALBUMS.find(a => a.name === name) || null;
 function earlyAlbumTracks(album) {
@@ -666,7 +710,7 @@ function earlyAlbumTracks(album) {
 const earlyAlbumCard = album => {
   const list = earlyAlbumTracks(album);
   const preview = list.find(t => !t.placeholder && hasSource(t)) || list.find(t => !t.placeholder);
-  return card(album.name, `${album.year} · ${album.kind === 'motown' ? 'Motown' : 'The Jackson 5'}`,
+  return card(album.name, `${album.year} · ${album.kind === 'motown' ? 'Motown' : album.artist}`,
     `${album.kind}:${album.name}`, false, preview ? preview.id : '',
     album.coverCat, null, !list.some(hasSource));
 };
@@ -679,7 +723,7 @@ function earlyAlbumDetail(name) {
   currentList = list;
   currentViewRefresh = () => earlyAlbumDetail(name);
   setView(heroHTML(album.name,
-    album.kind === 'motown' ? 'Álbum · Motown' : 'Participação · The Jackson 5',
+    album.kind === 'motown' ? 'Álbum · Motown' : 'Participação · ' + album.artist,
     list, '', album.coverCat)
     + trackRows(list, true, { groupBubbles: false }) + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
@@ -1515,9 +1559,9 @@ function home() {
     ${playlistPos === 'home' ? `<h2>Suas playlists</h2><div class="row playlists-row">${playlists.map(playlistCard).join('')}${newPlaylistCard()}</div>${playlists.length ? '' : '<p class="muted playlists-hint">Crie uma playlist e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}` : ''}
     <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
     <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
+    <h2>The Jacksons 5 Álbuns</h2><div class="row">${EARLY_ALBUMS.filter(a => a.kind === 'jackson5' || a.kind === 'jacksons').map(earlyAlbumCard).join('')}</div>
     <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compilationTracks(c.name).find(t => !t.placeholder); return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
     <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id, 'guest', null, !hasSource(t))).join('')}</div>
-    <h2>Álbuns dos Jackson 5</h2><div class="row">${EARLY_ALBUMS.filter(a => a.kind === 'jackson5').map(earlyAlbumCard).join('')}</div>
     <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true, '', 'producer'); }).join('')}</div>
     <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true, '', 'composer'); }).join('')}</div>`, 'back');
   hydrateCovers(); fitRows();
@@ -3256,7 +3300,7 @@ function photoItems() {
   const editions = Object.entries(EDITIONS).flatMap(([base, list]) => list.filter(v => v !== base));
   return [
     ['album', 'Álbuns', [...MOTOWN_ALBUMS.map(a => a.name), ...albums.map(a => a.name)]],
-    ['guestalbum', 'Álbuns dos Jackson 5', JACKSON5_ALBUMS.map(a => a.name)],
+    ['guestalbum', 'The Jacksons 5 Álbuns', [...JACKSON5_ALBUMS, ...THE_JACKSONS_ALBUMS].map(a => a.name)],
     ['edition', 'Edições e extras', editions],
     ['single', 'Singles', singles.map(t => t.title)],
     ['promo', 'Singles promocionais', promos.map(t => t.title)],
@@ -3557,7 +3601,7 @@ $('#logo-home').onclick = () => { $('#search').value = ''; home(); };
 $('#open-chrono').onclick = () => openChrono();
 $('#open-info').onclick = () => { const modal = $('#modal');
   modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button><div class="logo logo-large" aria-label="State of HIStory"><span class="logo-state">STATE OF</span><span class="logo-history" aria-hidden="true"></span></div><h2>Sobre a coleção</h2>
-  <p>${tracks.length} faixas · ${tracks.filter(hasSource).length} na sua coleção · ${albums.length + MOTOWN_ALBUMS.length} álbuns · ${JACKSON5_ALBUMS.length} álbuns dos Jackson 5 · ${singles.length} singles · ${promos.length} singles promocionais · ${compilations.length} coletâneas · ${guests.length} participações · ${producers.length} produtores · ${composers.length} compositores.</p>
+  <p>${tracks.length} faixas · ${tracks.filter(hasSource).length} na sua coleção · ${albums.length + MOTOWN_ALBUMS.length} álbuns · ${JACKSON5_ALBUMS.length + THE_JACKSONS_ALBUMS.length} álbuns dos Jackson 5/The Jacksons · ${singles.length} singles · ${promos.length} singles promocionais · ${compilations.length} coletâneas · ${guests.length} participações · ${producers.length} produtores · ${composers.length} compositores.</p>
   <p class="muted">Projeto de fã, sem afiliação com o espólio. Nenhum áudio vem embutido: cada pessoa coloca as próprias faixas na engrenagem de configurações, guardadas só no navegador dela.</p></div>`;
   modal.hidden = false; };
 $('#search').addEventListener('input', e => e.target.value.trim() ? searchView(e.target.value.trim()) : home());
@@ -3840,7 +3884,7 @@ document.addEventListener('click', async e => {
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
     if (kind === 'playlist') playlistDetail(name);
-    else if (kind === 'motown' || kind === 'jackson5') earlyAlbumDetail(name);
+    else if (kind === 'motown' || kind === 'jackson5' || kind === 'jacksons') earlyAlbumDetail(name);
     else if (kind === 'album') versionPicker(name);
     else if (kind === 'comp') compDetail(name);
     else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list, 'producer');
