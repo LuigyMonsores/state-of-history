@@ -3630,6 +3630,10 @@ let expandedInfoOn = localStorage.getItem('soh-expanded-info') !== '0';
    em 30/12/2026): ao lado (padrão), embaixo pequena, em cima ou
    à esquerda da capa */
 const EXPANDED_INFO_POSITIONS = ['side', 'below', 'above', 'left'];
+/* janela transparente atrás das informações (pedido de Luigy
+   em 30/12/2026): desligando, o texto fica direto sobre o
+   spectrum, sem a caixa translúcida */
+let expandedInfoWindowOn = localStorage.getItem('soh-expanded-info-window') !== '0';
 let expandedInfoPos = EXPANDED_INFO_POSITIONS
   .includes(localStorage.getItem('soh-expanded-info-pos'))
   ? localStorage.getItem('soh-expanded-info-pos') : 'side';
@@ -3697,6 +3701,7 @@ function applyExpandedOptions() {
   overlay.classList.toggle('hide-cover', !expandedCoverOn);
   overlay.classList.toggle('hide-title', !expandedTitleOn);
   overlay.classList.toggle('hide-info', !expandedInfoOn);
+  overlay.classList.toggle('info-window-off', !expandedInfoWindowOn);
   for (const pos of EXPANDED_INFO_POSITIONS)
     overlay.classList.toggle(`info-pos-${pos}`, expandedInfoPos === pos);
   overlay.classList.toggle('hide-spectrum', !expandedSpectrumOn);
@@ -3757,6 +3762,10 @@ function toggleExpandedOption(option) {
       if (expandedPlayerOpen && expandedLyricsOn)
         updateChronoLyricsPosition(true);
     }, 460);
+  } else if (option === 'info-window') {
+    expandedInfoWindowOn = !expandedInfoWindowOn;
+    localStorage.setItem('soh-expanded-info-window', expandedInfoWindowOn ? '1' : '0');
+    applyExpandedOptions();
   } else if (option === 'cover' || option === 'title' || option === 'info') {
     if (option === 'cover') {
       expandedCoverOn = !expandedCoverOn;
@@ -4738,6 +4747,7 @@ function renderPlayerSettings() {
     ${switchRow('cover', 'Mostrar a capa', expandedCoverOn)}
     ${switchRow('title', 'Mostrar o título', expandedTitleOn)}
     ${switchRow('info', 'Mostrar as informações (ano, álbum, composição e produtor)', expandedInfoOn)}
+    ${switchRow('info-window', 'Janela transparente das informações', expandedInfoWindowOn)}
     ${switchRow('spectrum', 'Audio spectrum atrás do palco', expandedSpectrumOn)}
     <h3 class="stats-title">Posição das informações</h3>
     <div class="pos-options" role="radiogroup" aria-label="Posição das informações em relação à foto">

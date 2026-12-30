@@ -1191,6 +1191,9 @@ body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(
 #expanded-player.hide-info .chrono-resume-box>span{max-height:0;opacity:0;margin-top:0;transform:translateY(calc(8px * var(--ui-scale,1)))}
 #expanded-player.hide-title.hide-info .chrono-hero-text{flex-basis:0;min-width:0;opacity:0;margin-left:calc(-36px * var(--ui-scale,1));pointer-events:none}
 #expanded-player.hide-title.hide-info .chrono-resume-box{padding-top:0;padding-bottom:0;background:transparent}
+/* janela transparente das informações desligada: texto direto
+   sobre o spectrum, sem caixa atrás */
+#expanded-player.info-window-off .chrono-resume-box{background:transparent}
 /* pequena animação ao mudar de música (30/12/2026): capa,
    informações e letra entram deslizando em sequência curta */
 #expanded-player.track-changing .chrono-hero-cover .cover{animation:expanded-track-cover .52s cubic-bezier(.22,.61,.21,1)}
