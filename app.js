@@ -24,6 +24,8 @@ const ICON = {
   stats: svgIcon('<path d="M5 20v-9"/><path d="M12 20V5"/><path d="M19 20v-6"/>', 20),
   playlist: svgIcon('<path d="M4 6h13"/><path d="M4 11h13"/><path d="M4 16h7"/><path d="M16 15v6"/><path d="M13 18h6"/>', 20),
   user: svgIcon('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>', 20),
+  upload: svgIcon('<path d="M12 16V4M6 10l6-6 6 6"/><path d="M4 20h16"/>', 17),
+  layout: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M10 10v10"/>', 17),
   sliders: svgIcon('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', 17),
   sort: svgIcon('<path d="M4 6h10M4 12h7M4 18h4"/><path d="M17 4v13"/><path d="m13 13 4 4 4-4"/>', 16),
   plus: svgIcon('<path d="M12 5v14"/><path d="M5 12h14"/>', 16),
@@ -84,10 +86,10 @@ const playlistById = id => playlists.find(pl => pl.id === id);
 let currentPlaylistId = null;
 /* onde as playlists ficam: 'topbar' (botão na barra superior, ao lado
    das informações — padrão) ou 'home' (seção na tela inicial, embaixo
-   dos álbuns). A escolha é na engrenagem, aba Configurações. */
+   dos álbuns). A escolha é na engrenagem, aba Interface. */
 let playlistPos = localStorage.getItem('soh-playlist-pos') === 'home' ? 'home' : 'topbar';
 /* bolhas de snippets/demos/comentários (engrenagem, aba
-   Configurações): ligado por padrão; desligado, cada faixa volta
+   Interface): ligado por padrão; desligado, cada faixa volta
    a ser uma linha própria, na ordem da lista. Guardado só neste
    navegador. currentViewRefresh redesenha a tela atrás das
    configurações para a troca valer na hora. */
@@ -157,7 +159,7 @@ function setChronoViewActive(on) {
 }
 let currentViewRefresh = null;
 const applyPlaylistPos = () => { const b = $('#open-playlists'); if (b) b.hidden = playlistPos !== 'topbar'; };
-/* transição entre músicas (engrenagem, aba Configurações):
+/* transição entre músicas (engrenagem, aba Reprodutor):
    'none' = corte seco (padrão, como era), 'fade-in' = a próxima
    entra subindo o volume, 'fade-out' = a atual sai baixando o
    volume antes da próxima, 'crossfade' = as duas se cruzam
@@ -169,7 +171,7 @@ let transitionMode = TRANSITION_MODES.includes(localStorage.getItem('soh-transit
 let transitionSeconds = Math.min(12, Math.max(1,
   parseInt(localStorage.getItem('soh-transition-seconds') || '4', 10) || 4));
 /* tamanho da interface: 70–130% (padrão 100%), na engrenagem, aba
-   Configurações. Multiplica os tamanhos do CSS inteiro via
+   Interface. Multiplica os tamanhos do CSS inteiro via
    --ui-scale (textos, cartões, capas, botões, player), valendo na
    hora e guardado só neste navegador — no celular dá para deixar
    tudo menor, no computador a escolha é separada. */
@@ -565,7 +567,7 @@ const editionTracks = name => name === 'Michael (2022)'
    título) — o resto aparece esmaecido, sem substituto, igual às
    coletâneas. Nenhuma faixa nova entra no catálogo e nenhuma
    capa é inventada: sem foto do projeto, vale o placeholder até
-   a pessoa upar a capa na engrenagem, aba Fotos. */
+   a pessoa upar a capa na engrenagem, Envio de arquivos > Imagens. */
 const MOTOWN_ALBUMS = [
   { name: 'Got to Be There', year: 1972, artist: 'Michael Jackson', tracks: [
     [null, "Ain't No Sunshine"], ['COL11', 'I Wanna Be Where You Are'],
@@ -879,7 +881,7 @@ function ratingWindow(t) {
    Playlist e tracklist oficial de coletânea não agrupam (a
    ordem ali é a da pessoa/do disco); nas configurações cada
    faixa segue individual p/ upar arquivo. O agrupamento é
-   opcional: interruptor na engrenagem, aba Configurações. */
+   opcional: interruptor na engrenagem, aba Interface. */
 const BUBBLE_TYPES = {
   'Snippet': { kind: 'snippet', singular: 'snippet', plural: 'snippets', aria: 'Snippets' },
   'Demo': { kind: 'demo', singular: 'demo', plural: 'demos', aria: 'Demos' },
@@ -4334,7 +4336,7 @@ function openPlaylists() {
       </div>`; }).join('')}</div>`
       : '<p class="notice">Você ainda não tem playlist. Crie a primeira aqui embaixo e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}
     <p><button class="btn" data-newplaylist>${ICON.plus} Nova playlist</button></p>
-    <p class="muted">Prefere as playlists na tela inicial, embaixo dos álbuns? Troque na engrenagem, aba Configurações.</p></div>`;
+    <p class="muted">Prefere as playlists na tela inicial, embaixo dos álbuns? Troque na engrenagem, aba Interface.</p></div>`;
   modal.hidden = false; hydrateCovers(modal);
 }
 let confirmDeletePlaylistId = null;
@@ -4457,8 +4459,10 @@ function renderAddTrackList(id) {
   hydrateCovers($('#addtrack-list'));
 }
 
-/* ---------- configurações: Faixas | Videoclipes | Fotos | Configurações ---------- */
-let setFilter = 'all', setType = '', setQuery = '', setTab = 'tracks';
+/* ---------- configurações: Envio de arquivos (Faixas | Imagens |
+   Videoclipes) | Interface | Reprodutor | Conta
+   (reorganização pedida por Luigy em 30/12/2026) ---------- */
+let setFilter = 'all', setType = '', setQuery = '', setTab = 'files', fileTab = 'tracks';
 let photoQuery = '', photoCat = 'all';
 
 /* clipes de fundo enviados pela pessoa (vários, em rotação) */
@@ -4481,7 +4485,7 @@ const saveBgClips = () => {
   else localStorage.removeItem('soh-bg-video');
 };
 /* todos os videoclipes oficiais ligados a uma faixa do catálogo:
-   [título, ano, id da faixa, grupo]. É a lista da aba Videoclipes —
+   [título, ano, id da faixa, grupo]. É a lista de Envio de arquivos > Videoclipes —
    cada um tem seu botão de upar, e o upload em lote casa pelo nome
    com traços (billie-jean.mp4). Com a sincronia ligada, quando a
    faixa toca o fundo vira o clipe dela, na mesma posição.
@@ -4597,7 +4601,7 @@ let syncBg = localStorage.getItem('soh-bg-sync') !== '0';
    desfocada atrás de tudo, mudando levemente a cada faixa.
    Ligado por padrão; com clipe sincronizado, o clipe manda. */
 let coverBg = localStorage.getItem('soh-bg-cover') !== '0';
-/* desfoque da capa de fundo (slider na aba Videoclipes, pedido de
+/* desfoque da capa de fundo (slider na aba Interface, pedido de
    Luigy em 30/12/2026): 0–100px, padrão 60 como era fixo. E a
    animação em movimento dessa imagem (deriva lenta com zoom,
    tipo Ken Burns), ligável/desligável no interruptor ao lado —
@@ -4612,18 +4616,20 @@ function applyCoverBgOptions() {
 applyCoverBgOptions();
 let videoQuery = '', videoFilter = 'all';
 
-function openSettings(prefill = '', tab = 'tracks') {
+function openSettings(prefill = '', tab = 'files') {
   if (prefill) setQuery = prefill;
-  setTab = tab;
+  /* Faixas/Imagens/Videoclipes viraram subcategorias de Envio de
+     arquivos: quem pede uma delas abre já na subcategoria certa */
+  if (['tracks', 'photos', 'videos'].includes(tab)) { fileTab = tab; setTab = 'files'; }
+  else if (tab === 'general') setTab = 'interface'; /* aba antiga, esvaziada na reorganização */
+  else setTab = tab;
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet settings-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Configurações — sua coleção</h2>
     <p class="muted">Tudo que você upar fica guardado só neste navegador. A única exceção é opcional: se você configurar a conta na aba Conta, só as estatísticas de audição sincronizam.</p>
     <div class="set-tabs" role="tablist">
-      <button class="set-tab ${setTab === 'tracks' ? 'on' : ''}" data-settab="tracks" role="tab" aria-selected="${setTab === 'tracks'}">${ICON.music} Faixas</button>
-      <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">${ICON.film} Videoclipes</button>
-      <button class="set-tab ${setTab === 'photos' ? 'on' : ''}" data-settab="photos" role="tab" aria-selected="${setTab === 'photos'}">${ICON.image} Fotos</button>
-      <button class="set-tab ${setTab === 'general' ? 'on' : ''}" data-settab="general" role="tab" aria-selected="${setTab === 'general'}">${ICON.sliders} Configurações</button>
+      <button class="set-tab ${setTab === 'files' ? 'on' : ''}" data-settab="files" role="tab" aria-selected="${setTab === 'files'}">${ICON.upload} Envio de arquivos</button>
+      <button class="set-tab ${setTab === 'interface' ? 'on' : ''}" data-settab="interface" role="tab" aria-selected="${setTab === 'interface'}">${ICON.layout} Interface</button>
       <button class="set-tab ${setTab === 'player' ? 'on' : ''}" data-settab="player" role="tab" aria-selected="${setTab === 'player'}">${ICON.play} Reprodutor</button>
       <button class="set-tab ${setTab === 'account' ? 'on' : ''}" data-settab="account" role="tab" aria-selected="${setTab === 'account'}">${ICON.user} Conta</button>
     </div>
@@ -4636,53 +4642,67 @@ function renderSettingsTab() {
     b.classList.toggle('on', b.dataset.settab === setTab);
     b.setAttribute('aria-selected', b.dataset.settab === setTab);
   });
-  if (setTab === 'videos') renderVideoSettings();
-  else if (setTab === 'photos') renderPhotoSettings();
-  else if (setTab === 'general') renderGeneralSettings();
+  if (setTab === 'interface') renderInterfaceSettings();
   else if (setTab === 'player') renderPlayerSettings();
   else if (setTab === 'account') renderAccountSettings();
+  else renderFileSettings();
+}
+
+
+/* --- aba Envio de arquivos: subcategorias Faixas | Imagens |
+   Videoclipes (pedido de Luigy em 30/12/2026). Cada subcategoria
+   desenha dentro de #file-body, para a barra de subcategorias
+   continuar visível quando a lista se redesenha (busca, upload). --- */
+const fileBody = () => $('#file-body') || $('#set-body');
+function renderFileSettings() {
+  const sub = (value, icon, label) => `
+      <button class="file-subtab ${fileTab === value ? 'on' : ''}" data-filetab="${value}" role="tab" aria-selected="${fileTab === value}">${icon} ${label}</button>`;
+  $('#set-body').innerHTML = `
+    <div class="file-subtabs" role="tablist" aria-label="Subcategorias de envio de arquivos">
+      ${sub('tracks', ICON.music, 'Faixas')}
+      ${sub('photos', ICON.image, 'Imagens')}
+      ${sub('videos', ICON.film, 'Videoclipes')}
+    </div>
+    <div id="file-body"></div>`;
+  if (fileTab === 'videos') renderVideoSettings();
+  else if (fileTab === 'photos') renderPhotoSettings();
   else renderTrackSettings();
 }
 
-/* --- aba Configurações --- */
-function renderGeneralSettings() {
+/* --- aba Interface (pedido de Luigy em 30/12/2026): onde ficam
+   as playlists, tudo do fundo — sincronia, capa desfocada,
+   movimento, bolhas, desfoques, gradiente e tamanho da
+   interface — e instalar como app. Botões/interruptores antes
+   dos sliders, como ele pediu na reorganização anterior. --- */
+function renderInterfaceSettings() {
   const opt = (value, title, desc) => `
     <button class="pos-option ${playlistPos === value ? 'on' : ''}" data-playlistpos="${value}" role="radio" aria-checked="${playlistPos === value}">
       <span class="pos-dot" aria-hidden="true"></span>
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
-  const transOpt = (value, title, desc) => `
-    <button class="pos-option ${transitionMode === value ? 'on' : ''}" data-transitionmode="${value}" role="radio" aria-checked="${transitionMode === value}">
-      <span class="pos-dot" aria-hidden="true"></span>
-      <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
-    </button>`;
-  /* ordem pedida por Luigy em 30/12/2026: primeiro todas as
-     opções de botões/interruptores (playlists, transição, bolhas),
-     depois as de aumentar/diminuir parâmetros (sliders de duração
-     e tamanho, sem os presets Menor/Padrão/Maior). A conta e o
-     instalar como app moram na aba Conta. */
+  const switchRow = (attr, label, on) => `
+    <p class="sync-row"><span class="sync-label">${label}</span><button class="switch ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${on}" aria-label="${label}"><span class="switch-knob"></span></button><span class="sync-state">${on ? 'ligado' : 'desligado'}</span></p>`;
   $('#set-body').innerHTML = `
     <h3 class="stats-title">Onde você prefere as playlists?</h3>
     <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
-    <h3 class="stats-title">Transição entre músicas</h3>
-    <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
-      ${transOpt('none', 'Sem transição', 'Corte seco de uma música para a outra, como era.')}
-      ${transOpt('fade-in', 'Fade in', 'A próxima música entra subindo o volume.')}
-      ${transOpt('fade-out', 'Fade out', 'A música atual sai baixando o volume antes da próxima.')}
-      ${transOpt('crossfade', 'Fade in + fade out (crossfade)', 'As duas se cruzam: a atual sai e a próxima entra ao mesmo tempo.')}
-    </div>
+    ${switchRow('data-syncbg', 'Música em sincronia em tempo real com o fundo', syncBg)}
+    ${switchRow('data-coverbg', 'Capa do álbum desfocada no fundo sem clipe', coverBg)}
+    ${switchRow('data-coverbgmotion', 'Animação em movimento da capa de fundo', coverBgMotion)}
     <h3 class="stats-title">Bolhas nas listagens</h3>
-    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos, comentários, remixes e versões em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos, comentários, remixes e versões em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
+    ${switchRow('data-bubblegroups', 'Agrupar snippets, demos, comentários, remixes e versões em bolhas', bubbleGroups)}
     ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
-    <h3 class="stats-title">Duração da transição</h3>
-    <div class="ui-scale-row">
-      <label for="transition-seconds" class="muted">Segundos</label>
-      <input type="range" id="transition-seconds" min="1" max="12" step="1" value="${transitionSeconds}" aria-label="Duração da transição em segundos" ${transitionMode === 'none' ? 'disabled' : ''}>
-      <span class="ui-scale-val" id="transition-seconds-val">${transitionSeconds}s</span>
-    </div>
+    <p class="blur-row"><label for="bg-cover-blur"><strong>Desfoque da capa de fundo</strong></label>
+    <input type="range" id="bg-cover-blur" min="0" max="100" step="1" value="${coverBgBlur}" aria-label="Intensidade do desfoque da capa do álbum de fundo">
+    <span class="muted" id="bg-cover-blur-val">${coverBgBlur}px</span></p>
+    <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
+    <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
+    <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
+    <p class="blur-row"><label for="bg-veil-opacity"><strong>Opacidade do gradiente preto</strong></label>
+    <input type="range" id="bg-veil-opacity" min="0" max="100" step="1" value="${bgVeilOpacity}" aria-label="Opacidade do gradiente preto sobre o vídeo de fundo">
+    <span class="muted" id="bg-veil-val">${bgVeilOpacity}%</span></p>
     <h3 class="stats-title">Tamanho da interface</h3>
     <div class="ui-scale-row">
       <button class="ui-scale-btn" id="ui-scale-minus" aria-label="Diminuir o tamanho da interface" ${uiScale <= UI_SCALE_MIN ? 'disabled' : ''}>−</button>
@@ -4690,7 +4710,9 @@ function renderGeneralSettings() {
       <button class="ui-scale-btn" id="ui-scale-plus" aria-label="Aumentar o tamanho da interface" ${uiScale >= UI_SCALE_MAX ? 'disabled' : ''}>+</button>
       <span class="ui-scale-val" id="ui-scale-val">${uiScale}%</span>
     </div>
+    ${installAppHTML()}
 `;
+  bindInstallButton();
   const setUiScale = v => {
     uiScale = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Math.round(v / 5) * 5));
     localStorage.setItem('soh-ui-scale', String(uiScale));
@@ -4700,22 +4722,23 @@ function renderGeneralSettings() {
     const minus = $('#ui-scale-minus'); if (minus) minus.disabled = uiScale <= UI_SCALE_MIN;
     const plus = $('#ui-scale-plus'); if (plus) plus.disabled = uiScale >= UI_SCALE_MAX;
   };
-  const transSlider = $('#transition-seconds');
-  if (transSlider) transSlider.oninput = e => {
-    transitionSeconds = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 4));
-    localStorage.setItem('soh-transition-seconds', String(transitionSeconds));
-    const val = $('#transition-seconds-val'); if (val) val.textContent = transitionSeconds + 's';
-  };
   const uiSlider = $('#ui-scale');
   if (uiSlider) uiSlider.oninput = e => setUiScale(parseInt(e.target.value, 10) || 100);
   const uiMinus = $('#ui-scale-minus'); if (uiMinus) uiMinus.onclick = () => setUiScale(uiScale - 5);
   const uiPlus = $('#ui-scale-plus'); if (uiPlus) uiPlus.onclick = () => setUiScale(uiScale + 5);
+  const blurInput = $('#bg-blur');
+  if (blurInput) blurInput.oninput = e => { bgBlur = parseInt(e.target.value, 10) || 0; localStorage.setItem('soh-bg-blur', String(bgBlur)); $('#bg-blur-val').textContent = bgBlur + 'px'; applyBgBlur(); };
+  const veilInput = $('#bg-veil-opacity');
+  if (veilInput) veilInput.oninput = e => { bgVeilOpacity = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-veil-opacity', String(bgVeilOpacity)); $('#bg-veil-val').textContent = bgVeilOpacity + '%'; applyBgVeil(); };
+  const coverBlurInput = $('#bg-cover-blur');
+  if (coverBlurInput) coverBlurInput.oninput = e => { coverBgBlur = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-cover-blur', String(coverBgBlur)); $('#bg-cover-blur-val').textContent = coverBgBlur + 'px'; applyCoverBgOptions(); };
 }
 
-/* --- aba Reprodutor: opções da tela cheia (pedido de Luigy em
-   30/12/2026, para não poluir a interface do reprodutor — lá
-   fica só o atalho para cá). Valem na hora, inclusive com o
-   reprodutor aberto atrás desta janela. --- */
+/* --- aba Reprodutor (pedido de Luigy em 30/12/2026): transição
+   entre músicas e duração, depois as opções da tela cheia —
+   para não poluir a interface do reprodutor, lá fica só o atalho
+   para cá. Valem na hora, inclusive com o reprodutor aberto
+   atrás desta janela. --- */
 function renderPlayerSettings() {
   const switchRow = (option, label, on) => `
     <p class="sync-row"><span class="sync-label">${label}</span><button class="switch ${on ? 'on' : ''}" data-player-switch="${option}" role="switch" aria-checked="${on}" aria-label="${label}"><span class="switch-knob"></span></button><span class="sync-state">${on ? 'ligado' : 'desligado'}</span></p>`;
@@ -4729,12 +4752,30 @@ function renderPlayerSettings() {
       <span class="pos-dot" aria-hidden="true"></span>
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
+  const transOpt = (value, title, desc) => `
+    <button class="pos-option ${transitionMode === value ? 'on' : ''}" data-transitionmode="${value}" role="radio" aria-checked="${transitionMode === value}">
+      <span class="pos-dot" aria-hidden="true"></span>
+      <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
+    </button>`;
   const discOpt = (value, title, desc) => `
     <button class="pos-option ${expandedDiscMode === value ? 'on' : ''}" data-player-disc="${value}" role="radio" aria-checked="${expandedDiscMode === value}">
       <span class="pos-dot" aria-hidden="true"></span>
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
   $('#set-body').innerHTML = `
+    <h3 class="stats-title">Transição entre músicas</h3>
+    <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
+      ${transOpt('none', 'Sem transição', 'Corte seco de uma música para a outra, como era.')}
+      ${transOpt('fade-in', 'Fade in', 'A próxima música entra subindo o volume.')}
+      ${transOpt('fade-out', 'Fade out', 'A música atual sai baixando o volume antes da próxima.')}
+      ${transOpt('crossfade', 'Fade in + fade out (crossfade)', 'As duas se cruzam: a atual sai e a próxima entra ao mesmo tempo.')}
+    </div>
+    <h3 class="stats-title">Duração da transição</h3>
+    <div class="ui-scale-row">
+      <label for="transition-seconds" class="muted">Segundos</label>
+      <input type="range" id="transition-seconds" min="1" max="12" step="1" value="${transitionSeconds}" aria-label="Duração da transição em segundos" ${transitionMode === 'none' ? 'disabled' : ''}>
+      <span class="ui-scale-val" id="transition-seconds-val">${transitionSeconds}s</span>
+    </div>
     <h3 class="stats-title">Letra</h3>
     ${switchRow('lyrics', 'Mostrar a letra sincronizada', expandedLyricsOn)}
     <h3 class="stats-title">Layout da letra</h3>
@@ -4763,10 +4804,16 @@ function renderPlayerSettings() {
       ${discOpt('cd', 'CD rodando', 'A capa vira um CD girando enquanto toca.')}
     </div>
 `;
+  const transSlider = $('#transition-seconds');
+  if (transSlider) transSlider.oninput = e => {
+    transitionSeconds = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 4));
+    localStorage.setItem('soh-transition-seconds', String(transitionSeconds));
+    const val = $('#transition-seconds-val'); if (val) val.textContent = transitionSeconds + 's';
+  };
 }
 
-/* instalar como app: mora na aba Conta (pedido de Luigy em
-   30/12/2026, saindo das Configurações) */
+/* instalar como app: mora na aba Interface (pedido de Luigy em
+   30/12/2026, saindo da aba Conta) */
 const installAppHTML = () => `
     <h3 class="stats-title">Instalar como app</h3>
     <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
@@ -4810,9 +4857,7 @@ function renderAccountSettings() {
           ? 'Projeto configurado neste aparelho. Envie o link de login para o seu e-mail e abra o link neste aparelho.'
           : 'Ainda não configurado neste aparelho.'))}</p>
     </div>
-    ${installAppHTML()}
 `;
-  bindInstallButton();
   const syncSaveBtn = $('#sync-save-config');
   if (syncSaveBtn) syncSaveBtn.onclick = () => {
     const url = ($('#sync-url').value || '').trim().replace(/\/+$/, '');
@@ -4857,10 +4902,10 @@ function renderAccountSettings() {
 }
 
 
-/* --- aba Faixas --- */
+/* --- Envio de arquivos > Faixas --- */
 function renderTrackSettings() {
   const types = [...new Set(tracks.map(t => t.type).filter(Boolean))].sort();
-  $('#set-body').innerHTML = `
+  fileBody().innerHTML = `
     ${bulkBoxHTML('tracks')}
     <p>${[['all','Todas'],['missing','Sem arquivo'],['have','Com arquivo']]
       .map(([v, l]) => `<button class="chip ${setFilter === v ? 'on' : ''}" data-filter="${v}">${l}</button>`).join('')}
@@ -4886,7 +4931,7 @@ function renderSettings() {
     </div>`).join('') + (list.length > 300 ? '<p class="muted">Mostrando 300 — refine a busca.</p>' : '');
 }
 
-/* --- aba Videoclipes --- */
+/* --- Envio de arquivos > Videoclipes --- */
 /* clipe upado de um item da lista (por videoKey, ou pelo trackId dos
    clipes upados em lote antes da lista existir) */
 function clipForVideo(v) {
@@ -4955,7 +5000,7 @@ function renderVideoSettings() {
         <div class="muted">${v.year} · ${esc(v.group)} · ${clip ? 'seu clipe, ligado à faixa' : isDefault ? 'clipe padrão do projeto, já acompanha a faixa' : 'sem clipe ainda'} · nome no lote: <code>${musicVideoSlug(v)}.mp4</code></div>
         ${v.sync && v.sync.segments ? `<div class="muted">Sincronia por <strong>trechos com cortes</strong>: ${v.sync.segments.length} trechos mapeados da faixa para o curta (clipe ${v.sync.clip} · faixa ${v.sync.track})</div>`
         : v.sync ? `<div class="muted">Deslocamento fixo da sincronia: <strong>${v.sync.offset}s</strong> (clipe ${v.sync.clip} · faixa ${v.sync.track})</div>` : ''}
-        ${clip && !syncBg ? '<div class="muted">Sincronia desligada no interruptor acima — o fundo fica na rotação.</div>' : ''}
+        ${clip && !syncBg ? '<div class="muted">Sincronia desligada (aba Interface) — o fundo fica na rotação.</div>' : ''}
         ${clip && syncBg && currentId === v.trackId && audio.src ? `<div class="muted">${bgMode === 'sync' && bgSyncClipId === clip.id
           ? `Sincronia ativa agora: música em ${fmt(audio.currentTime)} · clipe em ${fmt(bgVideo.currentTime)} · alvo ${fmt(clipTimeForTrack(v, audio.currentTime, bgVideo.duration))}`
           : 'Esta faixa está tocando, mas a sincronia não ligou para este clipe.'}</div>` : ''}
@@ -4966,19 +5011,7 @@ function renderVideoSettings() {
       </span>
     </div>`;
   };
-  $('#set-body').innerHTML = `
-    <p class="sync-row"><span class="sync-label">Música em sincronia em tempo real com o fundo</span><button class="switch ${syncBg ? 'on' : ''}" data-syncbg role="switch" aria-checked="${syncBg}" aria-label="Música em sincronia em tempo real com o fundo"><span class="switch-knob"></span></button><span class="sync-state">${syncBg ? 'ligado' : 'desligado'}</span></p>
-    <p class="sync-row"><span class="sync-label">Capa do álbum desfocada no fundo sem clipe</span><button class="switch ${coverBg ? 'on' : ''}" data-coverbg role="switch" aria-checked="${coverBg}" aria-label="Capa do álbum desfocada no fundo sem clipe"><span class="switch-knob"></span></button><span class="sync-state">${coverBg ? 'ligado' : 'desligado'}</span></p>
-    <p class="sync-row"><span class="sync-label">Animação em movimento da capa de fundo</span><button class="switch ${coverBgMotion ? 'on' : ''}" data-coverbgmotion role="switch" aria-checked="${coverBgMotion}" aria-label="Animação em movimento da capa de fundo"><span class="switch-knob"></span></button><span class="sync-state">${coverBgMotion ? 'ligado' : 'desligado'}</span></p>
-    <p class="blur-row"><label for="bg-cover-blur"><strong>Desfoque da capa de fundo</strong></label>
-    <input type="range" id="bg-cover-blur" min="0" max="100" step="1" value="${coverBgBlur}" aria-label="Intensidade do desfoque da capa do álbum de fundo">
-    <span class="muted" id="bg-cover-blur-val">${coverBgBlur}px</span></p>
-    <p class="blur-row"><label for="bg-blur"><strong>Desfoque do fundo</strong></label>
-    <input type="range" id="bg-blur" min="0" max="40" step="1" value="${bgBlur}" aria-label="Intensidade do desfoque do vídeo de fundo">
-    <span class="muted" id="bg-blur-val">${bgBlur}px</span></p>
-    <p class="blur-row"><label for="bg-veil-opacity"><strong>Opacidade do gradiente preto</strong></label>
-    <input type="range" id="bg-veil-opacity" min="0" max="100" step="1" value="${bgVeilOpacity}" aria-label="Opacidade do gradiente preto sobre o vídeo de fundo">
-    <span class="muted" id="bg-veil-val">${bgVeilOpacity}%</span></p>
+  fileBody().innerHTML = `
     ${bulkBoxHTML('videos')}
     <p>${[['all', `Todos (${MUSIC_VIDEOS.length})`], ['have', `Com clipe (${withClip.length})`], ['missing', `Sem clipe (${MUSIC_VIDEOS.length - withClip.length})`]]
       .map(([v, l]) => `<button class="chip ${videoFilter === v ? 'on' : ''}" data-videofilter="${v}">${l}</button>`).join('')}
@@ -5001,12 +5034,6 @@ function renderVideoSettings() {
       <button class="btn ghost" data-removeclip="${esc(c.id)}">Remover</button>
     </div>`).join('')}
     ${extras.length ? '' : '<p class="muted">Nenhum clipe extra de rotação — os da lista acima também entram na rotação quando a sincronia está desligada.</p>'}`;
-  const blurInput = $('#bg-blur');
-  if (blurInput) blurInput.oninput = e => { bgBlur = parseInt(e.target.value, 10) || 0; localStorage.setItem('soh-bg-blur', String(bgBlur)); $('#bg-blur-val').textContent = bgBlur + 'px'; applyBgBlur(); document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`); };
-  const veilInput = $('#bg-veil-opacity');
-  if (veilInput) veilInput.oninput = e => { bgVeilOpacity = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-veil-opacity', String(bgVeilOpacity)); $('#bg-veil-val').textContent = bgVeilOpacity + '%'; applyBgVeil(); };
-  const coverBlurInput = $('#bg-cover-blur');
-  if (coverBlurInput) coverBlurInput.oninput = e => { coverBgBlur = Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)); localStorage.setItem('soh-bg-cover-blur', String(coverBgBlur)); $('#bg-cover-blur-val').textContent = coverBgBlur + 'px'; applyCoverBgOptions(); };
   document.querySelectorAll('.video-thumb').forEach(v => v.style.filter = `blur(${Math.round(bgBlur / 3)}px)`);
   document.querySelectorAll('[data-bgpreview]').forEach(async v => {
     const blob = await idb('get', bgBlobKey(v.dataset.bgpreview)).catch(() => null);
@@ -5016,7 +5043,7 @@ function renderVideoSettings() {
   if (search) search.oninput = e => { videoQuery = e.target.value; const pos = e.target.selectionStart; renderVideoSettings(); const el = $('#video-search'); el.focus(); el.setSelectionRange(pos, pos); };
 }
 
-/* --- aba Fotos --- */
+/* --- Envio de arquivos > Imagens --- */
 function photoItems() {
   const editions = Object.entries(EDITIONS).flatMap(([base, list]) => list.filter(v => v !== base));
   return [
@@ -5283,7 +5310,7 @@ async function bulkVideos(files) {
 
 function renderPhotoSettings() {
   const cats = photoItems();
-  $('#set-body').innerHTML = `
+  fileBody().innerHTML = `
     ${bulkBoxHTML('photos')}
     <p><button class="chip ${photoCat === 'all' ? 'on' : ''}" data-photocat="all">Todas</button>${cats.map(c =>
       `<button class="chip ${photoCat === c.cat ? 'on' : ''}" data-photocat="${c.cat}">${c.label} (${c.items.length})</button>`).join('')}
@@ -5468,11 +5495,13 @@ document.addEventListener('click', async e => {
   }
   const settab = e.target.closest('[data-settab]');
   if (settab) { setTab = settab.dataset.settab; renderSettingsTab(); return; }
+  const filetab = e.target.closest('[data-filetab]');
+  if (filetab) { fileTab = filetab.dataset.filetab; renderFileSettings(); return; }
   const posBtn = e.target.closest('[data-playlistpos]');
   if (posBtn) {
     playlistPos = posBtn.dataset.playlistpos === 'home' ? 'home' : 'topbar';
     localStorage.setItem('soh-playlist-pos', playlistPos);
-    applyPlaylistPos(); renderGeneralSettings();
+    applyPlaylistPos(); renderInterfaceSettings();
     if (document.body.classList.contains('on-home')) home();
     return;
   }
@@ -5483,7 +5512,7 @@ document.addEventListener('click', async e => {
     const scroll = main ? main.scrollTop : 0;
     if (currentViewRefresh) currentViewRefresh();
     if (main) main.scrollTop = scroll;
-    renderGeneralSettings();
+    renderInterfaceSettings();
     return;
   }
   if (e.target.closest('[data-bubblereset]')) {
@@ -5493,7 +5522,7 @@ document.addEventListener('click', async e => {
     const scroll = main ? main.scrollTop : 0;
     if (currentViewRefresh) currentViewRefresh();
     if (main) main.scrollTop = scroll;
-    renderGeneralSettings();
+    renderInterfaceSettings();
     return;
   }
   const transBtn = e.target.closest('[data-transitionmode]');
@@ -5502,7 +5531,7 @@ document.addEventListener('click', async e => {
       ? transBtn.dataset.transitionmode : 'none';
     localStorage.setItem('soh-transition-mode', transitionMode);
     if (transitionMode === 'none') resetTransitionFades();
-    renderGeneralSettings();
+    renderPlayerSettings();
     return;
   }
   const playerSwitch = e.target.closest('[data-player-switch]');
@@ -5550,19 +5579,19 @@ document.addEventListener('click', async e => {
     syncBg = !syncBg;
     localStorage.setItem('soh-bg-sync', syncBg ? '1' : '0');
     if (syncBg) updateBgSync(true); else applyBgVideo(bgIndex);
-    renderVideoSettings(); return;
+    renderInterfaceSettings(); return;
   }
   if (e.target.closest('[data-coverbg]')) {
     coverBg = !coverBg;
     localStorage.setItem('soh-bg-cover', coverBg ? '1' : '0');
     updateCoverBg(true);
-    renderVideoSettings(); return;
+    renderInterfaceSettings(); return;
   }
   if (e.target.closest('[data-coverbgmotion]')) {
     coverBgMotion = !coverBgMotion;
     localStorage.setItem('soh-bg-cover-motion', coverBgMotion ? '1' : '0');
     applyCoverBgOptions();
-    renderVideoSettings(); return;
+    renderInterfaceSettings(); return;
   }
   const videoFilterBtn = e.target.closest('[data-videofilter]');
   if (videoFilterBtn) { videoFilter = videoFilterBtn.dataset.videofilter; renderVideoSettings(); return; }

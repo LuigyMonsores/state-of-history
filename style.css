@@ -184,12 +184,19 @@ body.recents-hidden main{margin-left:calc(8px * var(--ui-scale,1))}
 .row .card .cover,.albums-grid .card .cover{width:calc(152px * var(--ui-scale,1))!important;height:calc(152px * var(--ui-scale,1))!important;min-width:calc(152px * var(--ui-scale,1))!important;max-width:calc(152px * var(--ui-scale,1))!important;min-height:calc(152px * var(--ui-scale,1))!important;max-height:calc(152px * var(--ui-scale,1))!important;aspect-ratio:1/1!important;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important;padding:0!important}
 @media(max-width:760px){.row .card,.albums-grid .card{flex-basis:calc(144px * var(--ui-scale,1))!important;width:calc(144px * var(--ui-scale,1))!important;min-width:calc(144px * var(--ui-scale,1))!important;max-width:calc(144px * var(--ui-scale,1))!important}.row .card .cover-wrap,.albums-grid .card .cover-wrap,.row .card .cover,.albums-grid .card .cover{width:calc(120px * var(--ui-scale,1))!important;height:calc(120px * var(--ui-scale,1))!important;min-width:calc(120px * var(--ui-scale,1))!important;max-width:calc(120px * var(--ui-scale,1))!important;min-height:calc(120px * var(--ui-scale,1))!important;max-height:calc(120px * var(--ui-scale,1))!important}}
 
-/* configurações em três abas: Faixas | Videoclipes | Fotos */
+/* configurações: Envio de arquivos | Interface | Reprodutor | Conta */
 .sheet.settings-sheet{max-width:calc(1040px * var(--ui-scale,1))}
 .set-tabs{display:flex;gap:calc(8px * var(--ui-scale,1));flex-wrap:wrap;margin:calc(16px * var(--ui-scale,1)) 0 calc(14px * var(--ui-scale,1));border-bottom:calc(1px * var(--ui-scale,1)) solid #2a2a3a;padding-bottom:calc(12px * var(--ui-scale,1))}
 .set-tab{border:calc(1px * var(--ui-scale,1)) solid #3a3a52;border-radius:calc(999px * var(--ui-scale,1));padding:calc(10px * var(--ui-scale,1)) calc(20px * var(--ui-scale,1));font-weight:700;font-size:calc(16px * var(--ui-scale,1));transition:background .15s,color .15s,transform .15s}
 .set-tab:hover{transform:translateY(calc(-1px * var(--ui-scale,1)))}
 .set-tab.on{background:#fff;color:#000;border-color:#fff}
+/* subcategorias de Envio de arquivos: barra retangular com
+   sublinhado, distinta das pílulas das abas principais */
+.file-subtabs{display:flex;flex-wrap:wrap;gap:calc(2px * var(--ui-scale,1));margin:calc(2px * var(--ui-scale,1)) 0 calc(16px * var(--ui-scale,1));border-bottom:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.16)}
+.file-subtab{display:inline-flex;align-items:center;gap:calc(8px * var(--ui-scale,1));border-radius:calc(6px * var(--ui-scale,1)) calc(6px * var(--ui-scale,1)) 0 0;padding:calc(9px * var(--ui-scale,1)) calc(16px * var(--ui-scale,1));background:transparent;color:#a7a7b8;font-size:calc(15px * var(--ui-scale,1));font-weight:700;box-shadow:inset 0 calc(-3px * var(--ui-scale,1)) 0 transparent;transition:background .15s,color .15s,box-shadow .15s}
+.file-subtab:hover{background:rgba(255,255,255,.07);color:#fff;opacity:1}
+.file-subtab.on{background:rgba(255,255,255,.1);color:#fff;box-shadow:inset 0 calc(-3px * var(--ui-scale,1)) 0 #e30613}
+.file-subtab:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(-2px * var(--ui-scale,1))}
 .photo-row{display:grid;grid-template-columns:calc(64px * var(--ui-scale,1)) 1fr auto auto;gap:calc(14px * var(--ui-scale,1));align-items:center;padding:calc(10px * var(--ui-scale,1)) 0;border-bottom:calc(1px * var(--ui-scale,1)) solid #232333}
 .photo-row .cover.photo-thumb{width:calc(64px * var(--ui-scale,1));height:calc(64px * var(--ui-scale,1));flex:0 0 calc(64px * var(--ui-scale,1));padding:calc(4px * var(--ui-scale,1));font-size:calc(10px * var(--ui-scale,1));background-size:cover!important}
 .video-row{display:grid;grid-template-columns:calc(160px * var(--ui-scale,1)) 1fr auto;gap:calc(16px * var(--ui-scale,1));align-items:center;padding:calc(12px * var(--ui-scale,1)) 0;border-bottom:calc(1px * var(--ui-scale,1)) solid #232333}
