@@ -3419,9 +3419,90 @@ $('#volume').oninput = e => {
    ao fechar, então nada é duplicado. Tenta o fullscreen do
    navegador; se ele recusar, a tela cobre a janela do mesmo
    jeito. Fecha no ×, no botão de recolher, no Esc ou saindo do
-   fullscreen. */
+   fullscreen.
+   Dentro da própria tela cheia ficam os botões das opções
+   (pedido de Luigy em 30/12/2026): ocultar/mostrar a letra,
+   ligar/desligar o spectrum e transformar a capa num vinil ou
+   num CD rodando — a imagem do disco é a capa da música
+   tocando, girando enquanto toca e parando na pausa. Vinil e
+   CD são excludentes; clicar no que está ligado volta à capa
+   quadrada. As escolhas ficam guardadas só neste navegador. */
 const EXPAND_ICON = svgIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>', 17);
 const COLLAPSE_ICON = svgIcon('<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>', 17);
+/* opções da tela cheia: letra e spectrum ligados por padrão,
+   disco desligado (capa quadrada) até a pessoa escolher */
+let expandedLyricsOn = localStorage.getItem('soh-expanded-lyrics') !== '0';
+let expandedSpectrumOn = localStorage.getItem('soh-expanded-spectrum') !== '0';
+let expandedDiscMode = ['vinyl', 'cd'].includes(localStorage.getItem('soh-expanded-disc'))
+  ? localStorage.getItem('soh-expanded-disc') : 'off';
+const EXPANDED_OPTION_ICONS = {
+  lyrics: svgIcon('<path d="M4 6h16"/><path d="M4 11h16"/><path d="M4 16h10"/>', 15),
+  spectrum: svgIcon('<path d="M4 20v-6"/><path d="M9 20V8"/><path d="M14 20v-9"/><path d="M19 20V5"/>', 15),
+  vinyl: svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>', 15),
+  cd: svgIcon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1"/>', 15),
+};
+const expandedOptionsHTML = () => `
+    <div class="expanded-options" role="group" aria-label="Opções da tela cheia">
+      <button type="button" class="expanded-option" data-expanded-option="lyrics" aria-pressed="${expandedLyricsOn}" title="${expandedLyricsOn ? 'Ocultar a letra' : 'Mostrar a letra'}">${EXPANDED_OPTION_ICONS.lyrics}<span>Letra</span></button>
+      <button type="button" class="expanded-option" data-expanded-option="spectrum" aria-pressed="${expandedSpectrumOn}" title="${expandedSpectrumOn ? 'Desligar o spectrum' : 'Ligar o spectrum'}">${EXPANDED_OPTION_ICONS.spectrum}<span>Spectrum</span></button>
+      <button type="button" class="expanded-option" data-expanded-option="vinyl" aria-pressed="${expandedDiscMode === 'vinyl'}" title="Vinil rodando com a capa da música">${EXPANDED_OPTION_ICONS.vinyl}<span>Vinil</span></button>
+      <button type="button" class="expanded-option" data-expanded-option="cd" aria-pressed="${expandedDiscMode === 'cd'}" title="CD rodando com a capa da música">${EXPANDED_OPTION_ICONS.cd}<span>CD</span></button>
+    </div>`;
+/* disco gira só enquanto a música toca; pausou, parou */
+function syncExpandedDiscSpin() {
+  const overlay = document.querySelector('#expanded-player');
+  if (!overlay) return;
+  const playing = [audio, reserveAudio].some(el => !el.paused && !el.ended && el.src);
+  overlay.classList.toggle('disc-paused', !playing);
+}
+function applyExpandedOptions() {
+  const overlay = document.querySelector('#expanded-player');
+  if (!overlay) return;
+  overlay.classList.toggle('hide-lyrics', !expandedLyricsOn);
+  overlay.classList.toggle('hide-spectrum', !expandedSpectrumOn);
+  overlay.classList.toggle('disc-vinyl', expandedDiscMode === 'vinyl');
+  overlay.classList.toggle('disc-cd', expandedDiscMode === 'cd');
+  const lyrics = overlay.querySelector('.chrono-lyrics');
+  if (lyrics) lyrics.hidden = !expandedLyricsOn;
+  const canvas = overlay.querySelector('.chrono-spectrum');
+  if (canvas) canvas.hidden = !expandedSpectrumOn;
+  overlay.querySelectorAll('[data-expanded-option]').forEach(btn => {
+    const on = btn.dataset.expandedOption === 'lyrics' ? expandedLyricsOn
+      : btn.dataset.expandedOption === 'spectrum' ? expandedSpectrumOn
+      : expandedDiscMode === btn.dataset.expandedOption;
+    btn.classList.toggle('on', on);
+    btn.setAttribute('aria-pressed', String(on));
+    if (btn.dataset.expandedOption === 'lyrics')
+      btn.title = on ? 'Ocultar a letra' : 'Mostrar a letra';
+    if (btn.dataset.expandedOption === 'spectrum')
+      btn.title = on ? 'Desligar o spectrum' : 'Ligar o spectrum';
+  });
+  syncExpandedDiscSpin();
+}
+function toggleExpandedOption(option) {
+  if (option === 'lyrics') {
+    expandedLyricsOn = !expandedLyricsOn;
+    localStorage.setItem('soh-expanded-lyrics', expandedLyricsOn ? '1' : '0');
+    applyExpandedOptions();
+    /* reapareceu: centra de novo na linha do momento */
+    if (expandedLyricsOn) updateChronoLyricsPosition(true);
+  } else if (option === 'spectrum') {
+    expandedSpectrumOn = !expandedSpectrumOn;
+    localStorage.setItem('soh-expanded-spectrum', expandedSpectrumOn ? '1' : '0');
+    applyExpandedOptions();
+    if (expandedSpectrumOn) startChronoSpectrum();
+    else stopChronoSpectrum();
+  } else if (option === 'vinyl' || option === 'cd') {
+    expandedDiscMode = expandedDiscMode === option ? 'off' : option;
+    localStorage.setItem('soh-expanded-disc', expandedDiscMode);
+    applyExpandedOptions();
+  }
+}
+for (const el of [audio, reserveAudio]) {
+  el.addEventListener('play', syncExpandedDiscSpin);
+  el.addEventListener('pause', syncExpandedDiscSpin);
+  el.addEventListener('ended', syncExpandedDiscSpin);
+}
 function paintExpandButton() {
   const btn = $('#expand-player');
   if (!btn) return;
@@ -3444,6 +3525,7 @@ function openExpandedPlayer() {
   overlay.setAttribute('aria-label', `Tocando agora: ${track.title}`);
   overlay.innerHTML = `
     <button class="expanded-close" type="button" aria-label="Fechar" title="Fechar">✕</button>
+    ${expandedOptionsHTML()}
     <section class="chrono-hero expanded-stage">
       <canvas class="chrono-spectrum" aria-hidden="true"></canvas>
       <div class="chrono-hero-cover">${coverHTML(coverName, '', coverCat)}</div>
@@ -3457,8 +3539,12 @@ function openExpandedPlayer() {
   overlay.appendChild($('#player'));
   paintExpandButton();
   overlay.querySelector('.expanded-close').onclick = () => closeExpandedPlayer();
+  overlay.querySelectorAll('[data-expanded-option]').forEach(btn => {
+    btn.onclick = () => toggleExpandedOption(btn.dataset.expandedOption);
+  });
   hydrateCovers(overlay);
-  startChronoSpectrum();
+  applyExpandedOptions();
+  if (expandedSpectrumOn) startChronoSpectrum();
   bindChronoLyrics();
   syncChronoLyrics(track, audio.currentTime || 0);
   overlay.querySelector('.expanded-close').focus({ preventScroll: true });
@@ -4148,19 +4234,16 @@ function renderGeneralSettings() {
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
   /* ordem pedida por Luigy em 30/12/2026: primeiro todas as
-     opções de botões/interruptores (playlists, bolhas, transição,
-     instalar), depois as de aumentar/diminuir parâmetros
-     (sliders de duração e tamanho, sem os presets
-     Menor/Padrão/Maior). A conta mora na aba própria dela. */
+     opções de botões/interruptores (playlists, transição, bolhas),
+     depois as de aumentar/diminuir parâmetros (sliders de duração
+     e tamanho, sem os presets Menor/Padrão/Maior). A conta e o
+     instalar como app moram na aba Conta. */
   $('#set-body').innerHTML = `
     <h3 class="stats-title">Onde você prefere as playlists?</h3>
     <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
       ${opt('home', 'Na tela inicial', 'Seção “Suas playlists” na tela inicial, embaixo dos álbuns.')}
     </div>
-    <h3 class="stats-title">Bolhas nas listagens</h3>
-    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos, comentários, remixes e versões em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos, comentários, remixes e versões em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
-    ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
     <h3 class="stats-title">Transição entre músicas</h3>
     <div class="pos-options" role="radiogroup" aria-label="Transição entre músicas">
       ${transOpt('none', 'Sem transição', 'Corte seco de uma música para a outra, como era.')}
@@ -4168,10 +4251,9 @@ function renderGeneralSettings() {
       ${transOpt('fade-out', 'Fade out', 'A música atual sai baixando o volume antes da próxima.')}
       ${transOpt('crossfade', 'Fade in + fade out (crossfade)', 'As duas se cruzam: a atual sai e a próxima entra ao mesmo tempo.')}
     </div>
-    <h3 class="stats-title">Instalar como app</h3>
-    <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
-    <p class="muted" id="install-done" ${isStandaloneApp() ? '' : 'hidden'}>Você já está usando o aplicativo instalado.</p>
-    <p class="muted" id="install-hint" ${deferredInstallPrompt || isStandaloneApp() ? 'hidden' : ''}>Se o botão não aparecer: no <strong>Android (Chrome)</strong>, menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”. No <strong>Windows (Chrome/Edge)</strong>, ícone de instalar na barra de endereço ou menu → “Instalar State of HIStory”. No <strong>iPhone (Safari)</strong>, Compartilhar → “Adicionar à Tela de Início”.</p>
+    <h3 class="stats-title">Bolhas nas listagens</h3>
+    <p class="sync-row"><span class="sync-label">Agrupar snippets, demos, comentários, remixes e versões em bolhas</span><button class="switch ${bubbleGroups ? 'on' : ''}" data-bubblegroups role="switch" aria-checked="${bubbleGroups}" aria-label="Agrupar snippets, demos, comentários, remixes e versões em bolhas"><span class="switch-knob"></span></button><span class="sync-state">${bubbleGroups ? 'ligado' : 'desligado'}</span></p>
+    ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
     <h3 class="stats-title">Duração da transição</h3>
     <div class="ui-scale-row">
       <label for="transition-seconds" class="muted">Segundos</label>
@@ -4205,6 +4287,16 @@ function renderGeneralSettings() {
   if (uiSlider) uiSlider.oninput = e => setUiScale(parseInt(e.target.value, 10) || 100);
   const uiMinus = $('#ui-scale-minus'); if (uiMinus) uiMinus.onclick = () => setUiScale(uiScale - 5);
   const uiPlus = $('#ui-scale-plus'); if (uiPlus) uiPlus.onclick = () => setUiScale(uiScale + 5);
+}
+
+/* instalar como app: mora na aba Conta (pedido de Luigy em
+   30/12/2026, saindo das Configurações) */
+const installAppHTML = () => `
+    <h3 class="stats-title">Instalar como app</h3>
+    <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
+    <p class="muted" id="install-done" ${isStandaloneApp() ? '' : 'hidden'}>Você já está usando o aplicativo instalado.</p>
+    <p class="muted" id="install-hint" ${deferredInstallPrompt || isStandaloneApp() ? 'hidden' : ''}>Se o botão não aparecer: no <strong>Android (Chrome)</strong>, menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”. No <strong>Windows (Chrome/Edge)</strong>, ícone de instalar na barra de endereço ou menu → “Instalar State of HIStory”. No <strong>iPhone (Safari)</strong>, Compartilhar → “Adicionar à Tela de Início”.</p>`;
+function bindInstallButton() {
   const installBtn = $('#install-app');
   if (installBtn) installBtn.onclick = async () => {
     if (!deferredInstallPrompt) return;
@@ -4242,7 +4334,9 @@ function renderAccountSettings() {
           ? 'Projeto configurado neste aparelho. Envie o link de login para o seu e-mail e abra o link neste aparelho.'
           : 'Ainda não configurado neste aparelho.'))}</p>
     </div>
+    ${installAppHTML()}
 `;
+  bindInstallButton();
   const syncSaveBtn = $('#sync-save-config');
   if (syncSaveBtn) syncSaveBtn.onclick = () => {
     const url = ($('#sync-url').value || '').trim().replace(/\/+$/, '');
