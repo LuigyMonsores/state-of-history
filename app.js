@@ -94,6 +94,13 @@ let playlistPos = localStorage.getItem('soh-playlist-pos') === 'home' ? 'home' :
    navegador. currentViewRefresh redesenha a tela atrás das
    configurações para a troca valer na hora. */
 let bubbleGroups = localStorage.getItem('soh-bubble-groups') !== '0';
+/* audio spectrum na interface principal (engrenagem, aba
+   Interface, pedido de Luigy em 30/12/2026): barras na parte de
+   baixo da janela do conteúdo, na cor da capa, reagindo à música
+   tocando — o mesmo spectrum da cronológica e da tela cheia, mas
+   na interface de todo dia. Desligado por padrão (é opção nova);
+   guardado só neste navegador. */
+let interfaceSpectrumOn = localStorage.getItem('soh-interface-spectrum') === '1';
 /* bolhas ativáveis (pedido de Luigy em 29/12/2026): cada bolha
    #1, #2… pode ser ligada/desligada clicando nela. Ligada é o
    padrão; desligada fica vazia/tracejada e é pulada ao reproduzir
@@ -2605,54 +2612,95 @@ function ensureChronoSpecGraph() {
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
     ctx.onstatechange = () => {
-      if (ctx.state !== 'running' && stageViewActive()) unlock();
+      if (ctx.state !== 'running' && (stageViewActive() || interfaceSpectrumOn)) unlock();
     };
     ctx.resume().catch(() => {});
     return analyser;
   } catch { return null; }
 }
 let chronoSpecRetry = 0;
-function stopChronoSpectrum() {
+/* alvos do spectrum: o palco (cronológica ou tela cheia) e, se o
+   interruptor da aba Interface estiver ligado, o canvas da
+   interface principal. Um laço só desenha todos, com o mesmo
+   analisador e a mesma cor da capa; cada canvas guarda suas
+   barras/níveis/picos. Na tela cheia o canvas da interface fica
+   atrás do palco, então não desenha à toa — ao recolher, o
+   refresh o traz de volta. */
+const chronoSpecStates = new WeakMap(); /* canvas -> { bars, levels, peaks } */
+function spectrumCanvases() {
+  const list = [];
+  if (stageViewActive()) {
+    const stage = stageRoot().querySelector('.chrono-spectrum');
+    /* tela cheia com spectrum desligado: o palco não desenha
+       (o fade de saída é segurado pelo timer de quem desligou,
+       que só chama o refresh depois que ele some) */
+    if (stage && !(expandedPlayerOpen && !expandedSpectrumOn))
+      list.push(stage);
+  }
+  if (interfaceSpectrumOn && !expandedPlayerOpen && !expandedPlayerClosing) {
+    const canvas = document.querySelector('#interface-spectrum');
+    if (canvas) list.push(canvas);
+  }
+  return list;
+}
+function cancelChronoSpectrumLoop() {
   if (chronoSpecRAF) cancelAnimationFrame(chronoSpecRAF);
   chronoSpecRAF = 0;
   if (chronoSpecRetry) clearTimeout(chronoSpecRetry);
   chronoSpecRetry = 0;
 }
+/* "parar" virou refresh: quem chama quer dizer "o palco saiu de
+   cena" — se o spectrum da interface estiver ligado, ele continua
+   desenhando; sem nenhum alvo, o laço para de verdade. */
+function stopChronoSpectrum() { startChronoSpectrum(); }
+function applyInterfaceSpectrum() {
+  document.body.classList.toggle('interface-spectrum-on', interfaceSpectrumOn);
+  if (interfaceSpectrumOn && typeof currentId !== 'undefined' && currentId) {
+    const track = byId(currentId);
+    if (track) updateChronoSpectrumColor(track);
+  }
+  startChronoSpectrum();
+}
 function startChronoSpectrum() {
-  stopChronoSpectrum();
+  cancelChronoSpectrumLoop();
   /* sem trava de prefers-reduced-motion aqui: o spectrum é função
      que a pessoa pediu e ligou no botão; com as animações do
      sistema desligadas ele simplesmente nunca aparecia */
-  const canvas = stageRoot().querySelector('.chrono-spectrum');
-  if (!canvas) {
+  if (!spectrumCanvases().length) {
     /* palco ainda montando (ex.: entrando no fullscreen): tenta de
        novo em vez de desistir com o botão ligado */
-    if (stageViewActive())
+    const expectingStage = (chronoViewActive
+        && !document.querySelector('#expanded-player'))
+      || ((expandedPlayerOpen || expandedPlayerClosing) && expandedSpectrumOn);
+    if (expectingStage)
       chronoSpecRetry = setTimeout(() => {
         chronoSpecRetry = 0;
-        if (stageViewActive()) startChronoSpectrum();
+        startChronoSpectrum();
       }, 400);
     return;
   }
   const analyser = ensureChronoSpecGraph();
   if (!analyser) return;
-  const g = canvas.getContext('2d');
-  if (!g) return;
   const data = new Uint8Array(analyser.frequencyBinCount);
   const sampleRate = chronoSpecGraph.ctx.sampleRate || 44100;
   const binHz = sampleRate / 2 / data.length;
-  let bars = [];   /* { lo, hi } bins de cada barra, escala log */
-  let levels = []; /* altura suavizada 0..1 de cada barra */
-  let peaks = [];  /* tampinha de pico 0..1 de cada barra */
-  const resize = () => {
+  const stateFor = canvas => {
+    let state = chronoSpecStates.get(canvas);
+    if (!state) {
+      state = { bars: [], levels: [], peaks: [] };
+      chronoSpecStates.set(canvas, state);
+    }
+    return state;
+  };
+  const resize = (canvas, state) => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = Math.max(2, Math.round(canvas.clientWidth * dpr));
     const h = Math.max(2, Math.round(canvas.clientHeight * dpr));
-    if (canvas.width === w && canvas.height === h && bars.length) return;
+    if (canvas.width === w && canvas.height === h && state.bars.length) return;
     canvas.width = w; canvas.height = h;
     /* ~uma barra a cada 18px CSS, entre 28 e 96 barras */
     const count = Math.max(28, Math.min(96, Math.round(canvas.clientWidth / 18)));
-    bars = Array.from({ length: count }, (_, i) => {
+    state.bars = Array.from({ length: count }, (_, i) => {
       const f0 = 30 * Math.pow(16000 / 30, i / count);
       const f1 = 30 * Math.pow(16000 / 30, (i + 1) / count);
       return {
@@ -2660,41 +2708,20 @@ function startChronoSpectrum() {
         hi: Math.min(data.length - 1, Math.max(Math.floor(f0 / binHz) + 1, Math.round(f1 / binHz))),
       };
     });
-    levels = bars.map((_, i) => levels[i] || 0);
-    peaks = bars.map((_, i) => peaks[i] || 0);
+    state.levels = state.bars.map((_, i) => state.levels[i] || 0);
+    state.peaks = state.bars.map((_, i) => state.peaks[i] || 0);
   };
   let lastResumeTry = 0;
-  const draw = () => {
-    if (!stageViewActive()) { chronoSpecRAF = 0; return; }
-    if (!canvas.isConnected) {
-      /* o palco trocou de canvas (expandiu/recolheu/fullscreen):
-         recomeça mirando o canvas visível em vez de morrer */
-      chronoSpecRAF = 0;
-      startChronoSpectrum();
-      return;
-    }
-    chronoSpecRAF = requestAnimationFrame(draw);
-    if (document.hidden) return;
-    /* contexto suspenso = analisador zerado = nenhuma barra:
-       tenta destravar de tempos em tempos enquanto o palco está
-       aberto (o gesto da pessoa também destrava, no ensure) */
-    const specCtx = chronoSpecGraph && chronoSpecGraph.ctx;
-    if (specCtx && specCtx.state !== 'running'
-      && performance.now() - lastResumeTry > 1000) {
-      lastResumeTry = performance.now();
-      specCtx.resume().catch(() => {});
-    }
-    resize();
-    const playing = [audio, reserveAudio].some(el => !el.paused && !el.ended && el.src);
-    if (playing) analyser.getByteFrequencyData(data);
+  const drawCanvas = (canvas, playing) => {
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    const state = stateFor(canvas);
+    resize(canvas, state);
+    const { bars, levels, peaks } = state;
     const { width: w, height: h } = canvas;
     g.clearRect(0, 0, w, h);
     const slot = w / bars.length;
     const barW = Math.max(2, slot * 0.62);
-    /* cor da capa atual, chegando suave na troca de faixa */
-    for (const channel of ['r', 'g', 'b'])
-      chronoSpecColor[channel] +=
-        (chronoSpecColorTarget[channel] - chronoSpecColor[channel]) * 0.06;
     const base = chronoSpecColor;
     const grad = g.createLinearGradient(0, h, 0, 0);
     grad.addColorStop(0, chronoSpecRgba(chronoSpecShade(base, 0.45), 0.85));
@@ -2740,7 +2767,31 @@ function startChronoSpectrum() {
       g.restore();
     });
   };
-  resize();
+  const draw = () => {
+    /* alvos recalculados a cada quadro: expandir, recolher, sair
+       da cronológica ou desligar o interruptor trocam os canvas
+       sem o laço morrer nem desenhar em canvas removido */
+    const canvases = spectrumCanvases().filter(c => c.isConnected);
+    if (!canvases.length) { chronoSpecRAF = 0; return; }
+    chronoSpecRAF = requestAnimationFrame(draw);
+    if (document.hidden) return;
+    /* contexto suspenso = analisador zerado = nenhuma barra:
+       tenta destravar de tempos em tempos enquanto há spectrum
+       na tela (o gesto da pessoa também destrava, no ensure) */
+    const specCtx = chronoSpecGraph && chronoSpecGraph.ctx;
+    if (specCtx && specCtx.state !== 'running'
+      && performance.now() - lastResumeTry > 1000) {
+      lastResumeTry = performance.now();
+      specCtx.resume().catch(() => {});
+    }
+    const playing = [audio, reserveAudio].some(el => !el.paused && !el.ended && el.src);
+    if (playing) analyser.getByteFrequencyData(data);
+    /* cor da capa atual, chegando suave na troca de faixa */
+    for (const channel of ['r', 'g', 'b'])
+      chronoSpecColor[channel] +=
+        (chronoSpecColorTarget[channel] - chronoSpecColor[channel]) * 0.06;
+    for (const canvas of canvases) drawCanvas(canvas, playing);
+  };
   chronoSpecRAF = requestAnimationFrame(draw);
 }
 function chronoDetail(opts = {}) {
@@ -3262,6 +3313,9 @@ async function load(t, opts = {}) {
   if (token === transitionToken) transitionPending = false;
   updatePlayingRows();
   updateBgSync();
+  /* spectrum da interface: a cor acompanha a capa da faixa nova
+     mesmo fora da cronológica/tela cheia */
+  if (interfaceSpectrumOn) updateChronoSpectrumColor(t);
   if (objectURL) {
     const recents = JSON.parse(localStorage.getItem('soh-recents') || '[]').filter(id => id !== t.id);
     recents.unshift(t.id); save('soh-recents', recents.slice(0, 50)); renderRecents();
@@ -4691,6 +4745,7 @@ function renderInterfaceSettings() {
     ${switchRow('data-syncbg', 'Música em sincronia em tempo real com o fundo', syncBg)}
     ${switchRow('data-coverbg', 'Capa do álbum desfocada no fundo sem clipe', coverBg)}
     ${switchRow('data-coverbgmotion', 'Animação em movimento da capa de fundo', coverBgMotion)}
+    ${switchRow('data-interfacespectrum', 'Audio spectrum na interface', interfaceSpectrumOn)}
     <h3 class="stats-title">Bolhas nas listagens</h3>
     ${switchRow('data-bubblegroups', 'Agrupar snippets, demos, comentários, remixes e versões em bolhas', bubbleGroups)}
     ${bubbleDisabled.size ? `<p><button class="btn ghost" data-bubblereset>Religar todas as bolhas (${bubbleDisabled.size} ${bubbleDisabled.size === 1 ? 'desligada' : 'desligadas'})</button></p>` : ''}
@@ -5593,6 +5648,12 @@ document.addEventListener('click', async e => {
     applyCoverBgOptions();
     renderInterfaceSettings(); return;
   }
+  if (e.target.closest('[data-interfacespectrum]')) {
+    interfaceSpectrumOn = !interfaceSpectrumOn;
+    localStorage.setItem('soh-interface-spectrum', interfaceSpectrumOn ? '1' : '0');
+    applyInterfaceSpectrum();
+    renderInterfaceSettings(); return;
+  }
   const videoFilterBtn = e.target.closest('[data-videofilter]');
   if (videoFilterBtn) { videoFilter = videoFilterBtn.dataset.videofilter; renderVideoSettings(); return; }
   const removeClip = e.target.closest('[data-removeclip]');
@@ -5828,13 +5889,24 @@ function fitBackground() {
        exatamente onde o conteúdo termina, sem vazar deslocado */
     el.style.width = main.clientWidth + 'px'; el.style.height = main.clientHeight + 'px';
   });
+  /* spectrum da interface: mesma janela do conteúdo, ancorado na
+     parte de baixo dela (46% da altura), sem vazar para a barra
+     de reprodução nem para os recentes */
+  const spec = $('#interface-spectrum');
+  if (spec) {
+    const h = Math.round(main.clientHeight * 0.46);
+    spec.style.left = r.left + 'px';
+    spec.style.top = (r.top + main.clientHeight - h) + 'px';
+    spec.style.width = main.clientWidth + 'px';
+    spec.style.height = h + 'px';
+  }
 }
 let fitQueued = false;
 function queueFitRows() { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitRows(); fitBackground(); }); }
 window.addEventListener('resize', queueFitRows);
 if (window.ResizeObserver) new ResizeObserver(queueFitRows).observe(document.querySelector('main'));
 
-home(); fitBackground();
+home(); fitBackground(); applyInterfaceSpectrum();
 /* conta/sincronização: volta do link mágico e sync de abertura */
 captureSyncRedirect();
 if (syncLoggedIn()) setTimeout(() => syncStatsNow('abertura'), 1500);

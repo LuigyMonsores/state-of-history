@@ -1310,3 +1310,12 @@ body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(
 .player .controls button.rolling .icon{animation:shuffle-spin .7s linear infinite}
 @keyframes shuffle-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#shuffle-roulette,.shuffle-card.tick .shuffle-cover-wrap,.shuffle-card.tick .shuffle-title,.shuffle-card.tick .shuffle-album,#shuffle-roulette.landed .shuffle-card,.player .controls button.rolling .icon{animation:none}}
+
+/* audio spectrum na interface principal (interruptor na
+   engrenagem, aba Interface): barras na parte de baixo da janela
+   do conteúdo, acima do fundo e do conteúdo, abaixo do topo, da
+   barra de reprodução e das janelas; sem capturar clique e
+   desvanecendo no topo para não cobrir o texto. A geometria exata
+   é aplicada pelo app.js (fitBackground), igual ao fundo. */
+#interface-spectrum{position:fixed;left:0;right:0;bottom:calc(80px * var(--ui-scale,1));width:100%;height:40dvh;z-index:3;display:block;pointer-events:none;opacity:0;transition:opacity .45s ease;-webkit-mask-image:linear-gradient(180deg,transparent,#000 30%,#000 100%);mask-image:linear-gradient(180deg,transparent,#000 30%,#000 100%)}
+body.interface-spectrum-on #interface-spectrum{opacity:.55}

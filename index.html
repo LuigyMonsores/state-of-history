@@ -24,7 +24,7 @@ try {
   if (isFinite(sohVeil)) document.documentElement.style.setProperty('--bg-veil-opacity', String(sohVeil / 100));
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="style.css?v=20261230-envio-interface-reprodutor">
+<link rel="stylesheet" href="style.css?v=20261230-spectrum-interface">
 </head>
 <body>
 <header>
@@ -38,6 +38,7 @@ try {
 </header>
 <aside id="recents" aria-label="Últimos ouvidos"></aside>
 <main><div id="bg-wrap" aria-hidden="true"><video id="bg-video" autoplay muted loop playsinline poster="assets/home-background-poster.jpg" aria-hidden="true"><source src="assets/home-background.mp4" type="video/mp4"></video><div id="bg-cover" aria-hidden="true"><div class="bg-cover-layer"></div><div class="bg-cover-layer"></div></div><div id="bg-veil" aria-hidden="true"></div></div><div id="view"></div></main>
+<canvas id="interface-spectrum" aria-hidden="true"></canvas>
 <footer class="player empty" id="player">
   <div class="now"><div id="now-cover" class="cover small"></div><div><div id="now-title">Nada tocando</div><div id="now-album" class="muted">Adicione suas faixas na engrenagem de configurações</div></div></div>
   <div class="controls">
@@ -59,7 +60,7 @@ try {
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261230-envio-interface-reprodutor"></script>
+<script src="app.js?v=20261230-spectrum-interface"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
