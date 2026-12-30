@@ -2821,6 +2821,11 @@ const CHRONO_LYRICS_CACHE_KEY = 'soh-lyrics-cache-v1';
 const CHRONO_LYRICS_TRANSLATION_CACHE_KEY = 'soh-lyrics-translation-cache-v1';
 const CHRONO_LYRICS_MISS_TTL = 7 * 24 * 60 * 60 * 1000;
 let chronoLyricsTranslated = localStorage.getItem('soh-lyrics-translated') === '1';
+/* idioma da interface (engrenagem, aba Interface, primeira opção;
+   camada em i18n.js): a tradução da letra vai para esse idioma */
+const uiLang = () => (window.SOH_I18N ? window.SOH_I18N.lang : 'pt');
+const lyricsTargetLang = () => (uiLang() === 'pt' ? 'pt-BR' : uiLang());
+const lyricCacheKey = text => (uiLang() === 'pt' ? text : uiLang() + ':' + text);
 let chronoLyricsState = {
   trackId: null, status: 'idle', lines: [], active: -1, position: 0, title: '',
   translatedTexts: null, translationStatus: 'idle', translationProgress: 0,
@@ -3044,7 +3049,7 @@ function chronoLyricsTranslatedFromCache(lines) {
   const seen = new Set();
   const texts = lines.map(line => {
     if (!line.text) return '';
-    const hit = cached[line.text];
+    const hit = cached[lyricCacheKey(line.text)];
     if (hit && typeof hit[0] === 'string' && hit[0]) return hit[0];
     if (!seen.has(line.text)) { seen.add(line.text); missing.push(line.text); }
     return null;
@@ -3083,7 +3088,7 @@ async function chronoLyricsFetchJson(url) {
 }
 async function translateLyricChunkGoogle(texts) {
   const data = await chronoLyricsFetchJson(
-    'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=pt-BR&dt=t&q='
+    'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=' + lyricsTargetLang() + '&dt=t&q='
     + encodeURIComponent(texts.join('\n')));
   const segments = Array.isArray(data) && Array.isArray(data[0]) ? data[0] : [];
   const joined = segments.map(seg => (Array.isArray(seg) ? seg[0] || '' : '')).join('');
@@ -3092,7 +3097,7 @@ async function translateLyricChunkGoogle(texts) {
 }
 async function translateLyricChunkMyMemory(texts) {
   const data = await chronoLyricsFetchJson(
-    'https://api.mymemory.translated.net/get?langpair=en%7Cpt-BR&q='
+    'https://api.mymemory.translated.net/get?langpair=en%7C' + lyricsTargetLang() + '&q='
     + encodeURIComponent(texts.join('\n')));
   const translated = data && data.responseData
     ? String(data.responseData.translatedText || '') : '';
@@ -3153,7 +3158,7 @@ async function translateChronoLyricsLines(lines, onProgress) {
     for (const owner of missing) {
       const pieces = piecesByOwner.get(owner);
       if (pieces.every(piece => translatedPieces.has(piece)))
-        cache.lines[owner] = [pieces.map(piece => translatedPieces.get(piece)).join(' '), Date.now()];
+        cache.lines[lyricCacheKey(owner)] = [pieces.map(piece => translatedPieces.get(piece)).join(' '), Date.now()];
     }
     chronoLyricsTranslationCacheSave(cache);
     if (onProgress) onProgress(Math.round(done / uniquePieces.length * 100));
@@ -3164,7 +3169,7 @@ async function translateChronoLyricsLines(lines, onProgress) {
 function chronoLyricsRenderKey() {
   const s = chronoLyricsState;
   return `${s.trackId}:${s.status}:`
-    + `${chronoLyricsTranslated && s.translationStatus === 'ready' ? 'pt' : 'orig'}:`
+    + `${chronoLyricsTranslated && s.translationStatus === 'ready' ? uiLang() : 'orig'}:`
     + s.translationStatus;
 }
 function updateChronoLyricsTranslateButton() {
@@ -3182,7 +3187,7 @@ function updateChronoLyricsTranslateButton() {
     ? 'Cancelar a tradução e voltar ao original'
     : chronoLyricsTranslated
       ? 'Mostrar a letra no idioma original'
-      : 'Traduzir a letra para português, linha a linha';
+      : 'Traduzir a letra, linha a linha';
 }
 function ensureChronoLyricsTranslation() {
   const s = chronoLyricsState;
@@ -3263,12 +3268,21 @@ function toggleChronoLyricsTranslation() {
     if (s.translationStatus === 'ready') renderChronoLyrics();
   } else renderChronoLyrics();
 }
+document.addEventListener('soh-langchange', () => {
+  chronoLyricsTranslationToken += 1;
+  chronoLyricsState.translatedTexts = null;
+  chronoLyricsState.translationStatus = 'idle';
+  chronoLyricsState.translationProgress = 0;
+  chronoLyricsState.translationError = '';
+  if (chronoLyricsTranslated) ensureChronoLyricsTranslation();
+  if (stageViewActive()) renderChronoLyrics();
+});
 function chronoLyricsPanelHTML() {
   return `<div class="chrono-lyrics-head">
       <span class="chrono-lyrics-label">Letra</span>
       <button type="button" class="chrono-lyrics-translate${
         chronoLyricsTranslated ? ' on' : ''}" aria-pressed="${chronoLyricsTranslated}"
-        title="Traduzir a letra para português, linha a linha" disabled>${
+        title="Traduzir a letra, linha a linha" disabled>${
         chronoLyricsTranslated ? 'Original' : 'Tradução'}</button>
       <span class="chrono-lyrics-source">LRCLIB</span>
     </div>
@@ -3285,7 +3299,7 @@ function renderChronoLyrics() {
   const showTranslated = chronoLyricsTranslated
     && chronoLyricsState.translationStatus === 'ready'
     && Array.isArray(chronoLyricsState.translatedTexts);
-  body.lang = showTranslated ? 'pt-BR' : 'en';
+  body.lang = showTranslated ? lyricsTargetLang() : 'en';
   const source = panel.querySelector('.chrono-lyrics-source');
   if (source) source.textContent = showTranslated ? 'LRCLIB + tradução' : 'LRCLIB';
   if (status === 'loading') {
@@ -6312,7 +6326,21 @@ function renderInterfaceSettings() {
     </button>`;
   const switchRow = (attr, label, on) => `
     <p class="sync-row"><span class="sync-label">${label}</span><button class="switch ${on ? 'on' : ''}" ${attr} role="switch" aria-checked="${on}" aria-label="${label}"><span class="switch-knob"></span></button><span class="sync-state">${on ? 'ligado' : 'desligado'}</span></p>`;
+  const langOpt = (value, name) => `
+    <button class="pos-option ${uiLang() === value ? 'on' : ''}" data-langoption="${value}" data-no-i18n role="radio" aria-checked="${uiLang() === value}">
+      <span class="pos-dot" aria-hidden="true"></span>
+      <span class="pick-main"><strong>${name}</strong></span>
+    </button>`;
   $('#set-body').innerHTML = `
+    <h3 class="stats-title">Idioma</h3>
+    <div class="pos-options" role="radiogroup" aria-label="Idioma">
+      ${langOpt('pt', 'Português')}
+      ${langOpt('en', 'English')}
+      ${langOpt('es', 'Español')}
+      ${langOpt('fr', 'Français')}
+      ${langOpt('it', 'Italiano')}
+      ${langOpt('ja', '日本語')}
+    </div>
     <h3 class="stats-title">Onde você prefere as playlists?</h3>
     <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
       ${opt('topbar', 'Na barra superior', 'Botão de playlists no topo da tela, ao lado do botão de informações.')}
@@ -7237,6 +7265,12 @@ document.addEventListener('click', async e => {
   if (settab) { setTab = settab.dataset.settab; renderSettingsTab(); return; }
   const filetab = e.target.closest('[data-filetab]');
   if (filetab) { fileTab = filetab.dataset.filetab; renderFileSettings(); return; }
+  const langBtn = e.target.closest('[data-langoption]');
+  if (langBtn) {
+    if (window.SOH_I18N) window.SOH_I18N.setLang(langBtn.dataset.langoption);
+    renderInterfaceSettings();
+    return;
+  }
   const posBtn = e.target.closest('[data-playlistpos]');
   if (posBtn) {
     playlistPos = posBtn.dataset.playlistpos === 'home' ? 'home' : 'topbar';

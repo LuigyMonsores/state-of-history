@@ -77,7 +77,11 @@ atual sai baixando o volume) ou **fade in + fade out (crossfade)**
 **tamanho da interface** aumenta ou diminui elementos, textos,
 capas e botões de uma vez (70–130%, padrão 100%) — útil no celular,
 se estiver tudo grande demais; a escolha fica guardada naquele
-navegador. Crie uma,
+navegador. A primeira opção da aba **Interface** é o **idioma**:
+português, inglês, espanhol, francês, italiano ou japonês — a
+interface inteira troca na hora, a escolha fica guardada naquele
+navegador e a tradução da letra passa a ir para o idioma escolhido
+(títulos de músicas e álbuns continuam os originais). Crie uma,
 adicione faixas pelo botão **+** ao lado
 de cada música (ou o álbum inteiro pelo **+ Playlist** dentro dele),
 reordene com as setinhas e toque em ordem ou no aleatório. Tudo fica
@@ -158,6 +162,9 @@ sem app instalado.
 ## Estrutura
 
 - `index.html`, `style.css`, `app.js` — o site estático (sem build).
+- `i18n.js` — os idiomas da interface (português, inglês, espanhol,
+  francês, italiano e japonês; a escolha é a primeira opção da aba
+  Interface das configurações e fica guardada no navegador).
 - `logo.svg` — a logo do projeto, usada no topo deste README.
 - `manifest.webmanifest`, `sw.js`, `icon.svg`, `icon-maskable.svg` —
   o PWA instalável e o cache offline do código/catálogo.

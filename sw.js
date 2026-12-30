@@ -6,12 +6,13 @@
    IndexedDB do navegador, como já era. */
 'use strict';
 
-const CACHE = 'state-of-history-v83';
+const CACHE = 'state-of-history-v84';
 const CORE = [
   './',
   'index.html',
   'style.css',
   'app.js',
+  'i18n.js',
   'manifest.webmanifest',
   'icon.svg',
   'icon-maskable.svg',
