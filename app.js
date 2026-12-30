@@ -4663,18 +4663,66 @@ function openStats(period = statsPeriod, keepScroll = false) {
 
 /* ---------- tier list (pedido de Luigy em 30/12/2026) ----------
    Botão ao lado do ícone de informações abre a tier list:
-   fileiras S, A, B, C, D, E e F e, embaixo, o que ainda não
-   foi classificado. Dois modos — Álbuns (Motown, álbuns solo
-   e Michael & Jacksons) e Músicas (o catálogo inteiro, com
-   busca) — cada um com a sua arrumação, guardada só neste
-   navegador (soh-tierlist). Arrastar com o mouse solta na
-   posição exata da fileira; no toque (e no teclado), tocar
-   num item seleciona e tocar numa fileira move para ela. */
-const TIER_ROWS = [
-  ['S', '#ff7f7f'], ['A', '#ffbf7f'], ['B', '#ffdf7f'], ['C', '#ffff7f'],
-  ['D', '#bfff7f'], ['E', '#7fff9e'], ['F', '#7fd4ff'],
+   fileiras S, A, B, C, D e F, com o rótulo em quadrado, e,
+   embaixo, o que ainda não foi classificado. Em "Editar
+   fileiras" dá para adicionar, renomear, reordenar, trocar a
+   cor e tirar os quadrados como bem entender. Dois modos —
+   Álbuns (Motown, álbuns solo e Michael & Jacksons) e Músicas
+   (o catálogo inteiro, com busca) — cada um com a sua
+   arrumação, guardada só neste navegador (soh-tierlist).
+   Arrastar com o mouse solta na posição exata da fileira; no
+   toque (e no teclado), tocar num item seleciona e tocar numa
+   fileira move para ela. */
+const TIER_DEFAULT_ROWS = [
+  { id: 'S', label: 'S', color: '#ff7f7f' },
+  { id: 'A', label: 'A', color: '#ffbf7f' },
+  { id: 'B', label: 'B', color: '#ffdf7f' },
+  { id: 'C', label: 'C', color: '#ffff7f' },
+  { id: 'D', label: 'D', color: '#bfff7f' },
+  { id: 'F', label: 'F', color: '#7fd4ff' },
 ];
-const tierEmptyState = () => Object.fromEntries(TIER_ROWS.map(([r]) => [r, []]));
+const TIER_PALETTE = [
+  '#ff7f7f', '#ffbf7f', '#ffdf7f', '#ffff7f', '#bfff7f', '#7fff9e',
+  '#7fd4ff', '#b79cff', '#ff9ed2', '#9ee7ff', '#ffd29e', '#c9c9c9',
+];
+let tierRows = TIER_DEFAULT_ROWS.map(row => ({ ...row }));
+const tierEmptyState = () => Object.fromEntries(tierRows.map(row => [row.id, []]));
+/* fileiras guardadas: id estável (renomear não perde os itens),
+   rótulo livre e cor. Lista vazia vale — tirar todas é escolha
+   de quem usa, e o formulário de adicionar continua na tela. */
+function tierSanitizeRows(rawRows) {
+  if (!Array.isArray(rawRows)) return null;
+  if (!rawRows.length) return [];
+  const seen = new Set();
+  const rows = [];
+  rawRows.forEach((rawRow, index) => {
+    if (!rawRow || typeof rawRow !== 'object') return;
+    const id = typeof rawRow.id === 'string' ? rawRow.id.trim() : '';
+    const label = typeof rawRow.label === 'string'
+      ? rawRow.label.trim().slice(0, 24) : '';
+    if (!id || id === 'pool' || seen.has(id) || !label) return;
+    seen.add(id);
+    rows.push({
+      id, label,
+      color: /^#[0-9a-f]{6}$/i.test(rawRow.color || '')
+        ? rawRow.color : TIER_PALETTE[index % TIER_PALETTE.length],
+    });
+  });
+  return rows.length ? rows : null;
+}
+const tierRowById = id => tierRows.find(row => row.id === id);
+const tierLabelFontSize = label => {
+  const n = [...String(label)].length;
+  return n <= 2 ? 28 : n <= 4 ? 22 : n <= 7 ? 17 : n <= 12 ? 14 : 12;
+};
+/* texto do quadrado legível em qualquer cor escolhida */
+const tierLabelTextColor = color => {
+  const n = parseInt(String(color).slice(1), 16);
+  if (!Number.isFinite(n)) return '#141414';
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+    .map(v => { const s = v / 255; return s <= .03928 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b > .32 ? '#141414' : '#fff';
+};
 function tierItems(mode) {
   if (mode === 'songs') return tracks.map(t => ({
     id: t.id, title: t.title,
@@ -4701,33 +4749,48 @@ function tierItems(mode) {
   ];
 }
 let tierMode = 'albums';
-let tierState = { albums: tierEmptyState(), songs: tierEmptyState() };
+let tierState = { albums: {}, songs: {} };
 try {
   const raw = JSON.parse(localStorage.getItem('soh-tierlist') || 'null');
   if (raw && (raw.mode === 'albums' || raw.mode === 'songs')) tierMode = raw.mode;
+  const savedRows = raw ? tierSanitizeRows(raw.rows) : null;
+  if (savedRows) tierRows = savedRows;
   for (const mode of ['albums', 'songs']) {
+    tierState[mode] = tierEmptyState();
     const valid = new Set(tierItems(mode).map(i => i.id));
     const seen = new Set();
-    for (const [row] of TIER_ROWS) {
-      const list = raw && raw[mode] && Array.isArray(raw[mode][row]) ? raw[mode][row] : [];
-      tierState[mode][row] = list.filter(id =>
+    for (const row of tierRows) {
+      let list = raw && raw[mode] && Array.isArray(raw[mode][row.id])
+        ? raw[mode][row.id] : [];
+      /* formato antigo tinha a fileira E: o que estava nela
+         entra na F, antes do que já estava lá, sem se perder */
+      if (!savedRows && row.id === 'F' && raw && raw[mode]
+        && Array.isArray(raw[mode].E)) list = [...raw[mode].E, ...list];
+      tierState[mode][row.id] = list.filter(id =>
         typeof id === 'string' && valid.has(id) && !seen.has(id) && seen.add(id));
     }
   }
-} catch {}
-const saveTierList = () => save('soh-tierlist', { mode: tierMode, ...tierState });
+} catch {
+  tierRows = TIER_DEFAULT_ROWS.map(row => ({ ...row }));
+  tierState = { albums: tierEmptyState(), songs: tierEmptyState() };
+}
+const saveTierList = () =>
+  save('soh-tierlist', { mode: tierMode, rows: tierRows, ...tierState });
 let tierQuery = '';
 let tierSelectedId = null;
 let tierDragId = null;
 let tierClearConfirm = false;
+let tierEditing = false;
+let tierRemoveConfirmId = null;
+let tierNewRowLabel = '';
 const tierClassifiedIds = mode =>
-  new Set(TIER_ROWS.flatMap(([row]) => tierState[mode][row]));
+  new Set(tierRows.flatMap(row => tierState[mode][row.id] || []));
 /* move o item para a fileira (ou de volta ao bolo, zone 'pool'),
    antes de beforeId quando ele está na fileira de destino */
 function tierMove(mode, id, zone, beforeId = null) {
-  for (const [row] of TIER_ROWS)
-    tierState[mode][row] = tierState[mode][row].filter(x => x !== id);
-  if (zone !== 'pool' && tierState[mode][zone]) {
+  for (const row of tierRows)
+    tierState[mode][row.id] = (tierState[mode][row.id] || []).filter(x => x !== id);
+  if (zone !== 'pool' && Array.isArray(tierState[mode][zone])) {
     const list = tierState[mode][zone];
     const at = beforeId ? list.indexOf(beforeId) : -1;
     if (at >= 0) list.splice(at, 0, id); else list.push(id);
@@ -4771,16 +4834,41 @@ function openTierList(keepScroll = false) {
       <p class="tier-modes">${[['albums', 'Álbuns'], ['songs', 'Músicas']]
         .map(([v, l]) => `<button class="chip ${tierMode === v ? 'on' : ''}" data-tiermode="${v}">${l}</button>`).join('')}</p>
       <span class="muted tier-count">${classified} de ${items.length} classificados</span>
+      <button class="btn ghost tier-edit" data-tieredit aria-pressed="${tierEditing}">${tierEditing ? 'Concluir' : 'Editar fileiras'}</button>
       <button class="btn ghost tier-clear" data-tierclear>${tierClearConfirm ? 'Confirmar limpeza?' : 'Limpar'}</button>
     </div>
-    <div class="tier-rows">${TIER_ROWS.map(([row, color]) => `
+    <div class="tier-rows">${tierRows.map((row, index) => `
       <div class="tier-row">
-        <button class="tier-label" data-tierlabel="${row}" style="background:${color}"
-          title="Mover o item selecionado para a fileira ${row}" aria-label="Fileira ${row}">${row}</button>
-        <div class="tier-zone" data-tier-zone="${row}">${tierState[tierMode][row]
+        <div class="tier-label-wrap">
+          ${tierEditing ? `
+          <div class="tier-label editing" style="background:${row.color};color:${tierLabelTextColor(row.color)};font-size:calc(${tierLabelFontSize(row.label)}px * var(--ui-scale,1))">
+            <input class="tier-label-input" data-tier-rename="${esc(row.id)}" value="${esc(row.label)}"
+              maxlength="24" autocomplete="off" aria-label="Nome da fileira ${esc(row.label)}">
+          </div>
+          <div class="tier-row-tools">
+            <button data-tier-row-up="${esc(row.id)}" ${index === 0 ? 'disabled' : ''}
+              title="Mover a fileira ${esc(row.label)} para cima" aria-label="Mover a fileira ${esc(row.label)} para cima">↑</button>
+            <button data-tier-row-down="${esc(row.id)}" ${index === tierRows.length - 1 ? 'disabled' : ''}
+              title="Mover a fileira ${esc(row.label)} para baixo" aria-label="Mover a fileira ${esc(row.label)} para baixo">↓</button>
+            <input type="color" data-tier-color="${esc(row.id)}" value="${row.color}"
+              title="Cor do quadrado ${esc(row.label)}" aria-label="Cor do quadrado ${esc(row.label)}">
+            <button data-tier-row-remove="${esc(row.id)}" class="${tierRemoveConfirmId === row.id ? 'confirm' : ''}"
+              title="Tirar a fileira ${esc(row.label)}" aria-label="Tirar a fileira ${esc(row.label)}">${tierRemoveConfirmId === row.id ? 'Remover?' : '✕'}</button>
+          </div>` : `
+          <button class="tier-label" data-tierlabel="${esc(row.id)}" style="background:${row.color};color:${tierLabelTextColor(row.color)};font-size:calc(${tierLabelFontSize(row.label)}px * var(--ui-scale,1))"
+            title="Mover o item selecionado para a fileira ${esc(row.label)}" aria-label="Fileira ${esc(row.label)}">${esc(row.label)}</button>`}
+        </div>
+        <div class="tier-zone" data-tier-zone="${esc(row.id)}">${(tierState[tierMode][row.id] || [])
           .map(id => byTierId.get(id)).filter(Boolean).map(tierItemHTML).join('')}</div>
       </div>`).join('')}
     </div>
+    ${tierEditing || !tierRows.length ? `
+    <div class="tier-add-row">
+      ${!tierRows.length ? '<span class="muted">Nenhuma fileira.</span>' : ''}
+      <input type="text" id="tier-new-row" placeholder="Nome da nova fileira" maxlength="24"
+        autocomplete="off" value="${esc(tierNewRowLabel)}" aria-label="Nome da nova fileira">
+      <button class="btn" data-tier-add-row>+ Adicionar fileira</button>
+    </div>` : ''}
     <div class="tier-pool">
       <div class="tier-pool-head">
         <button class="tier-pool-label" data-tierlabel="pool"
@@ -4860,6 +4948,62 @@ function wireTierList(sheet) {
     openTierList(true);
   });
   sheet.addEventListener('click', e => {
+    if (e.target.closest('[data-tieredit]')) {
+      tierEditing = !tierEditing;
+      tierSelectedId = null; tierClearConfirm = false; tierRemoveConfirmId = null;
+      openTierList(true);
+      return;
+    }
+    if (e.target.closest('[data-tier-add-row]')) {
+      const input = sheet.querySelector('#tier-new-row');
+      const label = (input ? input.value : tierNewRowLabel).trim().slice(0, 24);
+      if (!label) { if (input) input.focus(); return; }
+      let id;
+      do {
+        id = `row-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      } while (tierRowById(id));
+      const color = TIER_PALETTE.find(c => !tierRows.some(row => row.color === c))
+        || TIER_PALETTE[tierRows.length % TIER_PALETTE.length];
+      tierRows.push({ id, label, color });
+      tierState.albums[id] = [];
+      tierState.songs[id] = [];
+      tierEditing = true; tierNewRowLabel = ''; tierRemoveConfirmId = null;
+      saveTierList(); openTierList(true);
+      const rename = [...$('#modal').querySelectorAll('[data-tier-rename]')]
+        .find(el => el.dataset.tierRename === id);
+      if (rename) { rename.focus(); rename.select(); }
+      return;
+    }
+    const removeBtn = e.target.closest('[data-tier-row-remove]');
+    if (removeBtn) {
+      const id = removeBtn.dataset.tierRowRemove;
+      const count = (tierState.albums[id] || []).length
+        + (tierState.songs[id] || []).length;
+      /* fileira com itens pede confirmação: eles voltam para
+         "Sem classificação", nos dois modos */
+      if (count && tierRemoveConfirmId !== id) {
+        tierRemoveConfirmId = id; openTierList(true); return;
+      }
+      tierRows = tierRows.filter(row => row.id !== id);
+      delete tierState.albums[id];
+      delete tierState.songs[id];
+      tierRemoveConfirmId = null; tierClearConfirm = false;
+      saveTierList(); openTierList(true);
+      return;
+    }
+    const upBtn = e.target.closest('[data-tier-row-up]');
+    const downBtn = e.target.closest('[data-tier-row-down]');
+    if (upBtn || downBtn) {
+      const id = upBtn ? upBtn.dataset.tierRowUp : downBtn.dataset.tierRowDown;
+      const index = tierRows.findIndex(row => row.id === id);
+      const swap = index + (upBtn ? -1 : 1);
+      if (index >= 0 && swap >= 0 && swap < tierRows.length) {
+        [tierRows[index], tierRows[swap]] = [tierRows[swap], tierRows[index]];
+        tierRemoveConfirmId = null;
+        saveTierList(); openTierList(true);
+      }
+      return;
+    }
     const modeBtn = e.target.closest('[data-tiermode]');
     if (modeBtn) {
       tierMode = modeBtn.dataset.tiermode;
@@ -4899,10 +5043,59 @@ function wireTierList(sheet) {
     }
   });
   sheet.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.id === 'tier-new-row') {
+      e.preventDefault();
+      sheet.querySelector('[data-tier-add-row]')?.click();
+      return;
+    }
+    if (e.key === 'Enter' && e.target.closest('[data-tier-rename]')) {
+      e.preventDefault(); e.target.blur();
+      return;
+    }
     const item = e.target.closest('[data-tier-item]');
     if (item && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault(); item.click();
     }
+  });
+  /* renomear e trocar a cor valem na hora, sem redesenhar a
+     janela (senão o campo perde o foco a cada tecla) */
+  sheet.addEventListener('input', e => {
+    if (e.target.id === 'tier-new-row') { tierNewRowLabel = e.target.value; return; }
+    const rename = e.target.closest('[data-tier-rename]');
+    if (rename) {
+      const row = tierRowById(rename.dataset.tierRename);
+      const label = rename.value.trim().slice(0, 24);
+      if (row && label) {
+        row.label = label;
+        rename.closest('.tier-label').style.fontSize =
+          `calc(${tierLabelFontSize(label)}px * var(--ui-scale,1))`;
+        saveTierList();
+      }
+      return;
+    }
+    const color = e.target.closest('[data-tier-color]');
+    if (color) {
+      const row = tierRowById(color.dataset.tierColor);
+      if (row && /^#[0-9a-f]{6}$/i.test(color.value)) {
+        row.color = color.value;
+        const square = color.closest('.tier-label-wrap')
+          ?.querySelector('.tier-label');
+        if (square) {
+          square.style.background = row.color;
+          square.style.color = tierLabelTextColor(row.color);
+        }
+        saveTierList();
+      }
+    }
+  });
+  sheet.addEventListener('change', e => {
+    const rename = e.target.closest('[data-tier-rename]');
+    if (!rename) return;
+    const row = tierRowById(rename.dataset.tierRename);
+    if (!row) return;
+    const label = rename.value.trim().slice(0, 24);
+    if (label) row.label = label;
+    saveTierList(); openTierList(true);
   });
   const search = sheet.querySelector('#tier-search');
   if (search) search.addEventListener('input', () => {
@@ -6063,7 +6256,10 @@ function renderPhotoList() {
 }
 
 $('#open-settings').onclick = () => openSettings();
-$('#open-tierlist').onclick = () => { tierClearConfirm = false; openTierList(); };
+$('#open-tierlist').onclick = () => {
+  tierClearConfirm = false; tierEditing = false; tierRemoveConfirmId = null;
+  openTierList();
+};
 $('#open-stats').onclick = () => openStats();
 $('#open-playlists').onclick = () => openPlaylists();
 applyPlaylistPos();
@@ -6652,25 +6848,229 @@ document.addEventListener('wheel', e => {
   if (row.scrollWidth > row.clientWidth) { row.scrollBy({ left: e.deltaY, behavior: 'smooth' }); e.preventDefault(); }
 }, { passive: false });
 
-/* prévia do refrão no hover (só com arquivo da própria pessoa e nada tocando) */
-const previewAudio = $('#preview'); let previewTimer = null, previewCard = null;
-function stopPreview() { clearTimeout(previewTimer); previewAudio.pause(); previewAudio.removeAttribute('src'); $('#preview-pill').hidden = true; if (previewCard) previewCard.classList.remove('previewing'); previewCard = null; }
-document.addEventListener('mouseover', e => {
-  const card = e.target.closest && e.target.closest('[data-preview]');
-  if (!card || card === previewCard || !audio.paused) return;
-  const t = tracks.find(x => x.id === card.dataset.preview);
-  if (!t || !hasSource(t)) return;
-  clearTimeout(previewTimer);
-  previewTimer = setTimeout(async () => {
-    if (!audio.paused) return;
-    if (uploads.has(t.id)) { const blob = await idb('get', 'audio:' + t.id).catch(() => null); if (blob) previewAudio.src = URL.createObjectURL(blob); }
-    if (!previewAudio.src) return;
-    const STARTS = { "Don't Stop 'Til You Get Enough": 69, 'Billie Jean': 82, 'Smooth Criminal': 47, 'Remember the Time': 50, "They Don't Care About Us": 63, 'Blood on the Dance Floor': 85, 'You Rock My World': 111, 'Hold My Hand': 49, 'Chicago': 20 };
-    previewAudio.onloadedmetadata = () => { previewAudio.currentTime = Math.min(STARTS[t.title] || 45, Math.max(0, previewAudio.duration - 21)); };
-    previewAudio.volume = 0; previewAudio.play().then(() => { previewCard = card; card.classList.add('previewing'); $('#preview-pill').hidden = true; const fade = setInterval(() => { previewAudio.volume = Math.min(0.85, previewAudio.volume + 0.08); if (previewAudio.volume >= 0.85) clearInterval(fade); }, 120); setTimeout(stopPreview, 20000); }).catch(() => { const pill = $('#preview-pill'); const r = card.querySelector('.cover-wrap').getBoundingClientRect(); pill.textContent = 'Clique para ativar a prévia'; pill.style.left = (r.left + 8) + 'px'; pill.style.top = (r.bottom - 40) + 'px'; pill.hidden = false; });
-  }, 450);
+/* prévia do refrão ao ficar mais de 3 segundos em cima da
+   faixa (pedido de Luigy em 30/12/2026): vale na linha da
+   listagem, no cartão e no item da tier list, só com arquivo
+   da própria pessoa e nada tocando. Sair de cima, clicar ou
+   rolar a página para a prévia. O ponto do refrão vem de
+   tempos conhecidos, da letra sincronizada já guardada
+   (primeiro bloco que se repete) ou de uma estimativa pela
+   duração; a prévia dura 20 segundos, com fade de entrada e
+   de saída, e não conta como audição. */
+const previewAudio = $('#preview');
+const PREVIEW_HOVER_MS = 3000;
+const PREVIEW_SECONDS = 20;
+const CHORUS_STARTS = {
+  "Don't Stop 'Til You Get Enough": 69, 'Billie Jean': 82,
+  'Smooth Criminal': 47, 'Remember the Time': 50,
+  "They Don't Care About Us": 63, 'Blood on the Dance Floor': 85,
+  'You Rock My World': 111, 'Hold My Hand': 49, 'Chicago': 20,
+};
+let previewTimer = null, previewStopTimer = null, previewFadeTimer = null;
+let previewPending = null, previewEl = null, previewTrackId = null;
+let previewToken = 0, previewObjectURL = null;
+const mainAudioPaused = () => [...document.querySelectorAll('audio')]
+  .every(a => a === previewAudio || a.paused);
+function stopPreview() {
+  previewToken += 1;
+  clearTimeout(previewTimer); clearTimeout(previewStopTimer);
+  clearInterval(previewFadeTimer);
+  previewTimer = previewStopTimer = previewFadeTimer = null;
+  previewPending = null; previewTrackId = null;
+  previewAudio.pause(); previewAudio.removeAttribute('src');
+  if (previewObjectURL) { URL.revokeObjectURL(previewObjectURL); previewObjectURL = null; }
+  $('#preview-pill').hidden = true;
+  if (previewEl) previewEl.classList.remove('previewing');
+  previewEl = null;
+}
+/* primeiro bloco de linhas que se repete depois = refrão */
+function previewCachedChorusStart(track, duration) {
+  try {
+    const cache = chronoLyricsCacheRead();
+    let best = null;
+    for (const [key, entry] of Object.entries(cache)) {
+      if (!key.startsWith(track.id + ':') || !entry
+        || entry.status !== 'synced' || !Array.isArray(entry.lines)
+        || !entry.lines.length) continue;
+      const cachedDuration = Number(key.slice(track.id.length + 1));
+      const diff = isFinite(cachedDuration) && duration
+        ? Math.abs(cachedDuration - duration) : 999;
+      if (!best || diff < best.diff) best = { entry, diff };
+    }
+    if (!best) return null;
+    const norm = s => tierNorm(s).replace(/[^a-z0-9 ]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    const lines = best.entry.lines
+      .map(([t, text]) => ({ t, text: norm(text) }))
+      .filter(line => isFinite(line.t) && line.text.length >= 8);
+    const candidates = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.t < 18 || (duration && line.t > duration * .55)) continue;
+      for (let j = i + 2; j < lines.length; j++) {
+        if (lines[j].t - line.t < 25) continue;
+        if (lines[j].text !== line.text) continue;
+        let block = 1;
+        while (lines[i + block] && lines[j + block]
+          && lines[i + block].text === lines[j + block].text) block += 1;
+        if (block >= 2 || line.text.length >= 18)
+          candidates.push({ t: line.t, block });
+        break;
+      }
+    }
+    if (!candidates.length) return null;
+    const strong = candidates.filter(c => c.block >= 2);
+    const chosen = (strong.length ? strong : candidates)
+      .sort((a, b) => a.t - b.t)[0];
+    return Math.max(0, chosen.t - .3);
+  } catch { return null; }
+}
+function previewChorusStart(track, duration) {
+  if (!isFinite(duration) || duration <= 0)
+    return CHORUS_STARTS[track.title] || 45;
+  const maxStart = Math.max(0,
+    duration - Math.min(PREVIEW_SECONDS, duration * .5));
+  if (CHORUS_STARTS[track.title] != null)
+    return Math.min(CHORUS_STARTS[track.title], maxStart);
+  const cached = previewCachedChorusStart(track, duration);
+  if (cached != null) return Math.min(cached, maxStart);
+  const start = duration < 40 ? duration * .3
+    : duration < 90 ? Math.max(20, duration * .35)
+    : Math.min(75, Math.max(40, duration * .28));
+  return Math.min(start, maxStart);
+}
+function previewTarget(e) {
+  if (!e.target.closest) return null;
+  const bubble = e.target.closest('[data-bubble-track]');
+  const row = e.target.closest('tr[data-track]');
+  if (row) {
+    if (e.target.closest('button') && !bubble) return null;
+    let track = bubble ? byId(bubble.dataset.bubbleTrack) : null;
+    if (!track) {
+      const ids = (row.dataset.trackIds || row.dataset.track || '')
+        .split(',').map(byId).filter(Boolean);
+      track = ids.find(t => hasSource(t) && bubbleEnabled(t))
+        || ids.find(hasSource) || byId(row.dataset.track);
+    }
+    return track ? { el: row, track, key: `row:${track.id}` } : null;
+  }
+  const tier = e.target.closest('[data-tier-item]');
+  if (tier) {
+    const id = tier.dataset.tierItem;
+    let track = byId(id);
+    if (!track && id.startsWith('album:')) {
+      const name = id.slice('album:'.length);
+      track = tracks.find(t => t.title === PREVIEW[name]);
+      if (!track) {
+        const early = earlyAlbumByName(name);
+        if (early) track = early.tracks.map(([trackId]) => byId(trackId))
+          .find(t => t && hasSource(t));
+      }
+      if (!track) track = tracks.find(t =>
+        split(t.album)[0] === name && hasSource(t));
+    }
+    return track ? { el: tier, track, key: `tier:${id}:${track.id}` } : null;
+  }
+  const card = e.target.closest('[data-preview]');
+  if (card) {
+    const track = byId(card.dataset.preview);
+    return track ? { el: card, track, key: `card:${track.id}` } : null;
+  }
+  return null;
+}
+async function startPreview(target, token) {
+  if (token !== previewToken || !mainAudioPaused()) return;
+  const blob = await idb('get', 'audio:' + target.track.id).catch(() => null);
+  if (!blob || token !== previewToken || !mainAudioPaused()) return;
+  previewObjectURL = URL.createObjectURL(blob);
+  previewAudio.src = previewObjectURL;
+  previewAudio.volume = 0;
+  await new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer);
+      previewAudio.removeEventListener('loadedmetadata', done);
+      previewAudio.removeEventListener('error', done);
+      resolve();
+    };
+    const timer = setTimeout(done, 5000);
+    previewAudio.addEventListener('loadedmetadata', done);
+    previewAudio.addEventListener('error', done);
+    previewAudio.load();
+  });
+  if (token !== previewToken || !mainAudioPaused()) return;
+  try {
+    previewAudio.currentTime =
+      previewChorusStart(target.track, previewAudio.duration);
+  } catch {}
+  try {
+    await previewAudio.play();
+  } catch {
+    if (token !== previewToken) return;
+    const pill = $('#preview-pill');
+    const r = target.el.getBoundingClientRect();
+    pill.textContent = 'Clique para ativar a prévia';
+    pill.style.left = Math.max(8, Math.min(r.left + 8, innerWidth - 240)) + 'px';
+    pill.style.top = (r.bottom + 44 < innerHeight ? r.bottom + 6 : r.top - 40) + 'px';
+    pill.hidden = false;
+    return;
+  }
+  if (token !== previewToken) { previewAudio.pause(); return; }
+  previewEl = target.el; previewTrackId = target.track.id;
+  target.el.classList.add('previewing');
+  $('#preview-pill').hidden = true;
+  /* guarda a letra para a próxima prévia acertar o refrão */
+  fetchChronoLyrics(target.track).catch(() => {});
+  previewFadeTimer = setInterval(() => {
+    previewAudio.volume = Math.min(.85, previewAudio.volume + .08);
+    if (previewAudio.volume >= .85) {
+      clearInterval(previewFadeTimer); previewFadeTimer = null;
+    }
+  }, 120);
+  previewStopTimer = setTimeout(() => {
+    if (token !== previewToken) return;
+    clearInterval(previewFadeTimer);
+    previewFadeTimer = setInterval(() => {
+      previewAudio.volume = Math.max(0, previewAudio.volume - .12);
+      if (previewAudio.volume <= 0) stopPreview();
+    }, 100);
+  }, PREVIEW_SECONDS * 1000);
+}
+document.addEventListener('pointerover', e => {
+  if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen')
+    return;
+  const target = previewTarget(e);
+  if (!target) {
+    /* mirando num botão da linha: cancela a prévia pendente */
+    if (previewPending && previewPending.el.contains(e.target)) {
+      clearTimeout(previewTimer); previewTimer = null; previewPending = null;
+    }
+    return;
+  }
+  if ((previewEl === target.el && previewTrackId === target.track.id)
+    || (previewPending && previewPending.el === target.el
+      && previewPending.key === target.key)) return;
+  stopPreview();
+  if (!mainAudioPaused() || !hasSource(target.track)) return;
+  previewPending = target;
+  const token = previewToken;
+  previewTimer = setTimeout(() => {
+    if (previewPending !== target) return;
+    previewPending = null;
+    startPreview(target, token);
+  }, PREVIEW_HOVER_MS);
 });
-document.addEventListener('mouseout', e => { const card = e.target.closest && e.target.closest('[data-preview]'); if (card && !(e.relatedTarget && card.contains(e.relatedTarget))) stopPreview(); });
+document.addEventListener('pointerout', e => {
+  if (!e.target.closest) return;
+  const el = e.target.closest('tr[data-track],[data-tier-item],[data-preview]');
+  if (el && (el === previewPending?.el || el === previewEl)
+    && !(e.relatedTarget && el.contains(e.relatedTarget))) stopPreview();
+});
+document.addEventListener('pointerdown', () => {
+  if (previewPending || previewEl) stopPreview();
+});
+document.addEventListener('wheel', () => {
+  if (previewPending || previewEl) stopPreview();
+}, { passive: true });
 
 const bgVideo = $('#bg-video');
 let bgObjectURL = null, bgIndex = 0;
