@@ -1372,7 +1372,9 @@ body.interface-spectrum-on #interface-spectrum{opacity:.55}
    renomeia, reordena, troca a cor e tira os quadrados. Tocar
    num item seleciona; tocar numa fileira move. */
 #open-tierlist{display:inline-flex;align-items:center;justify-content:center;color:#d8d8e6}
-.sheet.tier-sheet{max-width:calc(1180px * var(--ui-scale,1));max-height:92dvh}
+.sheet.tier-sheet{position:relative;max-width:calc(1180px * var(--ui-scale,1));max-height:92dvh}
+.sheet.tier-sheet>button[data-close]{position:absolute;top:calc(16px * var(--ui-scale,1));right:calc(16px * var(--ui-scale,1));z-index:2;margin:0}
+.sheet.tier-sheet>h2{padding-right:calc(56px * var(--ui-scale,1))}
 .tier-head{display:flex;align-items:center;gap:calc(14px * var(--ui-scale,1));flex-wrap:wrap;margin-bottom:calc(14px * var(--ui-scale,1))}
 .tier-modes{margin:0}
 .tier-modes .chip{margin-bottom:0}
