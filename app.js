@@ -5057,7 +5057,7 @@ function renderSettings() {
   $('#set-list').innerHTML = `<p class="muted">${list.length} faixas</p>` + list.slice(0, 300).map(t => `
     <div class="set-row">
       <div><strong>${qual(t.title)}</strong><div class="muted">${esc(split(t.album)[0] || t.era)}${t.type ? ' · ' + esc(t.type) : ''} · ${uploads.has(t.id) ? 'arquivo seu' : 'sem arquivo'}</div></div>
-      <label class="file">${uploads.has(t.id) ? 'Trocar áudio' : 'Upar áudio'}<input type="file" accept="audio/*" data-audiofile="${t.id}"></label>
+      <label class="file">${uploads.has(t.id) ? 'Trocar áudio' : 'Upar áudio'}<input type="file" accept="audio/*,video/mpeg,.mpeg,.mpg,.mpe,.mpa,.mp2,.mp1" data-audiofile="${t.id}"></label>
       ${hasSource(t) ? `<button class="btn ghost" data-remove="${t.id}">Remover</button>` : '<span></span>'}
     </div>`).join('') + (list.length > 300 ? '<p class="muted">Mostrando 300 — refine a busca.</p>' : '');
 }
@@ -5372,7 +5372,7 @@ function bulkBoxHTML(kind) {
       help: `Selecione várias imagens de uma vez: cada uma vai para o item do nome do arquivo, separado por traços — <code>off-the-wall.jpg</code>, <code>dont-stop-til-you-get-enough.jpg</code>, <code>quincy-jones.jpg</code>, <code>king-of-pop-hungria.jpg</code>. Nome que existe em mais de uma categoria (álbum e single <em>Off the Wall</em>, <em>Thriller</em>, <em>Bad</em>…) não é aplicado sozinho: renomeie com a categoria na frente — <code>album-off-the-wall.jpg</code>, <code>single-off-the-wall.jpg</code>, <code>produtor-quincy-jones.jpg</code>.`,
     },
     tracks: {
-      label: 'Upar várias faixas de uma vez', accept: 'audio/*', attr: 'data-bulk-tracks',
+      label: 'Upar várias faixas de uma vez', accept: 'audio/*,video/mpeg,.mpeg,.mpg,.mpe,.mpa,.mp2,.mp1', attr: 'data-bulk-tracks',
       help: `Selecione vários áudios de uma vez: cada um vai para a faixa do nome do arquivo, separado por espaços — <code>Billie Jean.mp3</code>, <code>Don't Stop 'Til You Get Enough.mp3</code>, <code>Billie Jean (Demo).mp3</code>. Número no começo pode ficar (<code>01 Billie Jean.mp3</code>), e nome com traços também é aceito (<code>billie-jean.mp3</code>). Faixa com título repetido não é aplicada sozinha: renomeie com o ID ou o álbum na frente — <code>THR6 Billie Jean.mp3</code>, <code>Thriller Billie Jean.mp3</code>.`,
     },
     videos: {
