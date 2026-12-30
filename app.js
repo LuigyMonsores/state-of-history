@@ -104,6 +104,41 @@ try {
 } catch {}
 const bubbleEnabled = t => !bubbleDisabled.has(typeof t === 'string' ? t : t.id);
 const saveBubbleDisabled = () => save('soh-bubble-disabled', [...bubbleDisabled]);
+/* ordem cronológica (pedido de Luigy em 30/12/2026): botão ao
+   lado do home abre a jornada com todas as faixas, do ano mais
+   antigo até 2009 (e o material póstumo depois), com intro de
+   anos descendo de 2009 até o ano da faixa onde ele parou.
+   O ponto de retomada — faixa e posição dentro dela — fica
+   guardado só neste navegador e só anda enquanto a fila é a
+   cronológica: tocar outra coisa fora dela não apaga o ponto. */
+let chronoResume = null;
+try {
+  const raw = JSON.parse(localStorage.getItem('soh-chrono-resume') || 'null');
+  if (raw && tracks.some(t => t.id === raw.trackId))
+    chronoResume = { trackId: raw.trackId, position: Math.max(0, Number(raw.position) || 0) };
+} catch {}
+let chronoViewActive = false;  /* a tela cronológica está aberta */
+let chronoQueueActive = false; /* a fila tocando é a cronológica */
+let chronoIntroToken = 0;
+let chronoLastSaveAt = 0;
+function saveChronoResume(trackId, position = 0) {
+  if (!trackId) return;
+  chronoResume = { trackId, position: Math.max(0, Number(position) || 0) };
+  chronoLastSaveAt = Date.now();
+  save('soh-chrono-resume', { ...chronoResume, updatedAt: chronoLastSaveAt });
+}
+function clearChronoResume() {
+  chronoResume = null;
+  localStorage.removeItem('soh-chrono-resume');
+}
+function setChronoViewActive(on) {
+  chronoViewActive = Boolean(on);
+  const btn = $('#open-chrono');
+  if (btn) {
+    btn.classList.toggle('on', chronoViewActive);
+    btn.setAttribute('aria-pressed', String(chronoViewActive));
+  }
+}
 let currentViewRefresh = null;
 const applyPlaylistPos = () => { const b = $('#open-playlists'); if (b) b.hidden = playlistPos !== 'topbar'; };
 /* transição entre músicas (engrenagem, aba Configurações):
@@ -138,7 +173,7 @@ applyUiScale();
    hover não conta); segundos são o tempo real ouvido, sem contar saltos. */
 let statsData = { days: {}, last: {} };
 try { const raw = JSON.parse(localStorage.getItem('soh-stats') || 'null'); if (raw && raw.days && raw.last) statsData = raw; } catch {}
-const saveStats = () => save('soh-stats', statsData);
+const saveStats = () => { save('soh-stats', statsData); if (typeof scheduleSync === 'function') scheduleSync(); };
 const statsDayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function statsEntryToday(id) {
   const day = statsDayKey();
@@ -162,6 +197,172 @@ function recordPlayStart() {
   statsData.last[currentId] = Date.now();
   saveStats();
 }
+
+/* ---------- conta e sincronização das estatísticas (Supabase) ----------
+   Opcional e desligado até a pessoa configurar: projeto gratuito do
+   Supabase criado por ela, login por link mágico no e-mail (sem
+   senha) e uma linha por conta na tabela soh_stats, protegida por
+   RLS (cada conta só enxerga a própria linha). O site fala direto
+   com a API REST do Supabase — sem SDK e sem servidor nosso.
+   Só as ESTATÍSTICAS sincronizam: áudios, fotos e clipes continuam
+   guardados só neste navegador, nunca sobem.
+   A chave que vai aqui é a publishable/anon (pública por desenho,
+   quem protege os dados é o RLS + login); a secret/service_role
+   NUNCA entra no site. Passo a passo de criação do projeto em
+   SINCRONIZACAO.md, na raiz do repositório. */
+let syncConfig = null;   /* {url, key} do projeto Supabase da pessoa */
+let syncSession = null;  /* {accessToken, refreshToken, expiresAt, email, userId} */
+let syncBaseline = null; /* estatísticas como estavam no último sync ok */
+let syncStatus = '';     /* texto p/ aba Configurações */
+let syncTimer = null, syncBusy = false;
+try { syncConfig = JSON.parse(localStorage.getItem('soh-sync-config') || 'null'); } catch {}
+try { syncSession = JSON.parse(localStorage.getItem('soh-sync-session') || 'null'); } catch {}
+try { syncBaseline = JSON.parse(localStorage.getItem('soh-sync-baseline') || 'null'); } catch {}
+const syncConfigured = () => !!(syncConfig && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(syncConfig.url || '') && syncConfig.key);
+const syncLoggedIn = () => !!(syncConfigured() && syncSession && syncSession.refreshToken);
+function setSyncStatus(text) {
+  syncStatus = text;
+  const el = document.querySelector('#sync-status');
+  if (el) el.textContent = text;
+}
+const syncHeaders = (auth) => ({
+  apikey: syncConfig.key,
+  Authorization: 'Bearer ' + (auth || syncConfig.key),
+  'Content-Type': 'application/json',
+});
+async function syncFetch(path, options = {}) {
+  const res = await fetch(syncConfig.url + path, options);
+  const text = await res.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch {}
+  if (!res.ok) {
+    const msg = (body && (body.msg || body.message || body.error_description || body.hint)) || ('HTTP ' + res.status);
+    throw new Error(msg);
+  }
+  return body;
+}
+function saveSyncSession(session) {
+  syncSession = session;
+  if (session) save('soh-sync-session', session);
+  else localStorage.removeItem('soh-sync-session');
+}
+/* volta do link mágico: a sessão chega no # da URL */
+function captureSyncRedirect() {
+  if (!location.hash || !location.hash.includes('access_token=')) return false;
+  const params = new URLSearchParams(location.hash.slice(1));
+  const accessToken = params.get('access_token');
+  const refreshToken = params.get('refresh_token');
+  if (!accessToken || !refreshToken) return false;
+  let userId = '', email = '';
+  try {
+    const payload = JSON.parse(atob(accessToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    userId = payload.sub || ''; email = payload.email || '';
+  } catch {}
+  saveSyncSession({
+    accessToken, refreshToken, userId, email,
+    expiresAt: Date.now() + (parseInt(params.get('expires_in') || '3600', 10) || 3600) * 1000,
+  });
+  history.replaceState(null, '', location.pathname + location.search);
+  setSyncStatus('Login feito' + (email ? ' como ' + email : '') + '. Sincronizando…');
+  return true;
+}
+async function syncEnsureToken() {
+  if (!syncLoggedIn()) throw new Error('sem login');
+  if (syncSession.accessToken && syncSession.expiresAt > Date.now() + 60000) return syncSession.accessToken;
+  const body = await syncFetch('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST', headers: syncHeaders(),
+    body: JSON.stringify({ refresh_token: syncSession.refreshToken }),
+  });
+  saveSyncSession({
+    accessToken: body.access_token,
+    refreshToken: body.refresh_token || syncSession.refreshToken,
+    userId: (body.user && body.user.id) || syncSession.userId,
+    email: (body.user && body.user.email) || syncSession.email,
+    expiresAt: Date.now() + (body.expires_in || 3600) * 1000,
+  });
+  return syncSession.accessToken;
+}
+/* mistura sem contar duas vezes: o que este aparelho ouviu desde o
+   último sync (local − baseline) soma sobre o que está na nuvem.
+   Aparelho novo (sem baseline): vale o maior de cada contador, p/
+   não dobrar o histórico que já estava sincronizado. */
+function mergeStats(local, baseline, remote) {
+  const out = { days: {}, last: {} };
+  const days = new Set([...Object.keys(remote.days || {}), ...Object.keys(local.days || {})]);
+  for (const day of days) {
+    out.days[day] = {};
+    const ids = new Set([...Object.keys((remote.days || {})[day] || {}), ...Object.keys((local.days || {})[day] || {})]);
+    for (const id of ids) {
+      const r = ((remote.days || {})[day] || {})[id] || { p: 0, s: 0 };
+      const l = ((local.days || {})[day] || {})[id] || { p: 0, s: 0 };
+      const b = baseline ? (((baseline.days || {})[day] || {})[id] || { p: 0, s: 0 }) : null;
+      out.days[day][id] = b
+        ? { p: r.p + Math.max(0, l.p - b.p), s: Math.round((r.s + Math.max(0, l.s - b.s)) * 10) / 10 }
+        : { p: Math.max(r.p, l.p), s: Math.max(r.s, l.s) };
+    }
+  }
+  const lastIds = new Set([...Object.keys(remote.last || {}), ...Object.keys(local.last || {})]);
+  for (const id of lastIds) out.last[id] = Math.max((remote.last || {})[id] || 0, (local.last || {})[id] || 0);
+  return out;
+}
+async function syncStatsNow(reason = 'manual') {
+  if (!syncLoggedIn() || syncBusy) return false;
+  syncBusy = true;
+  try {
+    const token = await syncEnsureToken();
+    const rows = await syncFetch('/rest/v1/soh_stats?select=data&user_id=eq.' + encodeURIComponent(syncSession.userId), {
+      headers: syncHeaders(token),
+    });
+    const remote = rows && rows[0] && rows[0].data && rows[0].data.days ? rows[0].data : { days: {}, last: {} };
+    const merged = mergeStats(statsData, syncBaseline, remote);
+    await syncFetch('/rest/v1/soh_stats?on_conflict=user_id', {
+      method: 'POST',
+      headers: { ...syncHeaders(token), Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ user_id: syncSession.userId, data: merged, updated_at: new Date().toISOString() }),
+    });
+    statsData = merged;
+    saveStats();
+    syncBaseline = JSON.parse(JSON.stringify(merged));
+    save('soh-sync-baseline', syncBaseline);
+    setSyncStatus('Estatísticas sincronizadas às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      + (syncSession.email ? ' · ' + syncSession.email : '') + '.');
+    if (typeof currentViewRefresh === 'function' && document.body.classList.contains('on-stats')) currentViewRefresh();
+    return true;
+  } catch (err) {
+    setSyncStatus('Não deu para sincronizar agora (' + err.message + '). As estatísticas seguem guardadas neste aparelho e tentam de novo depois.');
+    return false;
+  } finally {
+    syncBusy = false;
+  }
+}
+function scheduleSync() {
+  if (!syncLoggedIn()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncStatsNow('auto'), 30000);
+}
+async function syncSendMagicLink(email) {
+  if (!syncConfigured()) throw new Error('configure primeiro a URL e a chave do projeto');
+  await syncFetch('/auth/v1/otp', {
+    method: 'POST', headers: syncHeaders(),
+    body: JSON.stringify({
+      email, create_user: true,
+      options: { email_redirect_to: location.origin + location.pathname },
+    }),
+  });
+}
+async function syncSignOut() {
+  try {
+    if (syncLoggedIn()) {
+      const token = await syncEnsureToken();
+      await syncFetch('/auth/v1/logout', { method: 'POST', headers: syncHeaders(token) });
+    }
+  } catch {}
+  saveSyncSession(null);
+  syncBaseline = null;
+  localStorage.removeItem('soh-sync-baseline');
+  setSyncStatus('Você saiu da conta neste aparelho. As estatísticas locais continuam aqui.');
+}
+
 /* foto guardada por categoria + nome: single e álbum de mesmo nome
    (Off the Wall, Thriller, Bad, HIStory, Blood on the Dance Floor…)
    são fotos independentes, e o mesmo vale p/ coletânea, participação
@@ -340,6 +541,152 @@ const editionTracks = name => name === 'Michael (2022)'
   : name === 'MJ11' || name.endsWith(': Unreleased')
     ? extrasOrder(tracks.filter(t => split(t.album).includes(name)), name)
     : tracks.filter(t => split(t.album).includes(name));
+/* Álbuns da era Motown e dos Jackson 5 (pedido de Luigy em
+   30/12/2026): os 4 álbuns solo de estúdio da Motown entram em
+   Álbuns, antes do Off the Wall, e os 10 álbuns de estúdio dos
+   Jackson 5 entram em Participações. A tracklist é a oficial de
+   cada álbum; só toca o que já existe no catálogo (id ao lado do
+   título) — o resto aparece esmaecido, sem substituto, igual às
+   coletâneas. Nenhuma faixa nova entra no catálogo e nenhuma
+   capa é inventada: sem foto do projeto, vale o placeholder até
+   a pessoa upar a capa na engrenagem, aba Fotos. */
+const MOTOWN_ALBUMS = [
+  { name: 'Got to Be There', year: 1972, artist: 'Michael Jackson', tracks: [
+    [null, "Ain't No Sunshine"], ['COL11', 'I Wanna Be Where You Are'],
+    [null, "Girl Don't Take Your Love from Me"], [null, 'In Our Small Way'],
+    ['COL10', 'Got to Be There'], ['COL13', "Rockin' Robin"],
+    [null, 'Wings of My Love'], [null, 'Maria (You Were the Only One)'],
+    [null, "Love Is Here and Now You're Gone"], [null, "You've Got a Friend"],
+  ] },
+  { name: 'Ben', year: 1972, artist: 'Michael Jackson', tracks: [
+    ['COL12', 'Ben'], [null, 'Greatest Show on Earth'],
+    [null, "People Make the World Go 'Round"], [null, "We've Got a Good Thing Going"],
+    [null, "Everybody's Somebody's Fool"], [null, 'My Girl'],
+    [null, 'What Goes Around Comes Around'], [null, 'In Our Small Way'],
+    [null, 'Shoo-Be-Doo-Be-Doo-Da-Day'], [null, 'You Can Cry on My Shoulder'],
+  ] },
+  { name: 'Music & Me', year: 1973, artist: 'Michael Jackson', tracks: [
+    [null, "With a Child's Heart"], [null, 'Up Again'],
+    [null, 'All the Things You Are'], [null, 'Happy'], [null, 'Too Young'],
+    [null, "Doggin' Around"], [null, 'Johnny Raven'], [null, 'Euphoria'],
+    [null, 'Morning Glow'], [null, 'Music and Me'],
+  ] },
+  { name: 'Forever, Michael', year: 1975, artist: 'Michael Jackson', tracks: [
+    [null, "We're Almost There"], [null, 'Take Me Back'],
+    [null, 'One Day in Your Life'], [null, 'Cinderella Stay Awhile'],
+    [null, "We've Got Forever"], [null, 'Just a Little Bit of You'],
+    [null, 'You Are There'], [null, 'Dapper-Dan'], [null, 'Dear Michael'],
+    [null, "I'll Come Home to You"],
+  ] },
+];
+const JACKSON5_ALBUMS = [
+  { name: 'Diana Ross Presents The Jackson 5', year: 1969, artist: 'The Jackson 5', tracks: [
+    [null, 'Zip-a-Dee-Doo-Dah'], [null, 'Nobody'], ['COL1', 'I Want You Back'],
+    [null, 'Can You Remember'], [null, 'Standing in the Shadows of Love'],
+    [null, "You've Changed"], [null, 'My Cherie Amour'], [null, "Who's Lovin' You"],
+    [null, 'Chained'], [null, "(I Know) I'm Losing You"], [null, 'Stand!'],
+    [null, 'Born to Love You'],
+  ] },
+  { name: 'ABC', year: 1970, artist: 'The Jackson 5', tracks: [
+    ['COL6', 'The Love You Save'], [null, 'One More Chance'], ['COL2', 'ABC'],
+    [null, '2-4-6-8'], [null, "(Come 'Round Here) I'm the One You Need"],
+    [null, "Don't Know Why I Love You"], [null, 'Never Had a Dream Come True'],
+    [null, 'True Love Can Be Beautiful'], [null, 'La-La (Means I Love You)'],
+    [null, "I'll Bet You"], [null, 'I Found That Girl'], [null, 'The Young Folks'],
+  ] },
+  { name: 'Third Album', year: 1970, artist: 'The Jackson 5', tracks: [
+    ['COL3', "I'll Be There"], [null, "Ready or Not Here I Come (Can't Hide from Love)"],
+    [null, 'Oh How Happy'], [null, 'Bridge Over Troubled Water'],
+    [null, 'Can I See You in the Morning'], [null, "Goin' Back to Indiana"],
+    [null, 'How Funky Is Your Chicken'], [null, "Mama's Pearl"], [null, 'Reach In'],
+    [null, 'The Love I Saw in You Was Just a Mirage'], [null, 'Darling Dear'],
+  ] },
+  { name: 'The Jackson 5 Christmas Album', year: 1970, artist: 'The Jackson 5', tracks: [
+    [null, 'Have Yourself a Merry Little Christmas'],
+    [null, 'Santa Claus Is Coming to Town'], [null, 'The Christmas Song'],
+    [null, 'Up on the Housetop'], [null, 'Frosty the Snowman'],
+    [null, 'The Little Drummer Boy'], [null, 'Rudolph the Red-Nosed Reindeer'],
+    [null, "Christmas Won't Be the Same This Year"], [null, 'Give Love on Christmas Day'],
+    [null, 'Someday at Christmas'], [null, 'I Saw Mommy Kissing Santa Claus'],
+  ] },
+  { name: 'Maybe Tomorrow', year: 1971, artist: 'The Jackson 5', tracks: [
+    [null, 'Maybe Tomorrow'], [null, "She's Good"], [null, 'Never Can Say Goodbye'],
+    [null, 'The Wall'], [null, 'Petals'], [null, '16 Candles'],
+    [null, "(We've Got) Blue Skies"], [null, 'My Little Baby'],
+    [null, "It's Great to Be Here"], [null, 'Honey Chile'], [null, 'I Will Find a Way'],
+  ] },
+  { name: "Lookin' Through the Windows", year: 1972, artist: 'The Jackson 5', tracks: [
+    [null, "Ain't Nothing Like the Real Thing"], [null, "Lookin' Through the Windows"],
+    [null, "Don't Let Your Baby Catch You"], [null, 'To Know'], [null, 'Doctor My Eyes'],
+    [null, 'Little Bitty Pretty One'], [null, 'E-Ne-Me-Ne-Mi-Ne-Moe (The Choice Is Yours to Pull)'],
+    [null, 'If I Have to Move a Mountain'], [null, "Don't Want to See Tomorrow"],
+    [null, 'Children of the Light'], [null, 'I Can Only Give You Love'],
+  ] },
+  { name: 'Skywriter', year: 1973, artist: 'The Jackson 5', tracks: [
+    [null, 'Skywriter'], [null, 'Hallelujah Day'], [null, 'The Boogie Man'],
+    [null, 'Touch'], [null, 'Corner of the Sky'], [null, "I Can't Quit Your Love"],
+    [null, 'Uppermost'], [null, 'World of Sunshine'],
+    [null, "Ooh, I'd Love to Be with You"], [null, 'You Made Me What I Am'],
+  ] },
+  { name: 'G.I.T.: Get It Together', year: 1973, artist: 'The Jackson 5', tracks: [
+    [null, 'Get It Together'], [null, "Don't Say Goodbye Again"], [null, 'Reflections'],
+    [null, 'Hum Along and Dance'], [null, "Mama I Gotta Brand New Thing (Don't Say No)"],
+    [null, "It's Too Late to Change the Time"],
+    [null, "You Need Love Like I Do (Don't You?)"], ['COL4', 'Dancing Machine'],
+  ] },
+  { name: 'Dancing Machine', year: 1974, artist: 'The Jackson 5', tracks: [
+    [null, 'I Am Love (Parts 1 & 2)'], [null, 'Whatever You Got, I Want'],
+    [null, "She's a Rhythm Child"], [null, 'Dancing Machine'],
+    [null, 'The Life of the Party'], [null, "What You Don't Know"],
+    [null, "If I Don't Love You This Way"], [null, 'It All Begins and Ends with Love'],
+    [null, 'The Mirrors of My Mind'],
+  ] },
+  { name: 'Moving Violation', year: 1975, artist: 'The Jackson 5', tracks: [
+    [null, 'Forever Came Today'], [null, 'Moving Violation'],
+    [null, '(You Were Made) Especially for Me'], [null, 'Honey Love'],
+    [null, 'Body Language (Do the Love Dance)'], [null, 'All I Do Is Think of You'],
+    [null, 'Breezy'], [null, 'Call of the Wild'], [null, 'Time Explosion'],
+  ] },
+];
+const EARLY_ALBUMS = [
+  ...MOTOWN_ALBUMS.map(a => ({ ...a, kind: 'motown', coverCat: 'album' })),
+  ...JACKSON5_ALBUMS.map(a => ({ ...a, kind: 'jackson5', coverCat: 'guestalbum' })),
+];
+const earlyAlbumByName = name => EARLY_ALBUMS.find(a => a.name === name) || null;
+function earlyAlbumTracks(album) {
+  return album.tracks.map(([id, title]) => {
+    const found = id ? byId(id) : null;
+    return found
+      ? { ...found, title, artist: album.artist, album: album.name }
+      : { id: `early:${album.name}:${title}`, title, artist: album.artist,
+          album: album.name, type: '', releaseYear: String(album.year),
+          kinds: [], placeholder: true };
+  });
+}
+const earlyAlbumCard = album => {
+  const list = earlyAlbumTracks(album);
+  const preview = list.find(t => !t.placeholder && hasSource(t)) || list.find(t => !t.placeholder);
+  return card(album.name, `${album.year} · ${album.kind === 'motown' ? 'Motown' : 'The Jackson 5'}`,
+    `${album.kind}:${album.name}`, false, preview ? preview.id : '',
+    album.coverCat, null, !list.some(hasSource));
+};
+function earlyAlbumDetail(name) {
+  const album = earlyAlbumByName(name);
+  if (!album) return;
+  document.body.classList.remove('on-home');
+  albumState = null;
+  const list = earlyAlbumTracks(album);
+  currentList = list;
+  currentViewRefresh = () => earlyAlbumDetail(name);
+  setView(heroHTML(album.name,
+    album.kind === 'motown' ? 'Álbum · Motown' : 'Participação · The Jackson 5',
+    list, '', album.coverCat)
+    + trackRows(list, true, { groupBubbles: false }) + '</div>');
+  hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
+}
+const earlyAlbumNamesForTrack = id =>
+  EARLY_ALBUMS.filter(a => a.tracks.some(([trackId]) => trackId === id)).map(a => a.name);
+
 const ALBUM_COLORS = {
   'Off the Wall': '#d9c29a',            /* bege dos tijolos */
   'Thriller': '#e3b341',                /* dourado das letras */
@@ -1072,10 +1419,13 @@ function trackRows(list, header = true, opts = {}) {
       ? `${t.artist} · ${bubbles.length} ${bubbles.length === 1 ? item.kind.singular : item.kind.plural}` : '';
     const sub = bubbles
       ? `${esc(bubbleSub)}${enabledBubbles.length < bubbles.length ? ` · ${enabledBubbles.length ? `${enabledBubbles.length} ${enabledBubbles.length === 1 ? 'ligada' : 'ligadas'}` : 'nenhuma ligada'}` : ''}${anySource && playable.length < enabledBubbles.length ? ` · ${playable.length} na coleção` : ''}`
-      : `${esc(t.artist)}`;
+      : opts.chrono
+        ? `${esc(t.artist)}${split(t.album)[0] ? ' · ' + esc(split(t.album)[0]) : ''}${t.type ? ' · ' + esc(t.type) : ''}`
+        : `${esc(t.artist)}`;
+    const rowNum = (opts.startIndex || 0) + i + 1;
     return `
-    <tr class="${anySource ? '' : 'dim'}${bubbles && !enabledBubbles.length ? ' bubbles-off' : ''}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${i + 1}"${bubbles ? ` data-bubble-group="${esc(item.title)}" data-bubble-sub="${esc(bubbleSub)}"` : ''}>
-      <td class="num"><span class="n">${isPlaying ? '<span class="row-eq"><i></i><i></i><i></i></span>' : i + 1}</span><span class="tri">${ICON.playSmall}</span></td>
+    <tr class="${anySource ? '' : 'dim'}${bubbles && !enabledBubbles.length ? ' bubbles-off' : ''}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${rowNum}"${bubbles ? ` data-bubble-group="${esc(item.title)}" data-bubble-sub="${esc(bubbleSub)}"` : ''}>
+      <td class="num"><span class="n">${isPlaying ? '<span class="row-eq"><i></i><i></i><i></i></span>' : rowNum}</span><span class="tri">${ICON.playSmall}</span></td>
       <td class="t-main">${titleHTML}<div class="muted">${sub}</div></td>
       <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : hasAnySource ? '<span class="src-badge">bolhas desligadas</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(bubbles ? item.title : t.title)} à playlist">${ICON.plus}</button>` + (bubbles ? '' : stars(t)) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
     </tr>`;
@@ -1148,6 +1498,7 @@ const rowQueue = list => list.map(shownTrack).filter(t => tracks.some(x => x.id 
 /* troca de página com transição suave (fade + deslize), retrigger a cada navegação */
 function setView(html, dir = 'forward') {
   currentPlaylistId = null;
+  setChronoViewActive(false); /* a tela cronológica religa depois do setView */
   const view = $('#view');
   view.innerHTML = html;
   view.classList.remove('view-enter', 'view-enter-back');
@@ -1160,18 +1511,19 @@ function home() {
   document.body.classList.add('on-home');
   currentViewRefresh = () => home();
   setView(`
-    <h2>Álbuns</h2><div class="albums-grid row">${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('')}</div>
+    <h2>Álbuns</h2><div class="albums-grid row">${EARLY_ALBUMS.filter(a => a.kind === 'motown').map(earlyAlbumCard).join('')}${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('')}</div>
     ${playlistPos === 'home' ? `<h2>Suas playlists</h2><div class="row playlists-row">${playlists.map(playlistCard).join('')}${newPlaylistCard()}</div>${playlists.length ? '' : '<p class="muted playlists-hint">Crie uma playlist e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}` : ''}
     <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
     <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
     <h2>Coletâneas</h2><div class="row">${compilations.map(c => { const first = compilationTracks(c.name).find(t => !t.placeholder); return card(c.name, c.year, 'comp:' + c.name, false, first ? first.id : '', 'compilation'); }).join('')}</div>
     <h2>Participações</h2><div class="row">${guests.map(t => card(t.title, `${t.releaseYear} · ${t.artist}`, 'track:' + t.id, false, t.id, 'guest', null, !hasSource(t))).join('')}</div>
+    <h2>Álbuns dos Jackson 5</h2><div class="row">${EARLY_ALBUMS.filter(a => a.kind === 'jackson5').map(earlyAlbumCard).join('')}</div>
     <h2>Produtores</h2><div class="row">${producers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'producer:' + p.name, true, '', 'producer'); }).join('')}</div>
     <h2>Compositores</h2><div class="row">${composers.map(p => { const ys = p.list.map(t => +t.releaseYear).filter(Boolean); const span = ys.length ? Math.min(...ys) + (Math.max(...ys) > Math.min(...ys) ? '–' + Math.max(...ys) : '') + ' · ' : ''; return card(p.name, `${span}${p.list.length} faixas`, 'composer:' + p.name, true, '', 'composer'); }).join('')}</div>`, 'back');
   hydrateCovers(); fitRows();
 }
 
-const yearOf = name => name.startsWith('King of Pop —') ? 2008 : EDITION_YEARS[name] || (albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
+const yearOf = name => name.startsWith('King of Pop —') ? 2008 : EDITION_YEARS[name] || (earlyAlbumByName(name) || albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
 function heroHTML(name, kind, list, chips = '', cat = 'album') {
   const year = yearOf(name);
   const playable = list.filter(t => hasSource(t) && (!bubbleGroups || bubbleEnabled(t))).length;
@@ -1294,6 +1646,7 @@ function renderVersionBlocks() {
 }
 function searchView(q) {
   document.body.classList.remove('on-home');
+  setChronoViewActive(false);
   currentViewRefresh = () => {
     const only = $('#only-playable');
     const checked = Boolean(only && only.checked);
@@ -1305,11 +1658,14 @@ function searchView(q) {
   const list = tracks.filter(t => [t.title, t.album, t.producers, t.composers, t.artist].join(' ').toLowerCase().includes(needle));
   currentList = list;
   const alb = albums.filter(a => a.name.toLowerCase().includes(needle));
+  const earlyAlb = EARLY_ALBUMS.filter(a =>
+    a.name.toLowerCase().includes(needle) || a.artist.toLowerCase().includes(needle)
+    || (a.kind === 'motown' && 'motown'.includes(needle)));
   const comp = compilations.filter(c => c.name.toLowerCase().includes(needle));
   const peopleHit = [...producers.map(p => ({ ...p, kind: 'producer' })), ...composers.map(p => ({ ...p, kind: 'composer' }))]
     .filter(p => p.name.toLowerCase().includes(needle));
   $('#view').innerHTML = `<button class="chip" data-home>← Voltar</button><h2>Resultados para “${esc(q)}” (${list.length})</h2><label class="muted"><input type="checkbox" id="only-playable"> Só tocáveis</label>
-    ${alb.length ? `<div class="row">${alb.map(a => card(a.name, a.year, 'album:' + a.name, false, '', 'album')).join('')}</div>` : ''}
+    ${earlyAlb.length || alb.length ? `<div class="row">${earlyAlb.map(earlyAlbumCard).join('')}${alb.map(a => card(a.name, a.year, 'album:' + a.name, false, '', 'album')).join('')}</div>` : ''}
     ${comp.length ? `<div class="row">${comp.map(c => card(c.name, c.year, 'comp:' + c.name, false, '', 'compilation')).join('')}</div>` : ''}
     ${peopleHit.length ? `<div class="row">${peopleHit.map(p => card(p.name, `${p.list.length} faixas`, p.kind + ':' + p.name, true, '', p.kind)).join('')}</div>` : ''}
     ${trackRows(list)}`;
@@ -1317,6 +1673,314 @@ function searchView(q) {
   const only = $('#only-playable');
   if (only) only.onchange = () => { const rows = only.checked ? list.filter(hasSource) : list; currentList = rows;
     const tbl = document.querySelector('#view .tracks'); if (tbl) tbl.outerHTML = trackRows(rows); };
+}
+
+/* ---------- ordem cronológica ----------
+   Todas as faixas numa jornada só, pelo ano em que foram feitas
+   (ano de produção; sem ele, o ano da era; sem era conhecida, o
+   de lançamento): demo do Thriller lançada no Thriller 40 fica
+   em 1982, não em 2022, e Jam fica em 1991. Dentro do mesmo ano
+   vale a ordem do catálogo (álbum, edições, extras, participações).
+   Material produzido depois de 2009 (remixes póstumos, Xscape)
+   fecha a lista nas seções póstumas. A fila toca só o que está
+   na coleção, na ordem exata da lista, sem agrupar bolhas. */
+const CHRONO_END_YEAR = 2009; /* último ano dele: a intro parte daqui */
+const CHRONO_ERA_YEAR = {
+  'Pré-Off the Wall': 1978, 'Off the Wall': 1979, 'Thriller': 1982,
+  'Bad': 1987, 'Dangerous': 1991, 'HIStory': 1995,
+  'Blood on the Dance Floor': 1997, 'Invincible': 2001, 'MJ11': 2002,
+  'Michael': 2010, 'Xscape': 2014, 'Póstumo': 2010,
+};
+const CHRONO_ERA_RANK = Object.fromEntries(Object.keys(CHRONO_ERA_YEAR).map((era, i) => [era, i]));
+const chronoFirstYear = value => {
+  const m = String(value ?? '').match(/\b(?:19|20)\d{2}\b/);
+  return m ? +m[0] : null;
+};
+const chronoYear = t =>
+  chronoFirstYear(t.productionYear) || CHRONO_ERA_YEAR[t.era] ||
+  chronoFirstYear(t.releaseYear) || CHRONO_END_YEAR;
+let chronoListCache = null;
+function chronoTracks() {
+  if (!chronoListCache) {
+    chronoListCache = tracks.map((t, i) => ({ t, i, year: chronoYear(t) }))
+      .sort((a, b) => a.year - b.year
+        || (CHRONO_ERA_RANK[a.t.era] ?? 99) - (CHRONO_ERA_RANK[b.t.era] ?? 99)
+        || a.i - b.i)
+      .map(x => x.t);
+  }
+  return chronoListCache;
+}
+/* onde a jornada está: a faixa guardada (mesmo se o arquivo
+   sumiu depois, ela marca o ano da intro) e a primeira tocável
+   a partir dela; sem ponto guardado, a primeira tocável da lista */
+function chronoPoint() {
+  const list = chronoTracks();
+  const saved = chronoResume ? byId(chronoResume.trackId) : null;
+  const savedIndex = saved ? list.findIndex(t => t.id === saved.id) : -1;
+  const from = savedIndex >= 0 ? savedIndex : 0;
+  const start = list.slice(from).find(hasSource) || list.find(hasSource) || null;
+  return {
+    list,
+    saved,
+    savedIndex,
+    start,
+    position: saved && start && saved.id === start.id ? chronoResume.position : 0,
+    target: saved || start || list[0],
+  };
+}
+function chronoScrollTo(trackId, smooth = false) {
+  const row = document.querySelector(`tr[data-track="${CSS.escape(trackId)}"]`);
+  if (row) row.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+  return row;
+}
+function startChronoPlayback(track, position = 0) {
+  if (!track || !hasSource(track)) { openSettings(track ? track.title : ''); return; }
+  shuffleOn = false;
+  $('#shuffle').classList.remove('on');
+  /* já é a faixa da fila cronológica: só retoma, sem recarregar */
+  if (chronoQueueActive && currentId === track.id && audio.src) {
+    if (position > 0 && Math.abs(audio.currentTime - position) > 2) {
+      try { audio.currentTime = position; } catch {}
+    }
+    if (audio.paused) audio.play().catch(() => {});
+    saveChronoResume(track.id, audio.currentTime || position);
+    return;
+  }
+  playTrack(track, chronoTracks(), {
+    preserveOrder: true, chrono: true,
+    startAt: position, noTransition: position > 0,
+  });
+}
+function chronoDetail(opts = {}) {
+  document.body.classList.remove('on-home');
+  albumState = null;
+  const point = chronoPoint();
+  const { list, saved, start, position, target } = point;
+  currentList = list;
+  currentViewRefresh = () => {
+    const main = document.querySelector('main');
+    const scroll = main ? main.scrollTop : 0;
+    chronoDetail({ refresh: true });
+    if (main) main.scrollTop = scroll;
+  };
+  const playable = list.filter(hasSource).length;
+  const firstYear = chronoYear(list[0]);
+  const hasPosthumous = list.some(t => chronoYear(t) > CHRONO_END_YEAR);
+  const resumeIndex = saved ? point.savedIndex : (start ? list.findIndex(t => t.id === start.id) : 0);
+  const progress = list.length ? Math.round(Math.max(0, resumeIndex) / list.length * 100) : 0;
+  const fmtPos = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const [coverName, coverCat] = target ? albumCoverOf(target) : ['Off the Wall', 'album'];
+  const years = [];
+  for (const t of list) {
+    const year = chronoYear(t);
+    if (!years.length || years[years.length - 1].year !== year)
+      years.push({ year, list: [], startIndex: years.reduce((n, y) => n + y.list.length, 0) });
+    years[years.length - 1].list.push(t);
+  }
+  setView(`<div class="chrono-page">
+    <section class="chrono-hero">
+      <div class="chrono-hero-cover">${coverHTML(coverName, '', coverCat)}</div>
+      <div class="chrono-hero-text">
+        <div class="chrono-kicker">Ordem cronológica</div>
+        <h1>${firstYear} → ${CHRONO_END_YEAR}${hasPosthumous ? ' <span class="chrono-post">+ póstumo</span>' : ''}</h1>
+        <p class="muted">Todas as ${list.length} faixas pelo ano em que foram feitas · ${playable} na sua coleção</p>
+        ${target ? `<div class="chrono-resume-box">
+          <div class="chrono-resume-label">${saved ? 'Você parou em' : 'A jornada começa em'}</div>
+          <strong>${qual(target.title)}</strong>
+          <span class="muted">${chronoYear(target)} · ${esc(split(target.album)[0] || target.era || '')}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
+          <div class="chrono-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>
+          <div class="chrono-actions">
+            ${start ? `<button class="btn chrono-continue" data-chrono-continue>${ICON.playSmall} ${saved ? 'Continuar' : 'Começar'}</button>
+            ${saved ? '<button class="btn ghost" data-chrono-restart>Recomeçar do início</button>' : ''}`
+            : '<span class="muted">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</span>'}
+          </div>
+        </div>` : '<p class="notice">Nenhuma faixa na coleção ainda — upe suas faixas na engrenagem de configurações.</p>'}
+      </div>
+    </section>
+    ${years.map(({ year, list: yearList, startIndex }) => `<section class="chrono-year" id="chrono-year-${year}">
+      <div class="chrono-year-head"><span class="chrono-year-num">${year}</span>
+        <span class="muted">${year > CHRONO_END_YEAR ? 'póstumo · ' : ''}${yearList.length} ${yearList.length === 1 ? 'faixa' : 'faixas'} · ${yearList.filter(hasSource).length} na coleção</span></div>
+      ${trackRows(yearList, false, { groupBubbles: false, chrono: true, startIndex })}
+    </section>`).join('')}
+  </div>`);
+  setChronoViewActive(true);
+  if (target) {
+    const row = document.querySelector(`tr[data-track="${CSS.escape(target.id)}"]`);
+    if (row) row.classList.add('chrono-resume');
+  }
+  hydrateCovers();
+  if (opts.scrollToTarget && target) chronoScrollTo(target.id);
+  else if (!opts.refresh) document.querySelector('main').scrollTo(0, 0);
+}
+/* capas de cada ano p/ a intro: álbuns, edições, coletâneas,
+   singles, King of Pop, participações e a capa do álbum de cada
+   faixa daquele ano. Só entra capa que existe de verdade — foto
+   upada pela pessoa primeiro; foto do projeto só se carregar
+   (sem arquivo no repositório, ela é descartada no preload).
+   O carregamento é ao vivo: a intro começa na hora e as capas
+   vão entrando conforme chegam. */
+function chronoCoverItems(targetYear) {
+  const items = new Map();
+  const add = (year, name, cat, priority) => {
+    if (!name || !year || year < targetYear || year > CHRONO_END_YEAR) return;
+    const key = `${year}|${cat}|${name}`;
+    if (!items.has(key)) items.set(key, { year, name, cat, priority });
+  };
+  for (const a of albums) {
+    if (a.name === 'MJ11') for (let y = 2002; y <= CHRONO_END_YEAR; y++) add(y, a.name, 'album', 0);
+    else add(+a.year || null, a.name, 'album', 0);
+  }
+  for (const a of EARLY_ALBUMS) add(a.year, a.name, a.coverCat, 0);
+  for (const [base, editions] of Object.entries(EDITIONS))
+    for (const v of editions) {
+      if (v === base) continue;
+      add(EDITION_YEARS[v] || (albums.find(a => a.name === base) || {}).year || null, v, 'edition', 1);
+    }
+  add(EDITION_YEARS['Michael (2022)'], 'Michael', 'album', 1);
+  for (const c of compilations) add(+c.year || null, c.name, 'compilation', 2);
+  for (const t of singles) add(t.singleYear, t.title, 'single', 3);
+  for (const t of promos) add(t.singleYear, t.title, 'promo', 3);
+  for (const v of KOP) add(2008, v.name, 'kingofpop', 4);
+  for (const t of guests) add(chronoYear(t), t.title, 'guest', 5);
+  for (const t of tracks) {
+    const [name, cat] = albumCoverOf(t);
+    add(chronoYear(t), name, cat, 6);
+  }
+  return [...items.values()]
+    .filter(item => hasUserCover(coverKey(item.cat, item.name)) || bundledCover(coverKey(item.cat, item.name)))
+    .sort((a, b) => (hasUserCover(coverKey(b.cat, b.name)) - hasUserCover(coverKey(a.cat, a.name)))
+      || a.priority - b.priority || a.year - b.year || a.name.localeCompare(b.name));
+}
+function chronoCoverPool(targetYear) {
+  const byYear = new Map();
+  const items = chronoCoverItems(targetYear);
+  let next = 0, stopped = false;
+  const loadOne = async item => {
+    const url = await coverURL(coverKey(item.cat, item.name)).catch(() => null);
+    if (!url || stopped) return;
+    const ok = await new Promise(res => {
+      const img = new Image();
+      const timer = setTimeout(() => res(false), 2500);
+      img.onload = () => { clearTimeout(timer); res(true); };
+      img.onerror = () => { clearTimeout(timer); res(false); };
+      img.src = url;
+    });
+    if (!ok || stopped) return;
+    if (!byYear.has(item.year)) byYear.set(item.year, []);
+    const pool = byYear.get(item.year);
+    if (!pool.some(x => x.url === url)) pool.push({ ...item, url });
+  };
+  const workers = Array.from({ length: 20 }, async () => {
+    while (!stopped && next < items.length) await loadOne(items[next++]);
+  });
+  return { byYear, done: Promise.all(workers), stop: () => { stopped = true; } };
+}
+const chronoYearLabel = year => {
+  const album = albums.find(a => +a.year === year);
+  if (album) return album.name;
+  const era = Object.keys(CHRONO_ERA_YEAR).find(name => CHRONO_ERA_YEAR[name] === year);
+  return era || String(year);
+};
+/* intro estilo Marvel: os anos descem de 2009 até o ano da faixa
+   onde ele parou (ou da primeira faixa), com as capas de cada
+   ano passando em painéis atrás do número gigante. Pular (ou
+   clicar) vai direto ao fim e retoma; Esc fecha sem tocar. */
+function chronoIntro(point, onDone) {
+  const token = ++chronoIntroToken;
+  document.querySelector('#chrono-intro')?.remove();
+  const targetYear = Math.min(CHRONO_END_YEAR, chronoYear(point.target));
+  const pool = chronoCoverPool(targetYear);
+  const tileCount = 24;
+  const overlay = document.createElement('div');
+  overlay.id = 'chrono-intro';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', `Ordem cronológica: de ${CHRONO_END_YEAR} até ${targetYear}`);
+  overlay.innerHTML = `
+    <div class="chrono-intro-grid" aria-hidden="true">${Array.from({ length: tileCount }, (_, i) =>
+      `<div class="chrono-intro-tile" style="animation-delay:${(i % 8) * 90}ms"><span>${esc(chronoYearLabel(CHRONO_END_YEAR))}</span><img alt="" hidden></div>`).join('')}</div>
+    <div class="chrono-intro-shade" aria-hidden="true"></div>
+    <div class="chrono-intro-center">
+      <div class="chrono-intro-kicker">Ordem cronológica</div>
+      <div class="chrono-intro-year">${CHRONO_END_YEAR}</div>
+      <div class="chrono-intro-track">${point.saved ? 'Você parou em' : 'A jornada começa em'} <strong>${qual(point.target.title)}</strong></div>
+    </div>
+    <button class="chrono-intro-skip" type="button">Pular</button>`;
+  document.body.appendChild(overlay);
+  const yearEl = overlay.querySelector('.chrono-intro-year');
+  const centerEl = overlay.querySelector('.chrono-intro-center');
+  const tiles = [...overlay.querySelectorAll('.chrono-intro-tile')];
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const span = CHRONO_END_YEAR - targetYear;
+  /* teto de 4,2s: a intro não pode passar da janela do clique,
+     senão o navegador bloqueia o play automático no fim dela */
+  const duration = reduced ? 450 : Math.min(4200, Math.max(2200, 1300 + span * 75));
+  let shownYear = CHRONO_END_YEAR, cycle = 0, lastCycleAt = 0, finished = false;
+  const paintTiles = year => {
+    const covers = pool.byYear.get(year) || [];
+    tiles.forEach((tile, i) => {
+      const img = tile.querySelector('img');
+      const label = tile.querySelector('span');
+      if (covers.length) {
+        const cover = covers[(cycle * 5 + i * 3) % covers.length];
+        if (img.dataset.src !== cover.url) { img.src = cover.url; img.dataset.src = cover.url; }
+        img.hidden = false; label.hidden = true;
+        tile.classList.add('has-cover');
+      } else {
+        img.hidden = true; label.hidden = false;
+        label.textContent = chronoYearLabel(year);
+        tile.classList.remove('has-cover');
+      }
+    });
+  };
+  paintTiles(shownYear);
+  const finish = (play = true) => {
+    if (finished || token !== chronoIntroToken) return;
+    finished = true;
+    pool.stop();
+    document.removeEventListener('keydown', onKey, true);
+    overlay.classList.add('leaving');
+    setTimeout(() => overlay.remove(), reduced ? 30 : 300);
+    onDone(play);
+  };
+  const onKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); finish(true); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  overlay.addEventListener('click', () => finish(true));
+  overlay.querySelector('.chrono-intro-skip').focus({ preventScroll: true });
+  const startedAt = performance.now();
+  const frame = now => {
+    if (finished || token !== chronoIntroToken) return;
+    const progress = Math.min(1, (now - startedAt) / duration);
+    const travel = Math.min(1, progress / 0.86);
+    const eased = 1 - Math.pow(1 - travel, 2.1);
+    const year = Math.round(CHRONO_END_YEAR - eased * span);
+    if (year !== shownYear) {
+      shownYear = year;
+      yearEl.textContent = String(year);
+      yearEl.classList.remove('tick'); void yearEl.offsetWidth; yearEl.classList.add('tick');
+      cycle += 1; paintTiles(year); lastCycleAt = now;
+    } else if (!reduced && now - lastCycleAt > 110) {
+      cycle += 1; paintTiles(year); lastCycleAt = now;
+    }
+    if (progress >= 0.86) centerEl.classList.add('landed');
+    if (progress >= 1) { finish(true); return; }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+function openChrono() {
+  if (document.querySelector('#chrono-intro')) return;
+  $('#search').value = '';
+  const point = chronoPoint();
+  chronoDetail();
+  chronoIntro(point, play => {
+    if (!chronoViewActive) return;
+    if (point.target) chronoScrollTo(point.target.id, true);
+    if (play && point.start) startChronoPlayback(point.start, point.position);
+  });
 }
 
 /* ---------- player ----------
@@ -1376,6 +2040,9 @@ setGain(audio, 1); setGain(inactiveAudio, 0);
 async function playTrack(t, list, opts = {}) {
   if (!t) return;
   if (!hasSource(t)) { openSettings(t.title); return; }
+  /* tocar fora da jornada não apaga o ponto dela, só sai da fila
+     cronológica; tocar dentro dela marca o novo ponto */
+  chronoQueueActive = Boolean(opts.chrono);
   queueRespectBubbles = !opts.preserveOrder && bubbleGroups;
   queue = bubbleQueueList(list || currentList, !opts.preserveOrder).filter(hasSource);
   /* faixa de família agrupada: garante as outras da família
@@ -1397,7 +2064,10 @@ async function playTrack(t, list, opts = {}) {
   }
   if (!queue.some(x => x.id === t.id)) queue = [t, ...queue];
   qi = queue.findIndex(x => x.id === t.id);
-  await transitionToTrack(t, { manual: true });
+  if (opts.chrono) saveChronoResume(t.id, opts.startAt || 0);
+  await transitionToTrack(t, {
+    manual: true, startAt: opts.startAt || 0, noTransition: Boolean(opts.noTransition),
+  });
 }
 const queueTrackPlayable = t => !queueRespectBubbles || bubbleEnabled(t);
 function nextQueueIndex(d = 1) {
@@ -1438,6 +2108,8 @@ async function transitionToTrack(t, opts = {}) {
   const token = ++transitionToken;
   transitionPending = true;
   const playing = Boolean(audio.src && currentId && currentId !== t.id && !audio.paused);
+  /* retomada cronológica entra direto no ponto guardado, sem fade */
+  if (opts.noTransition) { await load(t, { ...opts, token }); return; }
   /* fade out manual: a atual baixa o volume e só então a próxima
      entra (no automático, a rampa acontece no fim da faixa) */
   if (transitionMode === 'fade-out' && playing && opts.manual) {
@@ -1461,6 +2133,12 @@ function updatePlayingRows() {
   });
   document.querySelectorAll('[data-bubble-track]').forEach(b =>
     b.classList.toggle('on', b.dataset.bubbleTrack === currentId));
+  if (chronoViewActive && chronoQueueActive && currentId) {
+    document.querySelectorAll('tr.chrono-resume').forEach(r =>
+      r.classList.toggle('chrono-resume', r.dataset.track === currentId));
+    const row = document.querySelector(`tr[data-track="${CSS.escape(currentId)}"]`);
+    if (row) row.classList.add('chrono-resume');
+  }
 }
 async function load(t, opts = {}) {
   const token = opts.token ?? ++transitionToken;
@@ -1470,7 +2148,7 @@ async function load(t, opts = {}) {
   if (token !== transitionToken || myLoad !== loadToken) return;
   const oldAudio = audio;
   const oldPlaying = Boolean(oldAudio.src && currentId && currentId !== t.id && !oldAudio.paused);
-  const useStandby = Boolean(blob && currentId !== t.id
+  const useStandby = Boolean(blob && currentId !== t.id && !opts.noTransition
     && (transitionMode === 'crossfade' || transitionMode === 'fade-in'));
   const target = useStandby ? inactiveAudio : oldAudio;
   /* estatísticas: no crossfade, o restinho da faixa atual ainda
@@ -1496,6 +2174,19 @@ async function load(t, opts = {}) {
   }
   target.dataset.trackId = t.id;
   currentId = t.id; audio = target;
+  /* fila cronológica: cada faixa que entra vira o ponto de
+     retomada (avanço automático incluso), na posição pedida */
+  if (chronoQueueActive) saveChronoResume(t.id, opts.startAt || 0);
+  if (opts.startAt > 0) {
+    const seekStart = () => {
+      try {
+        if (isFinite(target.duration) && target.duration > 0)
+          target.currentTime = Math.min(opts.startAt, Math.max(0, target.duration - 0.25));
+      } catch {}
+    };
+    if (target.readyState >= 1) seekStart();
+    else target.addEventListener('loadedmetadata', seekStart, { once: true });
+  }
   if (target !== oldAudio) inactiveAudio = oldAudio;
   $('#player').classList.remove('empty'); stopPreview();
   $('#now-title').textContent = t.title;
@@ -1557,6 +2248,9 @@ function attachAudio(el) {
       if (delta > 0 && delta <= 1.5) { statsPendingId = currentId; statsPendingSec += delta; if (statsPendingSec >= 5) flushStatsSeconds(); }
     }
     statsLastTime = audio.currentTime;
+    /* ponto cronológico acompanha a posição, gravado a cada ~2s */
+    if (chronoQueueActive && currentId && Date.now() - chronoLastSaveAt > 2000)
+      saveChronoResume(currentId, audio.currentTime);
     $('#cur').textContent = fmt(audio.currentTime); $('#dur').textContent = fmt(audio.duration);
     if (audio.duration) { const v = audio.currentTime / audio.duration * 100; $('#seek').value = v; $('#seek').style.background = `linear-gradient(90deg,#fff ${v}%,#3a3a4a ${v}%)`; }
     /* transição automática no fim da faixa: crossfade começa a
@@ -1568,7 +2262,8 @@ function attachAudio(el) {
       const remaining = audio.duration - audio.currentTime;
       const effective = Math.min(transitionSeconds, audio.duration * 0.45);
       if (remaining <= effective && remaining > 0.25) {
-        if (transitionMode === 'crossfade' && scheduledTransitionFor !== statsLoadToken) {
+        if (transitionMode === 'crossfade' && scheduledTransitionFor !== statsLoadToken
+          && !(chronoQueueActive && repeatOn === 0 && qi >= queue.length - 1)) {
           scheduledTransitionFor = statsLoadToken;
           const idx = nextQueueIndex(1);
           if (idx >= 0) { qi = idx; transitionToTrack(queue[qi], { auto: true, fadeSeconds: remaining }); }
@@ -1586,6 +2281,7 @@ function attachAudio(el) {
   el.addEventListener('seeking', () => {
     if (el !== audio) return;
     statsLastTime = null;
+    if (chronoQueueActive && currentId) saveChronoResume(currentId, audio.currentTime);
     /* voltou para antes do trecho de fade out: cancela a rampa */
     if (fadeOutStartedFor !== null && isFinite(audio.duration) && audio.duration > 0) {
       const remaining = audio.duration - audio.currentTime;
@@ -1601,6 +2297,7 @@ function attachAudio(el) {
   el.addEventListener('pause', () => {
     if (el !== audio) return;
     flushStatsSeconds(); statsLastTime = null; $('#play').innerHTML = ICON.play;
+    if (chronoQueueActive && currentId) saveChronoResume(currentId, audio.currentTime);
   });
   el.addEventListener('ended', () => {
     if (el !== audio) return;
@@ -1609,6 +2306,11 @@ function attachAudio(el) {
     if (repeatOn === 2) {
       statsLoadToken += 1; cancelFade(audio); setGain(audio, 1);
       audio.currentTime = 0; audio.play().catch(() => {});
+      if (chronoQueueActive && currentId) saveChronoResume(currentId, 0);
+    } else if (chronoQueueActive && repeatOn === 0 && qi >= queue.length - 1) {
+      /* fim da jornada: para na última, sem voltar ao começo, e
+         limpa o ponto — a próxima abertura começa do início */
+      clearChronoResume(); chronoQueueActive = false;
     } else step(1, { auto: true });
   });
 }
@@ -1631,8 +2333,13 @@ $('#next').onclick = () => step(1); $('#prev').onclick = () => step(-1);
 $('#shuffle').onclick = e => { shuffleOn = !shuffleOn; e.currentTarget.classList.toggle('on', shuffleOn); };
 $('#repeat').onclick = e => { repeatOn = (repeatOn + 1) % 3; e.currentTarget.classList.toggle('on', repeatOn > 0); e.currentTarget.innerHTML = ICON.repeat + (repeatOn === 2 ? '<span class="repeat-one">1</span>' : ''); };
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
-document.addEventListener('visibilitychange', () => { if (document.hidden) flushStatsSeconds(); });
-window.addEventListener('beforeunload', flushStatsSeconds);
+const saveChronoPointNow = () => {
+  if (chronoQueueActive && currentId) saveChronoResume(currentId, audio.currentTime);
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { flushStatsSeconds(); saveChronoPointNow(); }
+});
+window.addEventListener('beforeunload', () => { flushStatsSeconds(); saveChronoPointNow(); });
 $('#volume').oninput = e => {
   baseVolume = Math.min(1, Math.max(0, e.target.value / 100));
   e.target.style.background = `linear-gradient(90deg,#fff ${e.target.value}%,#3a3a4a ${e.target.value}%)`;
@@ -1646,10 +2353,16 @@ $('#volume').oninput = e => {
    álbum, edição ou coletânea. Álbum de outro artista (participação)
    abre a página dele com as faixas da coleção que estão nele. */
 const presenceCoverCat = (kind, name) => kind === 'compilation' || compilations.some(c => c.name === name) ? 'compilation'
+  : earlyAlbumByName(name) ? earlyAlbumByName(name).coverCat
   : Object.entries(EDITIONS).some(([base, list]) => list.includes(name) && name !== base) ? 'edition' : 'album';
 const presenceChips = (kind, names) => names.map(name =>
   `<button class="person-chip presence-chip" data-presence="${kind}:${esc(name)}" title="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}" aria-label="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}">${coverHTML(name, 'small', presenceCoverCat(kind, name))}${esc(name)}</button>`).join(' ');
 function openPresence(kind, name) {
+  if (earlyAlbumByName(name)) {
+    $('#modal').hidden = true;
+    earlyAlbumDetail(name);
+    return;
+  }
   if (kind === 'compilation' || compilations.some(c => c.name === name)) {
     $('#modal').hidden = true;
     compDetail(name);
@@ -1665,7 +2378,8 @@ function info(t) {
   modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button>
     <h2>${qual(t.title)}</h2>
     <p class="muted">${esc(t.artist)}${t.type ? ' · ' + esc(t.type) : ''}${t.productionYear ? ' · produzido em ' + esc(t.productionYear) : ''}${t.releaseYear ? ' · lançado em ' + esc(t.releaseYear) : ''}</p>
-    ${split(t.album).length ? `<h3>Presente no álbum</h3><p>${presenceChips('album', split(t.album))}</p>` : ''}
+    ${(() => { const names = [...new Set([...earlyAlbumNamesForTrack(t.id), ...split(t.album)])];
+      return names.length ? `<h3>Presente no álbum</h3><p>${presenceChips('album', names)}</p>` : ''; })()}
     ${split(t.compilations).length ? `<h3>Presente na coletânea</h3><p>${presenceChips('compilation', split(t.compilations))}</p>` : ''}
     ${t.producers ? `<h3>Produção</h3><p>${split(t.producers).map(n => `<button class="person-chip" data-person="producer:${esc(n)}">${coverHTML(n, 'round small', 'producer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     ${t.composers ? `<h3>Composição</h3><p>${split(t.composers).map(n => `<button class="person-chip" data-person="composer:${esc(n)}">${coverHTML(n, 'round small', 'composer')}${esc(n)}</button>`).join(' ')}</p>` : ''}
@@ -2210,7 +2924,7 @@ function openSettings(prefill = '', tab = 'tracks') {
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet settings-sheet"><button class="chip" data-close>✕ Fechar</button>
     <h2>Configurações — sua coleção</h2>
-    <p class="muted">Tudo que você upar fica guardado só neste navegador — nada é enviado para servidor nenhum.</p>
+    <p class="muted">Tudo que você upar fica guardado só neste navegador. A única exceção é opcional: se você configurar a conta na aba Configurações, só as estatísticas de audição sincronizam.</p>
     <div class="set-tabs" role="tablist">
       <button class="set-tab ${setTab === 'tracks' ? 'on' : ''}" data-settab="tracks" role="tab" aria-selected="${setTab === 'tracks'}">${ICON.music} Faixas</button>
       <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">${ICON.film} Videoclipes</button>
@@ -2280,6 +2994,30 @@ function renderGeneralSettings() {
       ${[[80, 'Menor'], [100, 'Padrão'], [115, 'Maior']].map(([v, l]) =>
         `<button class="chip ${uiScale === v ? 'on' : ''}" data-uiscale="${v}">${l} (${v}%)</button>`).join('')}
     </div>
+    <h3 class="stats-title">Conta e sincronização das estatísticas</h3>
+    <p class="notice">Opcional: com uma conta gratuita no <strong>Supabase</strong> (projeto seu), as <strong>estatísticas de audição</strong> sincronizam entre celular, computador e perfis — login por <strong>link no e-mail</strong>, sem senha. Só as estatísticas sobem: <strong>áudios, fotos e clipes continuam só neste navegador</strong>. Sem configurar nada, tudo segue como hoje, só local. O passo a passo para criar o projeto está no arquivo <strong>SINCRONIZACAO.md</strong> do repositório; depois é colar aqui a <strong>URL do projeto</strong> e a chave <strong>publishable/anon</strong> (a pública — nunca a secret/service_role).</p>
+    <div class="sync-form">
+      <label>URL do projeto Supabase
+        <input type="url" id="sync-url" placeholder="https://seuprojeto.supabase.co" value="${esc(syncConfig ? syncConfig.url : '')}" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Chave publishable/anon
+        <input type="text" id="sync-key" placeholder="sb_publishable_… ou eyJ…" value="${esc(syncConfig ? syncConfig.key : '')}" autocomplete="off" spellcheck="false">
+      </label>
+      <p><button class="btn ghost" id="sync-save-config">Guardar configuração neste aparelho</button></p>
+      <label>Seu e-mail (o mesmo em todos os aparelhos)
+        <input type="email" id="sync-email" placeholder="voce@exemplo.com" value="${esc(syncSession ? syncSession.email || '' : '')}" autocomplete="email">
+      </label>
+      <p class="sync-actions">
+        <button class="btn" id="sync-login">Enviar link de login</button>
+        <button class="btn ghost" id="sync-now" ${syncLoggedIn() ? '' : 'hidden'}>Sincronizar agora</button>
+        <button class="btn ghost" id="sync-logout" ${syncLoggedIn() ? '' : 'hidden'}>Sair da conta</button>
+      </p>
+      <p class="muted" id="sync-status">${esc(syncStatus || (syncLoggedIn()
+        ? 'Conta conectada' + (syncSession.email ? ' como ' + syncSession.email : '') + '. A sincronização é automática ao ouvir e ao abrir o site.'
+        : syncConfigured()
+          ? 'Projeto configurado neste aparelho. Envie o link de login para o seu e-mail e abra o link neste aparelho.'
+          : 'Ainda não configurado neste aparelho.'))}</p>
+    </div>
     <h3 class="stats-title">Instalar como app</h3>
     <p class="notice">O site pode ser <strong>instalado como aplicativo</strong>: ícone na tela inicial, janela própria em tela cheia e abertura offline do código e do catálogo. Os arquivos que você upou continuam guardados neste navegador — instalar não apaga nem move nada.</p>
     <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
@@ -2315,6 +3053,47 @@ function renderGeneralSettings() {
     try { await deferredInstallPrompt.userChoice; } catch {}
     deferredInstallPrompt = null;
     installBtn.hidden = true;
+  };
+  const syncSaveBtn = $('#sync-save-config');
+  if (syncSaveBtn) syncSaveBtn.onclick = () => {
+    const url = ($('#sync-url').value || '').trim().replace(/\/+$/, '');
+    const key = ($('#sync-key').value || '').trim();
+    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || !key) {
+      setSyncStatus('Confira a URL (https://seuprojeto.supabase.co) e a chave publishable/anon do projeto.');
+      return;
+    }
+    if (/service_role|sb_secret_/i.test(key)) {
+      setSyncStatus('Essa é a chave secreta — ela nunca vai no site. Use a publishable/anon.');
+      return;
+    }
+    syncConfig = { url, key };
+    save('soh-sync-config', syncConfig);
+    setSyncStatus('Configuração guardada neste aparelho. Agora envie o link de login para o seu e-mail.');
+  };
+  const syncLoginBtn = $('#sync-login');
+  if (syncLoginBtn) syncLoginBtn.onclick = async () => {
+    const email = ($('#sync-email').value || '').trim();
+    if (!syncConfigured()) { setSyncStatus('Guarde primeiro a URL e a chave do projeto, aqui em cima.'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { setSyncStatus('Digite um e-mail válido para receber o link de login.'); return; }
+    syncLoginBtn.disabled = true;
+    try {
+      await syncSendMagicLink(email);
+      setSyncStatus('Link enviado para ' + email + '. Abra o e-mail neste aparelho e clique no link — você volta para cá já logado e sincroniza.');
+    } catch (err) {
+      setSyncStatus('Não deu para enviar o link (' + err.message + '). Confira a URL/chave do projeto e se o endereço do site está liberado no Supabase (Authentication → URL Configuration).');
+    } finally { syncLoginBtn.disabled = false; }
+  };
+  const syncNowBtn = $('#sync-now');
+  if (syncNowBtn) syncNowBtn.onclick = async () => {
+    syncNowBtn.disabled = true;
+    setSyncStatus('Sincronizando…');
+    await syncStatsNow('manual');
+    syncNowBtn.disabled = false;
+  };
+  const syncLogoutBtn = $('#sync-logout');
+  if (syncLogoutBtn) syncLogoutBtn.onclick = async () => {
+    await syncSignOut();
+    renderGeneralSettings();
   };
 }
 
@@ -2476,7 +3255,8 @@ function renderVideoSettings() {
 function photoItems() {
   const editions = Object.entries(EDITIONS).flatMap(([base, list]) => list.filter(v => v !== base));
   return [
-    ['album', 'Álbuns', albums.map(a => a.name)],
+    ['album', 'Álbuns', [...MOTOWN_ALBUMS.map(a => a.name), ...albums.map(a => a.name)]],
+    ['guestalbum', 'Álbuns dos Jackson 5', JACKSON5_ALBUMS.map(a => a.name)],
     ['edition', 'Edições e extras', editions],
     ['single', 'Singles', singles.map(t => t.title)],
     ['promo', 'Singles promocionais', promos.map(t => t.title)],
@@ -2773,9 +3553,11 @@ function closeModal() {
   if (currentPlaylistId) playlistDetail(currentPlaylistId);
 }
 $('#go-home').onclick = () => { $('#search').value = ''; home(); };
+$('#logo-home').onclick = () => { $('#search').value = ''; home(); };
+$('#open-chrono').onclick = () => openChrono();
 $('#open-info').onclick = () => { const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button><h2>Sobre a coleção</h2>
-  <p>${tracks.length} faixas · ${tracks.filter(hasSource).length} na sua coleção · ${albums.length} álbuns · ${singles.length} singles · ${promos.length} singles promocionais · ${compilations.length} coletâneas · ${guests.length} participações · ${producers.length} produtores · ${composers.length} compositores.</p>
+  modal.innerHTML = `<div class="sheet"><button class="chip" data-close>✕ Fechar</button><div class="logo logo-large" aria-label="State of HIStory"><span class="logo-state">STATE OF</span><span class="logo-history" aria-hidden="true"></span></div><h2>Sobre a coleção</h2>
+  <p>${tracks.length} faixas · ${tracks.filter(hasSource).length} na sua coleção · ${albums.length + MOTOWN_ALBUMS.length} álbuns · ${JACKSON5_ALBUMS.length} álbuns dos Jackson 5 · ${singles.length} singles · ${promos.length} singles promocionais · ${compilations.length} coletâneas · ${guests.length} participações · ${producers.length} produtores · ${composers.length} compositores.</p>
   <p class="muted">Projeto de fã, sem afiliação com o espólio. Nenhum áudio vem embutido: cada pessoa coloca as próprias faixas na engrenagem de configurações, guardadas só no navegador dela.</p></div>`;
   modal.hidden = false; };
 $('#search').addEventListener('input', e => e.target.value.trim() ? searchView(e.target.value.trim()) : home());
@@ -3007,7 +3789,12 @@ document.addEventListener('click', async e => {
   const infoBtn = e.target.closest('[data-info]');
   if (infoBtn) { info(tracks.find(t => t.id === infoBtn.dataset.info)); return; }
   const playInfo = e.target.closest('[data-playinfo]');
-  if (playInfo) { $('#modal').hidden = true; playTrack(tracks.find(t => t.id === playInfo.dataset.playinfo)); return; }
+  if (playInfo) {
+    $('#modal').hidden = true;
+    const t = tracks.find(x => x.id === playInfo.dataset.playinfo);
+    if (chronoViewActive) startChronoPlayback(t, 0); else playTrack(t);
+    return;
+  }
   const remove = e.target.closest('[data-remove]');
   if (remove) {
     const id = remove.dataset.remove;
@@ -3016,6 +3803,20 @@ document.addEventListener('click', async e => {
     renderSettings(); return;
   }
   if (e.target.closest('[data-home]')) { home(); return; }
+  if (e.target.closest('[data-chrono-continue]')) {
+    const point = chronoPoint();
+    if (point.start) startChronoPlayback(point.start, point.position);
+    else openSettings();
+    return;
+  }
+  if (e.target.closest('[data-chrono-restart]')) {
+    clearChronoResume();
+    chronoDetail();
+    const first = chronoTracks().find(hasSource);
+    if (first) { chronoScrollTo(first.id, true); startChronoPlayback(first, 0); }
+    else openSettings();
+    return;
+  }
   if (e.target.closest('[data-playall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) playTrack(pool[0], currentList, { preserveOrder: preserve }); else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
   if (e.target.closest('[data-shuffleall]')) { const preserve = Boolean(currentPlaylistId); const pool = bubblePlayableList(currentList, preserve); if (pool.length) { shuffleOn = true; $('#shuffle').classList.add('on'); playTrack(pool[Math.floor(Math.random() * pool.length)], currentList, { preserveOrder: preserve }); } else if (currentPlaylistId) openAddTracks(currentPlaylistId); else openSettings(); return; }
   const flip = e.target.closest('[data-flip]');
@@ -3039,6 +3840,7 @@ document.addEventListener('click', async e => {
   if (open) {
     const [kind, ...rest] = open.dataset.open.split(':'); const name = rest.join(':');
     if (kind === 'playlist') playlistDetail(name);
+    else if (kind === 'motown' || kind === 'jackson5') earlyAlbumDetail(name);
     else if (kind === 'album') versionPicker(name);
     else if (kind === 'comp') compDetail(name);
     else if (kind === 'producer') detail(name, 'Produtor', producers.find(p => p.name === name).list, 'producer');
@@ -3112,6 +3914,7 @@ document.addEventListener('click', async e => {
     }
     const t = tracks.find(t => t.id === row.dataset.track) || currentList.find(t => t.id === row.dataset.track);
     if (t && t.placeholder) openSettings(t.title);
+    else if (t && chronoViewActive) startChronoPlayback(t, 0);
     else if (t) playTrack(t, currentList, { preserveOrder: Boolean(currentPlaylistId) });
   }
 });
@@ -3175,6 +3978,12 @@ window.addEventListener('resize', queueFitRows);
 if (window.ResizeObserver) new ResizeObserver(queueFitRows).observe(document.querySelector('main'));
 
 home(); fitBackground();
+/* conta/sincronização: volta do link mágico e sync de abertura */
+captureSyncRedirect();
+if (syncLoggedIn()) setTimeout(() => syncStatsNow('abertura'), 1500);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && syncLoggedIn()) scheduleSync();
+});
 
 /* rolagem lateral das fileiras: arrastar pro lado com deslize suave (inércia) e roda do mouse, igual ao app */
 let dragRow = null, dragX = 0, dragScroll = 0, dragged = false, dragVel = 0, dragLastX = 0, dragLastT = 0, glideRAF = 0;
