@@ -24,7 +24,7 @@ try {
   if (isFinite(sohVeil)) document.documentElement.style.setProperty('--bg-veil-opacity', String(sohVeil / 100));
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="style.css?v=20261230-configuracoes">
+<link rel="stylesheet" href="style.css?v=20261230-aleatorio-roleta">
 </head>
 <body>
 <header>
@@ -41,7 +41,7 @@ try {
 <footer class="player empty" id="player">
   <div class="now"><div id="now-cover" class="cover small"></div><div><div id="now-title">Nada tocando</div><div id="now-album" class="muted">Adicione suas faixas na engrenagem de configurações</div></div></div>
   <div class="controls">
-    <button id="shuffle" title="Aleatório" aria-label="Aleatório"><svg class="icon" width="16" height="16" style="--icon-size:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h4l10-12h4"/><path d="m18 4 2 2-2 2"/><path d="M2 6h4l2.5 3"/><path d="M13.5 15 16 18h4"/><path d="m18 16 2 2-2 2"/></svg></button>
+    <button id="shuffle" title="Aleatório: clique para sortear uma música (segure para desligar)" aria-label="Aleatório: sortear uma música" aria-pressed="false"><svg class="icon" width="16" height="16" style="--icon-size:16px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h4l10-12h4"/><path d="m18 4 2 2-2 2"/><path d="M2 6h4l2.5 3"/><path d="M13.5 15 16 18h4"/><path d="m18 16 2 2-2 2"/></svg></button>
     <button id="prev" title="Anterior" aria-label="Faixa anterior"><svg class="icon" width="18" height="18" style="--icon-size:18px" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 5v14L8 12z"/><path d="M6 5v14"/></svg></button>
     <button id="play" class="play" title="Tocar/pausar" aria-label="Tocar ou pausar"><svg class="icon" width="18" height="18" style="--icon-size:18px" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg></button>
     <button id="next" title="Próxima" aria-label="Próxima faixa"><svg class="icon" width="18" height="18" style="--icon-size:18px" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 11 7-11 7z"/><path d="M18 5v14"/></svg></button>
@@ -59,7 +59,7 @@ try {
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261230-configuracoes"></script>
+<script src="app.js?v=20261230-aleatorio-roleta"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

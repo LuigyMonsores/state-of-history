@@ -2907,6 +2907,7 @@ setGain(audio, 1); setGain(inactiveAudio, 0);
 
 async function playTrack(t, list, opts = {}) {
   if (!t) return;
+  cancelShuffleRoulette(); /* escolha manual vence a roleta em andamento */
   if (!hasSource(t)) { openSettings(t.title); return; }
   /* tocar fora da jornada não apaga o ponto dela, só sai da fila
      cronológica; tocar dentro dela marca o novo ponto */
@@ -2966,6 +2967,7 @@ function nextQueueIndex(d = 1) {
   return qi;
 }
 function step(d, opts = {}) {
+  cancelShuffleRoulette(); /* próxima/anterior (ou fim da faixa) vence a roleta */
   if (!queue.length) return;
   const idx = nextQueueIndex(d);
   if (idx < 0) return;
@@ -3197,6 +3199,7 @@ function attachAudio(el) {
 }
 attachAudio(audio); attachAudio(reserveAudio);
 $('#play').onclick = () => {
+  cancelShuffleRoulette();
   if (!audio.src) { const pool = tracks.filter(t => hasSource(t) && (!bubbleGroups || bubbleEnabled(t))); if (pool.length) playTrack(pool[Math.floor(Math.random() * pool.length)], pool); else openSettings(); return; }
   if (audio.paused) {
     cancelFade(audio); cancelFade(inactiveAudio);
@@ -3211,7 +3214,182 @@ $('#play').onclick = () => {
   }
 };
 $('#next').onclick = () => step(1); $('#prev').onclick = () => step(-1);
-$('#shuffle').onclick = e => { shuffleOn = !shuffleOn; e.currentTarget.classList.toggle('on', shuffleOn); };
+/* ---------- aleatório do player: roleta ----------
+   Pedido de Luigy em 30/12/2026: o botão "não funcionava" — ele só
+   ligava/desligava o modo aleatório, sem tocar nada na hora, e na
+   barra vazia ele é o único botão visível. Agora clicar sorteia uma
+   música de verdade: uma roleta passa por várias capas/títulos,
+   desacelerando, até pousar na selecionada, que então toca. O modo
+   aleatório fica ligado para as próximas (próxima/fim de faixa
+   continuam sorteando na fila). Segurar o botão (ou Shift+clique)
+   desliga o modo sem sortear. Clicar de novo durante a roleta pousa
+   na hora; Esc cancela sem trocar a faixa; escolher outra faixa,
+   próxima/anterior ou pausar também cancela a roleta pendente.
+   A roleta é só visual: nenhuma faixa intermediária toca nem conta
+   nas estatísticas — a atual segue tocando até a selecionada pousar. */
+let shuffleRoulette = null; /* {timer, overlay, finish, cancel} enquanto gira */
+function cancelShuffleRoulette() {
+  if (shuffleRoulette) shuffleRoulette.cancel();
+}
+function shuffleCandidates() {
+  /* contexto atual primeiro: a fila que está tocando (álbum,
+     playlist, busca...), sem repetir a faixa atual e respeitando
+     bolhas desligadas. Na jornada cronológica o aleatório sai dela
+     (a ordem dela é fixa) e sorteia da coleção, sem apagar o ponto.
+     Sem fila útil, sorteia da coleção inteira. */
+  if (!chronoQueueActive && queue.length > 1) {
+    const entries = queue.map((t, i) => ({ t, i }))
+      .filter(({ t }) => t.id !== currentId && hasSource(t) && queueTrackPlayable(t));
+    if (entries.length) return { entries, fromQueue: true };
+  }
+  /* da coleção inteira, só música: comentário/entrevista, intro e
+     snippet não são sorteados (na fila de um álbum/extras, a lista
+     é respeitada como está, com o que ela tiver) */
+  let pool = tracks.filter(t => t.id !== currentId && hasSource(t)
+    && (!bubbleGroups || bubbleEnabled(t))
+    && t.type !== 'Entrevista/Comentário' && t.type !== 'Intro' && t.type !== 'Snippet');
+  if (!pool.length) pool = tracks.filter(t => t.id !== currentId && hasSource(t)
+    && (!bubbleGroups || bubbleEnabled(t)));
+  if (pool.length) return { entries: pool.map(t => ({ t, i: -1 })), fromQueue: false, pool };
+  /* só a atual na coleção: sorteia ela mesma e recomeça */
+  const cur = currentId ? byId(currentId) : null;
+  if (cur && hasSource(cur)) return { entries: [{ t: cur, i: qi }], fromQueue: queue.length > 0, pool: [cur] };
+  return { entries: [], fromQueue: false, pool: [] };
+}
+function paintShuffleButton() {
+  const btn = $('#shuffle');
+  btn.classList.toggle('on', shuffleOn);
+  btn.classList.toggle('rolling', Boolean(shuffleRoulette));
+  btn.setAttribute('aria-pressed', String(shuffleOn));
+  btn.title = shuffleRoulette
+    ? 'Sorteando… clique para pousar agora, Esc para cancelar'
+    : 'Aleatório: clique para sortear uma música (segure para desligar)';
+}
+function startShuffleRoulette() {
+  if (shuffleRoulette) { shuffleRoulette.finish(); return; } /* clique pousa na hora */
+  const { entries, fromQueue, pool } = shuffleCandidates();
+  if (!entries.length) { openSettings(); return; }
+  const chosen = entries[Math.floor(Math.random() * entries.length)];
+  const land = () => {
+    shuffleOn = true;
+    if (fromQueue && chosen.i >= 0 && queue[chosen.i] && queue[chosen.i].id === chosen.t.id) {
+      qi = chosen.i;
+      transitionToTrack(chosen.t, { manual: true });
+    } else {
+      playTrack(chosen.t, pool && pool.length ? pool : tracks);
+    }
+    paintShuffleButton();
+  };
+  /* movimento reduzido: sorteia direto, sem roleta */
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) { land(); return; }
+  /* sequência que passa na tela: várias músicas do mesmo contexto,
+     sem repetir em seguida e sem mostrar a selecionada antes da
+     hora (quando há alternativa); a última é a selecionada */
+  const passingPool = entries.filter(e => e.t.id !== chosen.t.id);
+  const steps = [];
+  let lastId = currentId;
+  const stepCount = Math.min(17, Math.max(8, entries.length * 3));
+  for (let n = 0; n < stepCount; n++) {
+    const options = (passingPool.length ? passingPool : entries)
+      .filter(e => e.t.id !== lastId);
+    const pick = options.length
+      ? options[Math.floor(Math.random() * options.length)]
+      : entries[0];
+    steps.push(pick.t); lastId = pick.t.id;
+  }
+  steps.push(chosen.t);
+  /* intervalos crescentes: começa rápido e desacelera até pousar */
+  const delays = [50, 55, 60, 65, 72, 80, 88, 98, 110, 125, 142, 162, 185, 212, 243, 278, 318];
+  const overlay = document.createElement('div');
+  overlay.id = 'shuffle-roulette';
+  overlay.setAttribute('role', 'status');
+  overlay.innerHTML = `<div class="shuffle-card">
+      <div class="shuffle-label">Sorteando…</div>
+      <div class="shuffle-cover-wrap"></div>
+      <div class="shuffle-title"></div>
+      <div class="shuffle-album muted"></div>
+    </div>`;
+  document.body.appendChild(overlay);
+  const card = overlay.querySelector('.shuffle-card');
+  const label = overlay.querySelector('.shuffle-label');
+  const coverWrap = overlay.querySelector('.shuffle-cover-wrap');
+  const titleEl = overlay.querySelector('.shuffle-title');
+  const albumEl = overlay.querySelector('.shuffle-album');
+  const wasOn = shuffleOn;
+  let index = -1, done = false;
+  const show = t => {
+    const albumName = split(t.album)[0] || t.era || t.title;
+    coverWrap.innerHTML = coverHTML(albumName, 'shuffle-cover', 'album');
+    hydrateCovers(coverWrap);
+    titleEl.innerHTML = qual(t.title);
+    albumEl.textContent = albumName;
+    card.classList.remove('tick'); void card.offsetWidth; card.classList.add('tick');
+  };
+  const cleanup = () => {
+    if (shuffleRoulette && shuffleRoulette.overlay === overlay) shuffleRoulette = null;
+    document.removeEventListener('keydown', onKey, true);
+    paintShuffleButton();
+  };
+  const finish = () => {
+    if (done) return; done = true;
+    clearTimeout(shuffleRoulette && shuffleRoulette.timer);
+    show(chosen.t);
+    label.textContent = 'Selecionada';
+    overlay.classList.add('landed');
+    overlay.setAttribute('aria-label', `Música selecionada: ${chosen.t.title}`);
+    land();
+    setTimeout(() => {
+      overlay.classList.add('leaving');
+      setTimeout(() => overlay.remove(), 220);
+    }, 520);
+    cleanup();
+  };
+  const cancel = () => {
+    if (done) return; done = true;
+    clearTimeout(shuffleRoulette && shuffleRoulette.timer);
+    overlay.remove();
+    shuffleOn = wasOn; /* cancelar não muda o modo que estava */
+    cleanup();
+  };
+  const onKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  shuffleRoulette = { timer: null, overlay, finish, cancel };
+  paintShuffleButton();
+  const tick = () => {
+    if (done) return;
+    index += 1;
+    if (index >= steps.length - 1) { finish(); return; }
+    show(steps[index]);
+    shuffleRoulette.timer = setTimeout(tick, delays[Math.min(index, delays.length - 1)]);
+  };
+  tick();
+}
+let shuffleHoldTimer = null, shuffleHoldFired = false;
+const shuffleBtn = $('#shuffle');
+shuffleBtn.addEventListener('pointerdown', e => {
+  shuffleHoldFired = false;
+  if (e.button !== undefined && e.button !== 0) return;
+  clearTimeout(shuffleHoldTimer);
+  shuffleHoldTimer = setTimeout(() => {
+    if (shuffleOn && !shuffleRoulette) {
+      shuffleHoldFired = true;
+      shuffleOn = false;
+      paintShuffleButton();
+    }
+  }, 650);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
+  shuffleBtn.addEventListener(ev, () => clearTimeout(shuffleHoldTimer)));
+shuffleBtn.onclick = e => {
+  if (shuffleHoldFired) { shuffleHoldFired = false; return; } /* segurar já desligou */
+  if (e.shiftKey && shuffleOn && !shuffleRoulette) {
+    shuffleOn = false; paintShuffleButton(); return;
+  }
+  startShuffleRoulette();
+};
+paintShuffleButton();
 $('#repeat').onclick = e => { repeatOn = (repeatOn + 1) % 3; e.currentTarget.classList.toggle('on', repeatOn > 0); e.currentTarget.innerHTML = ICON.repeat + (repeatOn === 2 ? '<span class="repeat-one">1</span>' : ''); };
 $('#seek').oninput = e => { if (audio.duration) audio.currentTime = e.target.value / 100 * audio.duration; };
 const saveChronoPointNow = () => {
