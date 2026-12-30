@@ -1430,8 +1430,7 @@ body.interface-spectrum-on #interface-spectrum{opacity:.55}
 @media(prefers-reduced-motion:reduce){.tier-sheet.has-selection .tier-label,.tier-sheet.has-selection .tier-pool-label{animation:none}.tier-item{transition:none}}
 
 /* informações faltantes vindas da Michael Jackson Wiki: seção na
-   janela de informações da faixa, linha no cabeçalho do álbum e
-   marquinha "wiki" ao lado do crédito no palco */
+   janela de informações da faixa e linha no cabeçalho do álbum */
 .wiki-info{margin-top:calc(14px * var(--ui-scale,1))}
 .wiki-info p{margin:calc(4px * var(--ui-scale,1)) 0}
 .wiki-info a,.hero-wiki a{color:#f87171;text-decoration:none}
@@ -1439,4 +1438,3 @@ body.interface-spectrum-on #interface-spectrum{opacity:.55}
 .wiki-summary{color:#d8d8e6}
 .wiki-source{font-size:calc(12px * var(--ui-scale,1));color:#a7a7b8}
 .hero-wiki{margin-top:calc(6px * var(--ui-scale,1));font-size:calc(13px * var(--ui-scale,1));color:rgba(255,255,255,.75)}
-.wiki-mark{font-size:.72em;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#f87171;vertical-align:super}

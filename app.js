@@ -2689,7 +2689,8 @@ function fillWikiAlbumHero(name) {
   }).catch(() => {});
 }
 /* palco (cronológica e tela cheia): compositor/produtor que o
-   catálogo não tem vem da wiki, marcado como "wiki" ao lado */
+   catálogo não tem vem da Michael Jackson Wiki, sem marquinha
+   ao lado — a fonte fica creditada no README do projeto */
 function wikiStageField(track, field) {
   if (split(track[field]).length) return '';
   const cached = wikiCached(`track:${track.id}`);
@@ -2718,12 +2719,11 @@ function trackStageInfoHTML(track, position = 0, journey = true) {
   const producers = split(track.producers);
   const wikiComposers = composers.length ? '' : wikiStageField(track, 'composers');
   const wikiProducers = producers.length ? '' : wikiStageField(track, 'producers');
-  const wikiMark = ' <span class="wiki-mark" title="Informação da Michael Jackson Wiki">wiki</span>';
   return `${journey ? '<div class="chrono-resume-label">Você parou em</div>' : ''}
           <strong>${qual(track.title)}</strong>
           <span class="muted">${chronoYear(track)} · ${esc(chronoOriginAlbum(track))}${journey && position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
-          <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : wikiComposers ? esc(wikiComposers) + wikiMark : 'não informada'}</span>
-          <span class="muted chrono-producers">Produtor(es): ${producers.length ? esc(producers.join(', ')) : wikiProducers ? esc(wikiProducers) + wikiMark : 'não informado'}</span>`;
+          <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : wikiComposers ? esc(wikiComposers) : 'não informada'}</span>
+          <span class="muted chrono-producers">Produtor(es): ${producers.length ? esc(producers.join(', ')) : wikiProducers ? esc(wikiProducers) : 'não informado'}</span>`;
 }
 const chronoResumeBoxHTML = (track, position = 0) => trackStageInfoHTML(track, position, true);
 const expandedInfoHTML = track => trackStageInfoHTML(track, 0, false);

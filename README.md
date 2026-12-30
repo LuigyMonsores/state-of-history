@@ -17,6 +17,11 @@ incluindo demos, snippets, remixes e demais versões no catálogo.
 - **Cada pessoa é responsável pelo conteúdo que colocar** na sua cópia:
   use apenas arquivos que você tem o direito de usar.
 - Este projeto não ensina nem facilita pirataria.
+- **Algumas informações exibidas no site vêm da
+  [Michael Jackson Wiki](https://michael-jackson.fandom.com/wiki/)**:
+  quando o catálogo do projeto não traz um dado — como compositor,
+  produtor ou ano de uma faixa, ou dados de um álbum além do ano — o
+  site busca essa informação lá e a mostra sem marcação ao lado.
 
 ## Como usar
 
@@ -112,12 +117,14 @@ Na mesma aba, **Desfoque do fundo**
 e **Opacidade do gradiente preto** (0–100%, padrão 100%) ajustam o
 visual do fundo e ficam guardados naquele navegador.
 
-Informação que o catálogo não traz — compositor, produtor ou ano de
-uma faixa, dados de um álbum além do ano — é buscada na
-[Michael Jackson Wiki](https://michael-jackson.fandom.com/wiki/),
-mostrada com a fonte linkada e guardada em cache só no navegador.
-Sem página ou sem o campo na wiki, o espaço continua em branco:
-nada é inventado.
+Algumas informações exibidas no site vêm da
+[Michael Jackson Wiki](https://michael-jackson.fandom.com/wiki/):
+informação que o catálogo não traz — compositor, produtor ou ano de
+uma faixa, dados de um álbum além do ano — é buscada nesse site e
+guardada em cache só no navegador. No palco, ela aparece sem
+marquinha ao lado; na janela de informações da faixa e no cabeçalho
+do álbum, a fonte continua linkada. Sem página ou sem o campo na
+wiki, o espaço continua em branco: nada é inventado.
 
 ## Instalar como app
 
