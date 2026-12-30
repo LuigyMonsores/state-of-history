@@ -945,9 +945,13 @@ html{font-size:calc(16px * var(--ui-scale,1))}
    30/12/2026): linha atual em destaque, rolando junto com a
    música; clicar numa linha pula para aquele ponto */
 .chrono-lyrics{flex:0 1 calc(430px * var(--ui-scale,1));min-width:calc(260px * var(--ui-scale,1));align-self:stretch;display:flex;flex-direction:column;padding:calc(16px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));border:none;border-radius:calc(12px * var(--ui-scale,1));background:rgba(0,0,0,.38)}
-.chrono-lyrics-head{display:flex;align-items:baseline;gap:calc(10px * var(--ui-scale,1));margin-bottom:calc(10px * var(--ui-scale,1))}
+.chrono-lyrics-head{display:flex;align-items:center;gap:calc(10px * var(--ui-scale,1));margin-bottom:calc(10px * var(--ui-scale,1))}
 .chrono-lyrics-label{color:#ff4d57;font-size:calc(12px * var(--ui-scale,1));font-weight:800;letter-spacing:.18em;text-transform:uppercase;flex:0 0 auto}
-.chrono-lyrics-source{color:rgba(255,255,255,.38);font-size:calc(10px * var(--ui-scale,1));font-weight:700;letter-spacing:.14em;flex:0 0 auto;margin-left:auto}
+.chrono-lyrics-translate{flex:0 0 auto;padding:calc(4px * var(--ui-scale,1)) calc(11px * var(--ui-scale,1));border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(255,255,255,.06);color:rgba(255,255,255,.75);font:inherit;font-size:calc(11px * var(--ui-scale,1));font-weight:700;cursor:pointer;transition:background .2s ease,color .2s ease,border-color .2s ease,opacity .2s ease}
+.chrono-lyrics-translate:hover:not(:disabled){color:#fff;border-color:rgba(255,255,255,.45)}
+.chrono-lyrics-translate.on{background:#e30613;border-color:#e30613;color:#fff}
+.chrono-lyrics-translate:disabled{opacity:.35;cursor:default}
+.chrono-lyrics-source{color:rgba(255,255,255,.38);font-size:calc(10px * var(--ui-scale,1));font-weight:700;letter-spacing:.14em;flex:0 0 auto;margin-left:auto;text-align:right}
 .chrono-lyrics-body{position:relative;flex:1;min-height:calc(150px * var(--ui-scale,1));max-height:calc(264px * var(--ui-scale,1));overflow-y:auto;overflow-x:hidden;padding:calc(6px * var(--ui-scale,1)) calc(4px * var(--ui-scale,1));scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent;-webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent)}
 .chrono-lyrics-body::-webkit-scrollbar{width:calc(4px * var(--ui-scale,1))}
 .chrono-lyrics-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:999px}

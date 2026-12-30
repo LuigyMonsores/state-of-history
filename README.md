@@ -126,6 +126,17 @@ marquinha ao lado; na janela de informações da faixa e no cabeçalho
 do álbum, a fonte continua linkada. Sem página ou sem o campo na
 wiki, o espaço continua em branco: nada é inventado.
 
+No topo da ordem cronológica e no reprodutor em tela cheia, o painel
+de **letra sincronizada** (buscada na [LRCLIB](https://lrclib.net/))
+tem um botão **Tradução/Original**: a letra passa para português
+linha a linha, mantendo os tempos e o destaque da linha do momento,
+e o botão volta ao idioma original. A tradução é automática
+(Google Translate, com a [MyMemory](https://mymemory.translated.net/)
+como reserva) e cada linha traduzida fica guardada em cache só no
+navegador, então repetir a faixa não busca de novo. A escolha
+original/traduzido fica guardada e vale para as próximas faixas;
+se a tradução falhar, a letra continua no original.
+
 ## Instalar como app
 
 O site é um **PWA instalável**: ícone na tela inicial, janela própria

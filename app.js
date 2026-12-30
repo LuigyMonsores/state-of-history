@@ -2809,24 +2809,39 @@ function updateChronoResumeBox(track, position = 0) {
    e duração do arquivo), então reabrir não busca de novo; sem
    letra sincronizada, mostra a letra comum se houver, e sem
    nenhuma, um estado vazio discreto. Clicar numa linha pula
-   para aquele ponto da música. */
+   para aquele ponto da música.
+   Tradução (pedido de Luigy em 30/12/2026): botão no painel
+   alterna original/traduzido, linha a linha, mantendo os tempos
+   e a sincronia. Traduz só as linhas únicas (refrão repetido não
+   retraduz), em lotes, e guarda cada linha traduzida neste
+   navegador — reabrir, repetir a faixa ou outra música com a
+   mesma linha não busca de novo. A escolha original/traduzido
+   fica guardada e vale para as próximas faixas. */
 const CHRONO_LYRICS_CACHE_KEY = 'soh-lyrics-cache-v1';
+const CHRONO_LYRICS_TRANSLATION_CACHE_KEY = 'soh-lyrics-translation-cache-v1';
 const CHRONO_LYRICS_MISS_TTL = 7 * 24 * 60 * 60 * 1000;
-let chronoLyricsState = { trackId: null, status: 'idle', lines: [], active: -1, position: 0, title: '' };
+let chronoLyricsTranslated = localStorage.getItem('soh-lyrics-translated') === '1';
+let chronoLyricsState = {
+  trackId: null, status: 'idle', lines: [], active: -1, position: 0, title: '',
+  translatedTexts: null, translationStatus: 'idle', translationProgress: 0,
+  translationError: '',
+};
 let chronoLyricsToken = 0;
+let chronoLyricsTranslationToken = 0;
 const chronoLyricsInflight = new Map();
-function chronoLyricsCacheRead() {
+const chronoLyricsTranslationInflight = new Map();
+function chronoLyricsCacheRead(key = CHRONO_LYRICS_CACHE_KEY) {
   try {
-    const raw = JSON.parse(localStorage.getItem(CHRONO_LYRICS_CACHE_KEY) || '{}');
+    const raw = JSON.parse(localStorage.getItem(key) || '{}');
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
   } catch { return {}; }
 }
-function chronoLyricsCacheWrite(cache) {
-  try { localStorage.setItem(CHRONO_LYRICS_CACHE_KEY, JSON.stringify(cache)); return; } catch {}
+function chronoLyricsCacheWrite(cache, key = CHRONO_LYRICS_CACHE_KEY) {
+  try { localStorage.setItem(key, JSON.stringify(cache)); return; } catch {}
   /* sem espaço: descarta as entradas mais antigas e tenta de novo */
   const keys = Object.keys(cache).sort((a, b) => (cache[a].at || 0) - (cache[b].at || 0));
-  for (const key of keys.slice(0, Math.ceil(keys.length / 2))) delete cache[key];
-  try { localStorage.setItem(CHRONO_LYRICS_CACHE_KEY, JSON.stringify(cache)); } catch {}
+  for (const k of keys.slice(0, Math.ceil(keys.length / 2))) delete cache[k];
+  try { localStorage.setItem(key, JSON.stringify(cache)); } catch {}
 }
 function chronoLyricsDuration(track) {
   if (typeof currentId !== 'undefined' && currentId === track.id
@@ -2993,9 +3008,268 @@ async function fetchChronoLyrics(track) {
     chronoLyricsInflight.delete(cacheKey);
   }
 }
+/* tradução da letra, linha a linha: cache por linha original
+   (refrão e linhas repetidas entre músicas reaproveitam), lotes
+   curtos para a tradução não embaralhar a ordem, e o resultado
+   só entra se voltar com o mesmo número de linhas — senão o
+   lote é refeito linha a linha. Via principal: Google Translate
+   (idioma detectado -> pt-BR); reserva: MyMemory (gratuita, sem
+   chave, com limite diário). Se as duas falharem, a letra fica
+   no original e o botão volta a oferecer a tradução; as linhas
+   já traduzidas ficam no cache, então tentar de novo retoma de
+   onde parou em vez de retraduzir tudo. */
+function chronoLyricsTranslationCacheRead() {
+  const raw = chronoLyricsCacheRead(CHRONO_LYRICS_TRANSLATION_CACHE_KEY);
+  return raw.lines && typeof raw.lines === 'object' && !Array.isArray(raw.lines)
+    ? raw : { lines: {} };
+}
+function chronoLyricsTranslationCacheSave(cache) {
+  const keys = Object.keys(cache.lines);
+  if (keys.length > 6000) {
+    keys.sort((a, b) => (cache.lines[a][1] || 0) - (cache.lines[b][1] || 0));
+    for (const key of keys.slice(0, keys.length - 6000)) delete cache.lines[key];
+  }
+  chronoLyricsCacheWrite(cache, CHRONO_LYRICS_TRANSLATION_CACHE_KEY);
+}
+function chronoLyricsLinesKey(lines) {
+  let hash = 5381;
+  const text = lines.map(line => `${line.t}:${line.text}`).join('\n');
+  for (let i = 0; i < text.length; i++)
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+function chronoLyricsTranslatedFromCache(lines) {
+  const { lines: cached } = chronoLyricsTranslationCacheRead();
+  const missing = [];
+  const seen = new Set();
+  const texts = lines.map(line => {
+    if (!line.text) return '';
+    const hit = cached[line.text];
+    if (hit && typeof hit[0] === 'string' && hit[0]) return hit[0];
+    if (!seen.has(line.text)) { seen.add(line.text); missing.push(line.text); }
+    return null;
+  });
+  return { texts, missing };
+}
+function splitLongLyricLine(text, max = 420) {
+  if (text.length <= max) return [text];
+  const pieces = [];
+  let current = '';
+  for (const word of text.split(/\s+/)) {
+    if (word.length > max) {
+      if (current) { pieces.push(current); current = ''; }
+      for (let i = 0; i < word.length; i += max) pieces.push(word.slice(i, i + max));
+    } else if (!current) current = word;
+    else if (current.length + 1 + word.length <= max) current += ` ${word}`;
+    else { pieces.push(current); current = word; }
+  }
+  if (current) pieces.push(current);
+  return pieces.length ? pieces : [text];
+}
+function decodeLyricEntities(text) {
+  if (!text || !text.includes('&')) return text || '';
+  const el = document.createElement('textarea');
+  el.innerHTML = text;
+  return el.value;
+}
+async function chronoLyricsFetchJson(url) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  try {
+    const res = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally { if (timer) clearTimeout(timer); }
+}
+async function translateLyricChunkGoogle(texts) {
+  const data = await chronoLyricsFetchJson(
+    'https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=pt-BR&dt=t&q='
+    + encodeURIComponent(texts.join('\n')));
+  const segments = Array.isArray(data) && Array.isArray(data[0]) ? data[0] : [];
+  const joined = segments.map(seg => (Array.isArray(seg) ? seg[0] || '' : '')).join('');
+  if (!joined.trim()) throw new Error('tradução vazia');
+  return joined.split(/\r?\n/).map(s => decodeLyricEntities(s).trim());
+}
+async function translateLyricChunkMyMemory(texts) {
+  const data = await chronoLyricsFetchJson(
+    'https://api.mymemory.translated.net/get?langpair=en%7Cpt-BR&q='
+    + encodeURIComponent(texts.join('\n')));
+  const translated = data && data.responseData
+    ? String(data.responseData.translatedText || '') : '';
+  const status = String((data && data.responseStatus) || '');
+  if ((data && data.quotaFinished) || /YOU USED ALL AVAILABLE FREE TRANSLATIONS/i.test(translated))
+    throw new Error('limite diário do serviço de tradução atingido');
+  if (status && status !== '200'
+    || /QUERY LENGTH LIMIT|INVALID (?:EMAIL|SOURCE|TARGET)|NO QUERY SPECIFIED|MYMEMORY WARNING/i.test(translated)
+    || !translated.trim())
+    throw new Error('serviço de tradução indisponível');
+  return translated.split(/\r?\n/).map(s => decodeLyricEntities(s).trim());
+}
+async function translateLyricChunk(texts) {
+  let lastError = null;
+  for (const translate of [translateLyricChunkGoogle, translateLyricChunkMyMemory]) {
+    try {
+      const result = await translate(texts);
+      const filled = result.filter(Boolean);
+      if (filled.length === texts.length) return filled;
+      if (texts.length === 1 && filled.length) return [filled.join(' ')];
+      lastError = new Error('tradução fora de ordem');
+    } catch (err) { lastError = err; }
+  }
+  /* lote voltou com número de linhas diferente nas duas vias:
+     refaz linha a linha para não desalinhar da sincronia */
+  if (texts.length > 1) {
+    const out = [];
+    for (const text of texts) out.push((await translateLyricChunk([text]))[0]);
+    return out;
+  }
+  throw lastError || new Error('tradução indisponível');
+}
+async function translateChronoLyricsLines(lines, onProgress) {
+  const { texts, missing } = chronoLyricsTranslatedFromCache(lines);
+  if (!missing.length) return texts;
+  /* linha longa demais para um lote vira pedaços, remontada depois */
+  const piecesByOwner = new Map(missing.map(text => [text, splitLongLyricLine(text)]));
+  const uniquePieces = [...new Set([...piecesByOwner.values()].flat())];
+  const translatedPieces = new Map();
+  const chunks = [];
+  let chunk = [], chunkLength = 0;
+  for (const piece of uniquePieces) {
+    if (chunk.length && chunkLength + 1 + piece.length > 420) {
+      chunks.push(chunk); chunk = []; chunkLength = 0;
+    }
+    chunk.push(piece);
+    chunkLength += (chunkLength ? 1 : 0) + piece.length;
+  }
+  if (chunk.length) chunks.push(chunk);
+  let done = 0;
+  for (const part of chunks) {
+    const result = await translateLyricChunk(part);
+    part.forEach((piece, i) => translatedPieces.set(piece, result[i]));
+    done += part.length;
+    /* guarda o que já veio: se o próximo lote falhar, a próxima
+       tentativa retoma daqui */
+    const cache = chronoLyricsTranslationCacheRead();
+    for (const owner of missing) {
+      const pieces = piecesByOwner.get(owner);
+      if (pieces.every(piece => translatedPieces.has(piece)))
+        cache.lines[owner] = [pieces.map(piece => translatedPieces.get(piece)).join(' '), Date.now()];
+    }
+    chronoLyricsTranslationCacheSave(cache);
+    if (onProgress) onProgress(Math.round(done / uniquePieces.length * 100));
+  }
+  return chronoLyricsTranslatedFromCache(lines).texts
+    .map((text, i) => text || lines[i].text);
+}
+function chronoLyricsRenderKey() {
+  const s = chronoLyricsState;
+  return `${s.trackId}:${s.status}:`
+    + `${chronoLyricsTranslated && s.translationStatus === 'ready' ? 'pt' : 'orig'}:`
+    + s.translationStatus;
+}
+function updateChronoLyricsTranslateButton() {
+  const btn = stageRoot().querySelector('.chrono-lyrics-translate');
+  if (!btn) return;
+  const s = chronoLyricsState;
+  const hasLines = ['synced', 'plain'].includes(s.status) && s.lines.length > 0;
+  btn.disabled = !hasLines;
+  btn.classList.toggle('on', chronoLyricsTranslated);
+  btn.setAttribute('aria-pressed', String(chronoLyricsTranslated));
+  btn.textContent = s.translationStatus === 'loading'
+    ? `Traduzindo… ${s.translationProgress || 0}%`
+    : chronoLyricsTranslated ? 'Original' : 'Tradução';
+  btn.title = s.translationStatus === 'loading'
+    ? 'Cancelar a tradução e voltar ao original'
+    : chronoLyricsTranslated
+      ? 'Mostrar a letra no idioma original'
+      : 'Traduzir a letra para português, linha a linha';
+}
+function ensureChronoLyricsTranslation() {
+  const s = chronoLyricsState;
+  if (!chronoLyricsTranslated || !['synced', 'plain'].includes(s.status)
+    || !s.lines.length || s.translationStatus === 'ready') return;
+  const key = `${s.trackId}:${chronoLyricsLinesKey(s.lines)}`;
+  if (s.translationStatus === 'loading'
+    && chronoLyricsTranslationInflight.has(key)) return;
+  const { missing } = chronoLyricsTranslatedFromCache(s.lines);
+  if (!missing.length) {
+    s.translatedTexts = chronoLyricsTranslatedFromCache(s.lines).texts;
+    s.translationStatus = 'ready';
+    s.translationError = '';
+    if (stageViewActive()) renderChronoLyrics();
+    return;
+  }
+  const token = ++chronoLyricsTranslationToken;
+  const trackId = s.trackId;
+  s.translationStatus = 'loading';
+  s.translationProgress = 0;
+  s.translationError = '';
+  if (stageViewActive()) renderChronoLyrics();
+  let job = chronoLyricsTranslationInflight.get(key);
+  if (!job) {
+    job = translateChronoLyricsLines(s.lines, progress => {
+      if (token !== chronoLyricsTranslationToken
+        || chronoLyricsState.trackId !== trackId) return;
+      chronoLyricsState.translationProgress = progress;
+      updateChronoLyricsTranslateButton();
+    });
+    chronoLyricsTranslationInflight.set(key, job);
+    job.catch(() => {}).finally(() => {
+      if (chronoLyricsTranslationInflight.get(key) === job)
+        chronoLyricsTranslationInflight.delete(key);
+    });
+  }
+  job.then(texts => {
+    if (token !== chronoLyricsTranslationToken
+      || chronoLyricsState.trackId !== trackId) return;
+    chronoLyricsState.translatedTexts = texts;
+    chronoLyricsState.translationStatus = 'ready';
+    chronoLyricsState.translationProgress = 100;
+    if (stageViewActive()) renderChronoLyrics();
+  }).catch(err => {
+    if (token !== chronoLyricsTranslationToken
+      || chronoLyricsState.trackId !== trackId) return;
+    chronoLyricsState.translatedTexts = null;
+    chronoLyricsState.translationStatus = 'error';
+    chronoLyricsState.translationError =
+      `Não consegui traduzir agora (${err && err.message ? err.message : 'erro de rede'}). `
+      + 'Toque em Tradução para tentar de novo.';
+    /* volta ao original para não repetir a falha a cada faixa */
+    chronoLyricsTranslated = false;
+    localStorage.setItem('soh-lyrics-translated', '0');
+    if (stageViewActive()) renderChronoLyrics();
+  });
+}
+function toggleChronoLyricsTranslation() {
+  const s = chronoLyricsState;
+  if (!['synced', 'plain'].includes(s.status) || !s.lines.length) return;
+  if (s.translationStatus === 'loading') {
+    chronoLyricsTranslationToken += 1; /* cancela a pintura; o cache aproveita o que vier */
+    s.translationStatus = 'idle';
+    s.translationProgress = 0;
+    chronoLyricsTranslated = false;
+    localStorage.setItem('soh-lyrics-translated', '0');
+    renderChronoLyrics();
+    return;
+  }
+  chronoLyricsTranslated = !chronoLyricsTranslated;
+  localStorage.setItem('soh-lyrics-translated', chronoLyricsTranslated ? '1' : '0');
+  s.translationError = '';
+  if (chronoLyricsTranslated) {
+    if (s.translationStatus === 'error') s.translationStatus = 'idle';
+    ensureChronoLyricsTranslation();
+    /* ensure já pinta quando busca ou acha no cache; se a
+       tradução já estava pronta, pinta aqui */
+    if (s.translationStatus === 'ready') renderChronoLyrics();
+  } else renderChronoLyrics();
+}
 function chronoLyricsPanelHTML() {
   return `<div class="chrono-lyrics-head">
       <span class="chrono-lyrics-label">Letra</span>
+      <button type="button" class="chrono-lyrics-translate${
+        chronoLyricsTranslated ? ' on' : ''}" aria-pressed="${chronoLyricsTranslated}"
+        title="Traduzir a letra para português, linha a linha" disabled>${
+        chronoLyricsTranslated ? 'Original' : 'Tradução'}</button>
       <span class="chrono-lyrics-source">LRCLIB</span>
     </div>
     <div class="chrono-lyrics-body" aria-live="off">
@@ -3008,6 +3282,12 @@ function renderChronoLyrics() {
   const body = panel.querySelector('.chrono-lyrics-body');
   if (!body) return;
   const { status, lines } = chronoLyricsState;
+  const showTranslated = chronoLyricsTranslated
+    && chronoLyricsState.translationStatus === 'ready'
+    && Array.isArray(chronoLyricsState.translatedTexts);
+  body.lang = showTranslated ? 'pt-BR' : 'en';
+  const source = panel.querySelector('.chrono-lyrics-source');
+  if (source) source.textContent = showTranslated ? 'LRCLIB + tradução' : 'LRCLIB';
   if (status === 'loading') {
     body.innerHTML = '<p class="chrono-lyrics-empty">Buscando a letra…</p>';
   } else if (status === 'instrumental') {
@@ -3017,18 +3297,29 @@ function renderChronoLyrics() {
   } else if (!lines.length) {
     body.innerHTML = '<p class="chrono-lyrics-empty">Sem letra sincronizada para esta faixa.</p>';
   } else {
-    body.innerHTML = lines.map((line, i) =>
-      `<div class="chrono-lyric-line${line.text ? '' : ' blank'}" data-lyric-index="${i}"${
+    body.innerHTML = lines.map((line, i) => {
+      const text = showTranslated
+        ? chronoLyricsState.translatedTexts[i] || line.text : line.text;
+      return `<div class="chrono-lyric-line${line.text ? '' : ' blank'}" data-lyric-index="${i}"${
         line.t !== null && line.t !== undefined ? ` data-lyric-time="${line.t}" title="Ir para este ponto"` : ''
-      }>${esc(line.text || '♪')}</div>`).join('');
+      }>${esc(text || '♪')}</div>`;
+    }).join('');
     if (status === 'plain') {
       const note = document.createElement('p');
       note.className = 'chrono-lyrics-note';
       note.textContent = 'Letra sem sincronia.';
       body.appendChild(note);
     }
+    if (chronoLyricsState.translationStatus === 'error'
+      && chronoLyricsState.translationError) {
+      const note = document.createElement('p');
+      note.className = 'chrono-lyrics-note';
+      note.textContent = chronoLyricsState.translationError;
+      body.appendChild(note);
+    }
   }
-  body.dataset.lyricsRendered = `${chronoLyricsState.trackId}:${status}`;
+  updateChronoLyricsTranslateButton();
+  body.dataset.lyricsRendered = chronoLyricsRenderKey();
   body.dataset.lyricsStatus = status;
   panel.dataset.lyricsStatus = status;
   /* sem letra na tela cheia (pedido de Luigy em 30/12/2026): o
@@ -3104,15 +3395,22 @@ function syncChronoLyrics(track, position = 0) {
     /* painel recém-aberto (expandido sobre a cronológica ou o
        contrário) ainda não tem a letra pintada: pinta agora */
     const body = stageRoot().querySelector('.chrono-lyrics-body');
-    if (body && body.dataset.lyricsRendered !== `${track.id}:${chronoLyricsState.status}`)
+    if (body && body.dataset.lyricsRendered !== chronoLyricsRenderKey())
       renderChronoLyrics();
     else updateChronoLyricsPosition(true);
+    /* tradução ligada e ainda não buscada nesta faixa (painel
+       reaberto, por exemplo): busca agora */
+    if (chronoLyricsState.translationStatus === 'idle')
+      ensureChronoLyricsTranslation();
     return;
   }
   const token = ++chronoLyricsToken;
+  chronoLyricsTranslationToken += 1;
   chronoLyricsState = {
     trackId: track.id, status: 'loading', lines: [], active: -1,
     position, title: track.title, durationUsed: duration,
+    translatedTexts: null, translationStatus: 'idle',
+    translationProgress: 0, translationError: '',
   };
   renderChronoLyrics();
   fetchChronoLyrics(track)
@@ -3122,6 +3420,7 @@ function syncChronoLyrics(track, position = 0) {
         ...chronoLyricsState, status: result.status, lines: result.lines, active: -1,
       };
       renderChronoLyrics();
+      ensureChronoLyricsTranslation();
       prefetchChronoLyrics(track);
     })
     .catch(() => {
@@ -3131,6 +3430,12 @@ function syncChronoLyrics(track, position = 0) {
     });
 }
 function bindChronoLyrics() {
+  const translateBtn = stageRoot().querySelector('.chrono-lyrics-translate');
+  if (translateBtn && !translateBtn.dataset.translateBound) {
+    translateBtn.dataset.translateBound = '1';
+    translateBtn.addEventListener('click', toggleChronoLyricsTranslation);
+  }
+  updateChronoLyricsTranslateButton();
   const body = stageRoot().querySelector('.chrono-lyrics-body');
   if (!body || body.dataset.lyricsBound) return;
   body.dataset.lyricsBound = '1';
