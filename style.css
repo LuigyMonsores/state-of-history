@@ -836,8 +836,14 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
 html{font-size:calc(16px * var(--ui-scale,1))}
 /* ícones SVG: tamanho vem de --icon-size (app.js/index.html) e escala junto */
 .icon{width:calc(var(--icon-size,20px) * var(--ui-scale,1));height:calc(var(--icon-size,20px) * var(--ui-scale,1))}
-.ui-scale-row{display:flex;align-items:center;gap:calc(12px * var(--ui-scale,1));margin:calc(14px * var(--ui-scale,1)) 0;flex-wrap:wrap}
-.ui-scale-row input[type=range]{flex:1;min-width:calc(160px * var(--ui-scale,1));max-width:calc(420px * var(--ui-scale,1));accent-color:#fff}
+/* as duas barras (duração da transição e tamanho da interface)
+   têm exatamente o mesmo tamanho e começam no mesmo ponto: grade
+   com as mesmas colunas nas duas linhas — lado esquerdo (rótulo
+   "Segundos" ou botão −), barra, botão + (só no tamanho) e valor */
+.ui-scale-row{display:grid;grid-template-columns:calc(76px * var(--ui-scale,1)) minmax(0,calc(420px * var(--ui-scale,1))) calc(38px * var(--ui-scale,1)) calc(52px * var(--ui-scale,1));align-items:center;gap:calc(12px * var(--ui-scale,1));margin:calc(14px * var(--ui-scale,1)) 0}
+.ui-scale-row input[type=range]{grid-column:2;width:100%;min-width:0;accent-color:#fff}
+.ui-scale-row .ui-scale-val{grid-column:4}
+.ui-scale-row .ui-scale-btn{justify-self:center}
 .ui-scale-btn{display:inline-flex;align-items:center;justify-content:center;width:calc(38px * var(--ui-scale,1));height:calc(38px * var(--ui-scale,1));border-radius:50%;background:rgba(255,255,255,.08);color:#fff;font-size:calc(20px * var(--ui-scale,1));line-height:1;transition:background .15s}
 .ui-scale-btn:hover:not(:disabled){background:rgba(255,255,255,.16);opacity:1}
 .ui-scale-btn:disabled{opacity:.25;cursor:default}
