@@ -1466,7 +1466,7 @@ function trackRows(list, header = true, opts = {}) {
     const sub = bubbles
       ? `${esc(bubbleSub)}${enabledBubbles.length < bubbles.length ? ` · ${enabledBubbles.length ? `${enabledBubbles.length} ${enabledBubbles.length === 1 ? 'ligada' : 'ligadas'}` : 'nenhuma ligada'}` : ''}${anySource && playable.length < enabledBubbles.length ? ` · ${playable.length} na coleção` : ''}`
       : opts.chrono
-        ? `${esc(t.artist)}${split(t.album)[0] ? ' · ' + esc(split(t.album)[0]) : ''}${t.type ? ' · ' + esc(t.type) : ''}`
+        ? `${esc(chronoOriginArtist(t))}${chronoOriginAlbum(t) ? ' · ' + esc(chronoOriginAlbum(t)) : ''}${t.type ? ' · ' + esc(t.type) : ''}`
         : `${esc(t.artist)}`;
     const rowNum = (opts.startIndex || 0) + i + 1;
     return `
@@ -1758,6 +1758,116 @@ const chronoYear = t =>
    (One More Chance) continua valendo */
 const chronoOfficial = t => extrasCategory(t) !== 'mix'
   && !split(t.album).some(name => isExtrasName(name) || name === 'Inédita');
+/* álbum de origem na jornada (pedido de Luigy em 30/12/2026):
+   a faixa mostra de onde ela surgiu, não a coletânea onde ela
+   está no catálogo — I Want You Back e ABC são dos álbuns dos
+   Jackson 5, não do The Ultimate Collection. A origem sai do
+   que o próprio site já sabe, nesta ordem: tracklist oficial
+   dos álbuns Motown/Jackson 5/The Jacksons (pelo id); álbum
+   não-coletânea do catálogo, com edição valendo pelo álbum-base
+   (Thriller 40 mostra Thriller, Xscape Deluxe mostra Xscape);
+   mesma música num álbum de estúdio/participação; e, para demo
+   e bônus que só saíram em coletânea, o álbum da era em que foi
+   feita (Fall Again mostra Invincible). Faixa que nasceu na
+   coletânea/single (One More Chance no Number Ones, This Is It,
+   versões Immortal) continua mostrando ela. */
+const CHRONO_ORIGIN_EXCEPTIONS = {
+  /* títulos truncados no catálogo e versões Thriller 25 */
+  UFEC3: 'Thriller', UFEC8: 'Thriller', UFEC9: 'Thriller',
+  UFEC10: 'Thriller', UFEC11: 'Thriller', UFEC13: 'Thriller',
+  UFEC19: 'Destiny', UFEC20: 'Destiny', UFEC21: 'Thriller',
+  UFEC41: 'Triumph', TUC13: 'Destiny', UFEC94: 'Off the Wall',
+  /* saíram no Michael e não têm faixa própria no catálogo */
+  UFEC51: 'Michael', UFEC53: 'Michael',
+  UFEC139: 'Number Ones', UFEC140: 'Number Ones', UFEC141: 'Number Ones',
+  /* nasceu no filme, não na coletânea do catálogo */
+  TUC4: 'Captain EO', UFEC26: 'Captain EO',
+  UFEC42: 'This Is It', UFEC43: 'This Is It', UFEC48: 'This Is It',
+  TII4: 'This Is It', TII5: 'This Is It',
+};
+const chronoOriginNorm = title => bubbleBaseKey(String(title)
+  .replace(/^\s*\([^)]*\)\s*/, '')
+  .replace(/\s*\|\s*.*$/, '')
+  .replace(/\s*#\d+\s*$/, '')
+  .replace(/(?:\s*\([^)]*\))+\s*$/, '')
+  .replace(/\s+feat\..*$/i, ''));
+let chronoOriginCache = null;
+function chronoOriginMaps() {
+  if (chronoOriginCache) return chronoOriginCache;
+  const compNames = new Set(compilations.map(c => c.name));
+  const editionBase = new Map();
+  for (const [base, editions] of Object.entries(EDITIONS))
+    for (const name of editions) if (!isExtrasName(name)) editionBase.set(name, base);
+  editionBase.set('Michael (2022)', 'Michael');
+  const studioYear = new Map(albums.filter(a => a.name !== 'MJ11')
+    .map(a => [a.name, +a.year || 9999]));
+  const earlyById = new Map(), earlyByTitle = new Map();
+  for (const album of EARLY_ALBUMS)
+    for (const [id, title] of album.tracks) {
+      if (!id) continue;
+      earlyById.set(id, album);
+      const key = chronoOriginNorm(title);
+      if (!earlyByTitle.has(key)) earlyByTitle.set(key, album);
+    }
+  /* mesma música fora de coletânea/extras: o lançamento mais
+     antigo manda (Someone in the Dark é do E.T. de 1982, não do
+     Thriller 25); no empate, a versão completa antes da demo
+     (Behind the Mask é do Michael, não do Thriller 40) */
+  const byTitle = new Map();
+  for (const x of tracks) {
+    const name = split(x.album).find(n => !compNames.has(n) && !isExtrasName(n));
+    if (!name) continue;
+    const origin = editionBase.get(name) || name;
+    const rank = [chronoFirstYear(x.releaseYear) || studioYear.get(origin) || 9999,
+      x.type === 'Demo' ? 1 : 0, studioYear.has(origin) ? 0 : 1];
+    const key = chronoOriginNorm(x.title);
+    const prev = byTitle.get(key);
+    if (!prev || rank[0] < prev.rank[0]
+      || (rank[0] === prev.rank[0] && (rank[1] < prev.rank[1]
+        || (rank[1] === prev.rank[1] && rank[2] < prev.rank[2]))))
+      byTitle.set(key, { origin, rank });
+  }
+  chronoOriginCache = { compNames, editionBase, earlyById, earlyByTitle, byTitle };
+  return chronoOriginCache;
+}
+function chronoOriginAlbum(t) {
+  if (!t) return '';
+  if (CHRONO_ORIGIN_EXCEPTIONS[t.id]) return CHRONO_ORIGIN_EXCEPTIONS[t.id];
+  /* bloco Immortal da Ultimate Fan (títulos truncados no catálogo) */
+  const ufec = /^UFEC(\d+)$/.exec(t.id);
+  if (/\bimmortal\b/i.test(t.title) || (ufec && +ufec[1] >= 58 && +ufec[1] <= 84))
+    return 'Immortal';
+  const maps = chronoOriginMaps();
+  const early = maps.earlyById.get(t.id);
+  if (early) return early.name;
+  const names = split(t.album);
+  const own = names.find(n => !maps.compNames.has(n) && !isExtrasName(n));
+  if (own) return maps.editionBase.get(own) || own;
+  const key = chronoOriginNorm(t.title);
+  const earlyTitle = maps.earlyByTitle.get(key);
+  if (earlyTitle) return earlyTitle.name;
+  const same = maps.byTitle.get(key);
+  if (same) return same.origin;
+  /* demo/bônus que só saiu em coletânea: o álbum da era; single
+     novo de coletânea (One More Chance) nasceu nela mesma */
+  if (names.some(n => maps.compNames.has(n)) && t.era !== 'MJ11'
+    && albums.some(a => a.name === t.era)
+    && !(t.type === 'Completa' && (t.kinds || []).includes('single')))
+    return t.era;
+  return names[0] || t.era || '';
+}
+function chronoOriginArtist(t) {
+  const maps = chronoOriginMaps();
+  const early = maps.earlyById.get(t.id)
+    || maps.earlyByTitle.get(chronoOriginNorm(t.title));
+  return early && chronoOriginAlbum(t) === early.name ? early.artist : t.artist;
+}
+function chronoOriginCover(t) {
+  const name = chronoOriginAlbum(t) || t.title;
+  const early = earlyAlbumByName(name);
+  if (early) return [name, early.coverCat];
+  return [name, compilations.some(c => c.name === name) ? 'compilation' : 'album'];
+}
 let chronoListCache = null;
 function chronoTracks() {
   if (!chronoListCache) {
@@ -1833,7 +1943,7 @@ function chronoDetail(opts = {}) {
   const resumeIndex = saved ? point.savedIndex : (start ? list.findIndex(t => t.id === start.id) : 0);
   const progress = list.length ? Math.round(Math.max(0, resumeIndex) / list.length * 100) : 0;
   const fmtPos = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-  const [coverName, coverCat] = target ? albumCoverOf(target) : ['Off the Wall', 'album'];
+  const [coverName, coverCat] = target ? chronoOriginCover(target) : ['Off the Wall', 'album'];
   const years = [];
   for (const t of list) {
     const year = chronoYear(t);
@@ -1851,7 +1961,7 @@ function chronoDetail(opts = {}) {
         ${target ? `<div class="chrono-resume-box">
           <div class="chrono-resume-label">${saved ? 'Você parou em' : 'A jornada começa em'}</div>
           <strong>${qual(target.title)}</strong>
-          <span class="muted">${chronoYear(target)} · ${esc(split(target.album)[0] || target.era || '')}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
+          <span class="muted">${chronoYear(target)} · ${esc(chronoOriginAlbum(target))}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
           <div class="chrono-progress" aria-hidden="true"><span style="width:${progress}%"></span></div>
           <div class="chrono-actions">
             ${start ? `<button class="btn chrono-continue" data-chrono-continue>${ICON.playSmall} ${saved ? 'Continuar' : 'Começar'}</button>
@@ -1908,7 +2018,7 @@ function chronoCoverItems(targetYear) {
   for (const t of guests) add(chronoYear(t), t.title, 'guest', 5);
   for (const t of tracks) {
     if (!chronoOfficial(t)) continue;
-    const [name, cat] = albumCoverOf(t);
+    const [name, cat] = chronoOriginCover(t);
     add(chronoYear(t), name, cat, 6);
   }
   return [...items.values()]
