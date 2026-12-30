@@ -23,6 +23,7 @@ const ICON = {
   image: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>', 17),
   stats: svgIcon('<path d="M5 20v-9"/><path d="M12 20V5"/><path d="M19 20v-6"/>', 20),
   playlist: svgIcon('<path d="M4 6h13"/><path d="M4 11h13"/><path d="M4 16h7"/><path d="M16 15v6"/><path d="M13 18h6"/>', 20),
+  user: svgIcon('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>', 20),
   sliders: svgIcon('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>', 17),
   sort: svgIcon('<path d="M4 6h10M4 12h7M4 18h4"/><path d="M17 4v13"/><path d="m13 13 4 4 4-4"/>', 16),
   plus: svgIcon('<path d="M12 5v14"/><path d="M5 12h14"/>', 16),
@@ -226,7 +227,7 @@ function recordPlayStart() {
 let syncConfig = null;   /* {url, key} do projeto Supabase da pessoa */
 let syncSession = null;  /* {accessToken, refreshToken, expiresAt, email, userId} */
 let syncBaseline = null; /* estatísticas como estavam no último sync ok */
-let syncStatus = '';     /* texto p/ aba Configurações */
+let syncStatus = '';     /* texto p/ aba Conta */
 let syncTimer = null, syncBusy = false;
 try { syncConfig = JSON.parse(localStorage.getItem('soh-sync-config') || 'null'); } catch {}
 try { syncSession = JSON.parse(localStorage.getItem('soh-sync-session') || 'null'); } catch {}
@@ -3932,12 +3933,13 @@ function openSettings(prefill = '', tab = 'tracks') {
   const modal = $('#modal');
   modal.innerHTML = `<div class="sheet settings-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
     <h2>Configurações — sua coleção</h2>
-    <p class="muted">Tudo que você upar fica guardado só neste navegador. A única exceção é opcional: se você configurar a conta na aba Configurações, só as estatísticas de audição sincronizam.</p>
+    <p class="muted">Tudo que você upar fica guardado só neste navegador. A única exceção é opcional: se você configurar a conta na aba Conta, só as estatísticas de audição sincronizam.</p>
     <div class="set-tabs" role="tablist">
       <button class="set-tab ${setTab === 'tracks' ? 'on' : ''}" data-settab="tracks" role="tab" aria-selected="${setTab === 'tracks'}">${ICON.music} Faixas</button>
       <button class="set-tab ${setTab === 'videos' ? 'on' : ''}" data-settab="videos" role="tab" aria-selected="${setTab === 'videos'}">${ICON.film} Videoclipes</button>
       <button class="set-tab ${setTab === 'photos' ? 'on' : ''}" data-settab="photos" role="tab" aria-selected="${setTab === 'photos'}">${ICON.image} Fotos</button>
       <button class="set-tab ${setTab === 'general' ? 'on' : ''}" data-settab="general" role="tab" aria-selected="${setTab === 'general'}">${ICON.sliders} Configurações</button>
+      <button class="set-tab ${setTab === 'account' ? 'on' : ''}" data-settab="account" role="tab" aria-selected="${setTab === 'account'}">${ICON.user} Conta</button>
     </div>
     <div id="set-body"></div></div>`;
   modal.hidden = false;
@@ -3951,6 +3953,7 @@ function renderSettingsTab() {
   if (setTab === 'videos') renderVideoSettings();
   else if (setTab === 'photos') renderPhotoSettings();
   else if (setTab === 'general') renderGeneralSettings();
+  else if (setTab === 'account') renderAccountSettings();
   else renderTrackSettings();
 }
 
@@ -3966,6 +3969,11 @@ function renderGeneralSettings() {
       <span class="pos-dot" aria-hidden="true"></span>
       <span class="pick-main"><strong>${title}</strong><span class="muted">${desc}</span></span>
     </button>`;
+  /* ordem pedida por Luigy em 30/12/2026: primeiro todas as
+     opções de botões/interruptores (playlists, bolhas, transição,
+     instalar), depois as de aumentar/diminuir parâmetros
+     (sliders de duração e tamanho, sem os presets
+     Menor/Padrão/Maior). A conta mora na aba própria dela. */
   $('#set-body').innerHTML = `
     <h3 class="stats-title">Onde você prefere as playlists?</h3>
     <div class="pos-options" role="radiogroup" aria-label="Onde ficam as playlists">
@@ -3982,8 +3990,13 @@ function renderGeneralSettings() {
       ${transOpt('fade-out', 'Fade out', 'A música atual sai baixando o volume antes da próxima.')}
       ${transOpt('crossfade', 'Fade in + fade out (crossfade)', 'As duas se cruzam: a atual sai e a próxima entra ao mesmo tempo.')}
     </div>
+    <h3 class="stats-title">Instalar como app</h3>
+    <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
+    <p class="muted" id="install-done" ${isStandaloneApp() ? '' : 'hidden'}>Você já está usando o aplicativo instalado.</p>
+    <p class="muted" id="install-hint" ${deferredInstallPrompt || isStandaloneApp() ? 'hidden' : ''}>Se o botão não aparecer: no <strong>Android (Chrome)</strong>, menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”. No <strong>Windows (Chrome/Edge)</strong>, ícone de instalar na barra de endereço ou menu → “Instalar State of HIStory”. No <strong>iPhone (Safari)</strong>, Compartilhar → “Adicionar à Tela de Início”.</p>
+    <h3 class="stats-title">Duração da transição</h3>
     <div class="ui-scale-row">
-      <label for="transition-seconds"><strong>Duração da transição</strong></label>
+      <label for="transition-seconds" class="muted">Segundos</label>
       <input type="range" id="transition-seconds" min="1" max="12" step="1" value="${transitionSeconds}" aria-label="Duração da transição em segundos" ${transitionMode === 'none' ? 'disabled' : ''}>
       <span class="ui-scale-val" id="transition-seconds-val">${transitionSeconds}s</span>
     </div>
@@ -3994,10 +4007,39 @@ function renderGeneralSettings() {
       <button class="ui-scale-btn" id="ui-scale-plus" aria-label="Aumentar o tamanho da interface" ${uiScale >= UI_SCALE_MAX ? 'disabled' : ''}>+</button>
       <span class="ui-scale-val" id="ui-scale-val">${uiScale}%</span>
     </div>
-    <div class="ui-scale-presets">
-      ${[[80, 'Menor'], [100, 'Padrão'], [115, 'Maior']].map(([v, l]) =>
-        `<button class="chip ${uiScale === v ? 'on' : ''}" data-uiscale="${v}">${l} (${v}%)</button>`).join('')}
-    </div>
+`;
+  const setUiScale = v => {
+    uiScale = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Math.round(v / 5) * 5));
+    localStorage.setItem('soh-ui-scale', String(uiScale));
+    applyUiScale(true);
+    const slider = $('#ui-scale'); if (slider) slider.value = uiScale;
+    const val = $('#ui-scale-val'); if (val) val.textContent = uiScale + '%';
+    const minus = $('#ui-scale-minus'); if (minus) minus.disabled = uiScale <= UI_SCALE_MIN;
+    const plus = $('#ui-scale-plus'); if (plus) plus.disabled = uiScale >= UI_SCALE_MAX;
+  };
+  const transSlider = $('#transition-seconds');
+  if (transSlider) transSlider.oninput = e => {
+    transitionSeconds = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 4));
+    localStorage.setItem('soh-transition-seconds', String(transitionSeconds));
+    const val = $('#transition-seconds-val'); if (val) val.textContent = transitionSeconds + 's';
+  };
+  const uiSlider = $('#ui-scale');
+  if (uiSlider) uiSlider.oninput = e => setUiScale(parseInt(e.target.value, 10) || 100);
+  const uiMinus = $('#ui-scale-minus'); if (uiMinus) uiMinus.onclick = () => setUiScale(uiScale - 5);
+  const uiPlus = $('#ui-scale-plus'); if (uiPlus) uiPlus.onclick = () => setUiScale(uiScale + 5);
+  const installBtn = $('#install-app');
+  if (installBtn) installBtn.onclick = async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try { await deferredInstallPrompt.userChoice; } catch {}
+    deferredInstallPrompt = null;
+    installBtn.hidden = true;
+  };
+}
+
+/* --- aba Conta --- */
+function renderAccountSettings() {
+  $('#set-body').innerHTML = `
     <h3 class="stats-title">Conta e sincronização das estatísticas</h3>
     <p class="notice">Opcional: com uma conta gratuita no <strong>Supabase</strong> (projeto seu), as <strong>estatísticas de audição</strong> sincronizam entre celular, computador e perfis — login por <strong>link no e-mail</strong>, sem senha. Só as estatísticas sobem: <strong>áudios, fotos e clipes continuam só neste navegador</strong>. Sem configurar nada, tudo segue como hoje, só local. O passo a passo para criar o projeto está no arquivo <strong>SINCRONIZACAO.md</strong> do repositório; depois é colar aqui a <strong>URL do projeto</strong> e a chave <strong>publishable/anon</strong> (a pública — nunca a secret/service_role).</p>
     <div class="sync-form">
@@ -4022,41 +4064,7 @@ function renderGeneralSettings() {
           ? 'Projeto configurado neste aparelho. Envie o link de login para o seu e-mail e abra o link neste aparelho.'
           : 'Ainda não configurado neste aparelho.'))}</p>
     </div>
-    <h3 class="stats-title">Instalar como app</h3>
-    <p><button class="btn" id="install-app" ${deferredInstallPrompt && !isStandaloneApp() ? '' : 'hidden'}>Instalar o State of HIStory</button></p>
-    <p class="muted" id="install-done" ${isStandaloneApp() ? '' : 'hidden'}>Você já está usando o aplicativo instalado.</p>
-    <p class="muted" id="install-hint" ${deferredInstallPrompt || isStandaloneApp() ? 'hidden' : ''}>Se o botão não aparecer: no <strong>Android (Chrome)</strong>, menu ⋮ → “Instalar app” ou “Adicionar à tela inicial”. No <strong>Windows (Chrome/Edge)</strong>, ícone de instalar na barra de endereço ou menu → “Instalar State of HIStory”. No <strong>iPhone (Safari)</strong>, Compartilhar → “Adicionar à Tela de Início”.</p>`;
-  const setUiScale = v => {
-    uiScale = Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Math.round(v / 5) * 5));
-    localStorage.setItem('soh-ui-scale', String(uiScale));
-    applyUiScale(true);
-    const slider = $('#ui-scale'); if (slider) slider.value = uiScale;
-    const val = $('#ui-scale-val'); if (val) val.textContent = uiScale + '%';
-    const minus = $('#ui-scale-minus'); if (minus) minus.disabled = uiScale <= UI_SCALE_MIN;
-    const plus = $('#ui-scale-plus'); if (plus) plus.disabled = uiScale >= UI_SCALE_MAX;
-    document.querySelectorAll('[data-uiscale]').forEach(b =>
-      b.classList.toggle('on', parseInt(b.dataset.uiscale, 10) === uiScale));
-  };
-  const transSlider = $('#transition-seconds');
-  if (transSlider) transSlider.oninput = e => {
-    transitionSeconds = Math.min(12, Math.max(1, parseInt(e.target.value, 10) || 4));
-    localStorage.setItem('soh-transition-seconds', String(transitionSeconds));
-    const val = $('#transition-seconds-val'); if (val) val.textContent = transitionSeconds + 's';
-  };
-  const uiSlider = $('#ui-scale');
-  if (uiSlider) uiSlider.oninput = e => setUiScale(parseInt(e.target.value, 10) || 100);
-  const uiMinus = $('#ui-scale-minus'); if (uiMinus) uiMinus.onclick = () => setUiScale(uiScale - 5);
-  const uiPlus = $('#ui-scale-plus'); if (uiPlus) uiPlus.onclick = () => setUiScale(uiScale + 5);
-  document.querySelectorAll('[data-uiscale]').forEach(b =>
-    b.onclick = () => setUiScale(parseInt(b.dataset.uiscale, 10) || 100));
-  const installBtn = $('#install-app');
-  if (installBtn) installBtn.onclick = async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    try { await deferredInstallPrompt.userChoice; } catch {}
-    deferredInstallPrompt = null;
-    installBtn.hidden = true;
-  };
+`;
   const syncSaveBtn = $('#sync-save-config');
   if (syncSaveBtn) syncSaveBtn.onclick = () => {
     const url = ($('#sync-url').value || '').trim().replace(/\/+$/, '');
@@ -4096,9 +4104,10 @@ function renderGeneralSettings() {
   const syncLogoutBtn = $('#sync-logout');
   if (syncLogoutBtn) syncLogoutBtn.onclick = async () => {
     await syncSignOut();
-    renderGeneralSettings();
+    renderAccountSettings();
   };
 }
+
 
 /* --- aba Faixas --- */
 function renderTrackSettings() {

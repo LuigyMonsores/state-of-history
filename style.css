@@ -842,7 +842,6 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .ui-scale-btn:hover:not(:disabled){background:rgba(255,255,255,.16);opacity:1}
 .ui-scale-btn:disabled{opacity:.25;cursor:default}
 .ui-scale-val{font-weight:700;min-width:calc(52px * var(--ui-scale,1));text-align:center;font-variant-numeric:tabular-nums}
-.ui-scale-presets{display:flex;gap:calc(8px * var(--ui-scale,1));flex-wrap:wrap;margin:0 0 calc(6px * var(--ui-scale,1))}
 
 /* ===== snippets agrupados: bolhas #1, #2, #3… no lado direito
    superior do título da música que só tem snippets (ou família com
