@@ -1750,10 +1750,14 @@ const chronoFirstYear = value => {
 const chronoYear = t =>
   chronoFirstYear(t.productionYear) || CHRONO_ERA_YEAR[t.era] ||
   chronoFirstYear(t.releaseYear) || CHRONO_END_YEAR;
-/* oficial = não está no MJ11 nem num Unreleased Extras e não é
-   inédita; faixa de era MJ11 lançada oficialmente (remixes do
-   Thriller 25, One More Chance) continua valendo */
-const chronoOfficial = t => !split(t.album).some(name => isExtrasName(name) || name === 'Inédita');
+/* oficial = não está no MJ11 nem num Unreleased Extras, não é
+   inédita e não é mix/remix (pedido de Luigy em 30/12/2026:
+   sem remixes na jornada — sai Thriller 25, Xscape, Immortal,
+   club mixes e afins, pelo mesmo critério da aba Mix e remix);
+   faixa de era MJ11 lançada oficialmente sem ser remix
+   (One More Chance) continua valendo */
+const chronoOfficial = t => extrasCategory(t) !== 'mix'
+  && !split(t.album).some(name => isExtrasName(name) || name === 'Inédita');
 let chronoListCache = null;
 function chronoTracks() {
   if (!chronoListCache) {
@@ -1773,7 +1777,7 @@ function chronoPoint() {
   const list = chronoTracks();
   const savedTrack = chronoResume ? byId(chronoResume.trackId) : null;
   const savedIndex = savedTrack ? list.findIndex(t => t.id === savedTrack.id) : -1;
-  /* ponto guardado numa faixa fora do escopo oficial (MJ11/extras
+  /* ponto guardado numa faixa fora do escopo oficial (MJ11/extras/remix
      de antes desta regra) não vale mais: a jornada recomeça */
   if (savedTrack && savedIndex < 0) clearChronoResume();
   const saved = savedIndex >= 0 ? savedTrack : null;
@@ -1843,7 +1847,7 @@ function chronoDetail(opts = {}) {
       <div class="chrono-hero-text">
         <div class="chrono-kicker">Ordem cronológica</div>
         <h1>${firstYear} → ${CHRONO_END_YEAR}${hasPosthumous ? ' <span class="chrono-post">+ póstumo</span>' : ''}</h1>
-        <p class="muted">${list.length} faixas lançadas oficialmente, pelo ano em que foram feitas — sem MJ11 e sem extras · ${playable} na sua coleção</p>
+        <p class="muted">${list.length} faixas lançadas oficialmente, pelo ano em que foram feitas — sem MJ11, sem extras e sem remixes · ${playable} na sua coleção</p>
         ${target ? `<div class="chrono-resume-box">
           <div class="chrono-resume-label">${saved ? 'Você parou em' : 'A jornada começa em'}</div>
           <strong>${qual(target.title)}</strong>
