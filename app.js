@@ -407,14 +407,66 @@ const BUNDLED_BY_CAT = {
 };
 const bundledCover = key => BUNDLED_BY_CAT[key] || BUNDLED_COVERS[splitCoverKey(key)[1]] || null;
 const hasUserCover = key => covers.has(key) || covers.has(splitCoverKey(key)[1]);
-const coverURLs = new Map();
-async function coverURL(key) {
-  if (coverURLs.has(key)) return coverURLs.get(key);
-  const name = splitCoverKey(key)[1];
-  if (!hasUserCover(key)) return bundledCover(key);
-  const blob = await idb('get', 'cover:' + (covers.has(key) ? key : name)).catch(() => null);
-  const url = blob ? URL.createObjectURL(blob) : bundledCover(key);
-  coverURLs.set(key, url); return url;
+/* reservas da capa pedida, para a imagem não ficar no placeholder
+   só porque quem pediu usou a categoria errada ou porque aquela
+   edição/país ainda não tem foto própria (30/12/2026, "ainda
+   problemas de imagem" e não era só um caso):
+   - nome que só existe numa categoria de foto (Invincible:
+     Unreleased é edição, Victory é Michael & Jacksons, uma
+     coletânea é coletânea): vale a foto daquela categoria, mesmo
+     se o pedido veio como "album" — vários pontos pediam tudo
+     como álbum (recentes, barra do reprodutor, estatísticas,
+     mosaico de playlist, roleta do aleatório, adicionar faixa);
+   - edição/extras sem foto própria: vale a capa do álbum-base;
+   - King of Pop de um país sem foto: vale a capa do King of Pop;
+   - single/promo sem foto própria: vale a capa do álbum da faixa.
+   Nome que existe em mais de uma categoria (álbum x single Off
+   the Wall, produtor x compositor) continua independente: a
+   reserva de mesmo nome só entra quando a categoria pedida nem
+   tem esse nome. Na lista de fotos das configurações o pedido é
+   exato (sem reserva), para o "sem foto" continuar honesto. */
+function coverFallbackKeys(key) {
+  const [cat, name] = splitCoverKey(key);
+  const out = [];
+  const add = (c, n) => { const k = coverKey(c, n); if (n && k !== key && !out.includes(k)) out.push(k); };
+  try {
+    const same = photoItems().flatMap(c => c.items).filter(i => i.name === name);
+    if (same.length && !same.some(i => i.cat === cat))
+      for (const i of same) add(i.cat, i.name);
+    for (const [base, list] of Object.entries(EDITIONS))
+      if (list.includes(name) && name !== base) add('album', base);
+    if (name.startsWith('King of Pop —')) add('compilation', 'King of Pop');
+    if (cat === 'single' || cat === 'promo') {
+      const t = [...singles, ...promos].find(x => x.title === name);
+      if (t) { const [n, c] = albumCoverOf(t); add(c, n); }
+    }
+  } catch {}
+  return out;
+}
+const coverCandidateKeys = (key, exact = false) =>
+  [key, ...(exact ? [] : coverFallbackKeys(key))];
+const hasDisplayCover = key => coverCandidateKeys(key)
+  .some(k => hasUserCover(k) || bundledCover(k));
+const coverURLs = new Map(); /* chave guardada no IndexedDB -> object URL */
+async function coverURL(key, exact = false) {
+  for (const cand of coverCandidateKeys(key, exact)) {
+    const name = splitCoverKey(cand)[1];
+    const stored = covers.has(cand) ? cand : covers.has(name) ? name : null;
+    if (stored) {
+      if (!coverURLs.has(stored)) {
+        const blob = await idb('get', 'cover:' + stored).catch(() => null);
+        coverURLs.set(stored, blob && blob.size ? URL.createObjectURL(blob) : null);
+      }
+      const url = coverURLs.get(stored);
+      /* foto upada que o navegador não decodifica (formato que ele
+         não lê, arquivo vazio/corrompido) não pode apagar o
+         placeholder e deixar buraco: confere e cai p/ a reserva */
+      if (url && await coverImageOK(url)) return url;
+    }
+    const bundled = bundledCover(cand);
+    if (bundled && await coverImageOK(bundled)) return bundled;
+  }
+  return null;
 }
 /* ao trocar/remover a foto de um nome com foto antiga (só pelo nome),
    copia a antiga p/ as outras categorias daquele nome e apaga a antiga:
@@ -426,11 +478,12 @@ async function materializeLegacyCover(name, exceptKey) {
     const key = coverKey(i.cat, i.name);
     if (i.name === name && key !== exceptKey && !covers.has(key)) {
       await idb('put', 'cover:' + key, blob).catch(() => {});
-      covers.add(key); coverURLs.delete(key);
+      covers.add(key);
     }
   }
+  coverURLs.clear();
   await idb('delete', 'cover:' + name).catch(() => {});
-  covers.delete(name); coverURLs.forEach((u, k) => { if (splitCoverKey(k)[1] === name) coverURLs.delete(k); });
+  covers.delete(name); coverURLs.clear();
 }
 const hasSource = t => uploads.has(t.id);
 
@@ -438,10 +491,10 @@ const hasSource = t => uploads.has(t.id);
 const PALETTES = [['#7c2d12','#f59e0b'],['#111827','#e5e7eb'],['#7f1d1d','#ef4444'],['#713f12','#facc15'],
   ['#450a0a','#b91c1c'],['#3b0764','#a855f7'],['#082f49','#38bdf8'],['#052e16','#22c55e'],
   ['#500724','#ec4899'],['#1e3a8a','#60a5fa'],['#134e4a','#2dd4bf'],['#581c87','#f472b6']];
-function coverHTML(name, cls='', cat='album') {
+function coverHTML(name, cls='', cat='album', exact=false) {
   let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
   const [a, b] = PALETTES[Math.abs(h) % PALETTES.length];
-  return `<div class="cover ${cls}" data-cover="${esc(coverKey(cat, name))}" data-cover-name="${esc(name)}" style="background-image:linear-gradient(140deg,${a},${b})"><span>${esc(name)}</span></div>`;
+  return `<div class="cover ${cls}" data-cover="${esc(coverKey(cat, name))}" data-cover-name="${esc(name)}"${exact ? ' data-cover-exact="1"' : ''} style="background-image:linear-gradient(140deg,${a},${b})"><span>${esc(name)}</span></div>`;
 }
 /* capa do projeto pode não existir no site publicado (assets/
    ainda não subiu): só aplica a imagem depois de confirmar que
@@ -451,7 +504,6 @@ function coverHTML(name, cls='', cat='album') {
 const coverImageOKCache = new Map();
 function coverImageOK(url) {
   if (!url) return Promise.resolve(false);
-  if (url.startsWith('blob:') || url.startsWith('data:')) return Promise.resolve(true);
   if (!coverImageOKCache.has(url)) coverImageOKCache.set(url, new Promise(res => {
     const img = new Image();
     img.onload = () => res(true);
@@ -461,11 +513,15 @@ function coverImageOK(url) {
   return coverImageOKCache.get(url);
 }
 async function hydrateCovers(root=document) {
-  for (const el of root.querySelectorAll('[data-cover]')) {
-    const url = await coverURL(el.dataset.cover);
-    if (url && await coverImageOK(url)) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = el.classList.contains('hero-bg') ? 'cover' : 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
+  /* em paralelo: em série, uma lista longa (estatísticas, fotos
+     das configurações) esperava foto por foto — IndexedDB e a
+     conferência de cada arquivo do projeto — e as imagens iam
+     parecendo que "não vão" */
+  await Promise.all([...root.querySelectorAll('[data-cover]')].map(async el => {
+    const url = await coverURL(el.dataset.cover, el.dataset.coverExact === '1');
+    if (url) { el.style.backgroundImage = `url(${url})`; el.style.backgroundSize = el.classList.contains('hero-bg') ? 'cover' : 'contain'; el.style.backgroundPosition = 'center'; el.style.backgroundRepeat = 'no-repeat'; el.innerHTML = ''; }
     else if (!el.classList.contains('hero-bg')) { const name = el.dataset.coverName || splitCoverKey(el.dataset.cover)[1]; let h = 0; for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0; const [a, b] = PALETTES[Math.abs(h) % PALETTES.length]; el.style.backgroundImage = `linear-gradient(140deg,${a},${b})`; el.innerHTML = `<span>${esc(name)}</span>`; }
-  }
+  }));
 }
 /* reconcilia a lista de fotos com o que está de fato guardado:
    foto upada cujo registro no localStorage se perdeu (limpeza
@@ -481,9 +537,9 @@ async function hydrateCovers(root=document) {
     let changed = false;
     for (const k of keys) if (typeof k === 'string' && k.startsWith('cover:')) {
       const key = k.slice('cover:'.length);
-      if (!covers.has(key)) { covers.add(key); coverURLs.delete(key); changed = true; }
+      if (!covers.has(key)) { covers.add(key); changed = true; }
     }
-    if (changed) { save('soh-covers', [...covers]); hydrateCovers(); }
+    if (changed) { coverURLs.clear(); save('soh-covers', [...covers]); hydrateCovers(); }
   } catch {}
 })();
 /* qualificadores no fim do título vão sobrescritos e sem
@@ -874,7 +930,7 @@ function renderRecents() {
   const list = ids.map(id => tracks.find(t => t.id === id)).filter(Boolean);
   $('#recents').innerHTML = `<button class="toggle" data-recents-toggle aria-expanded="${!hidden}" title="${hidden ? 'Mostrar' : 'Esconder'} últimos ouvidos">‹</button>
     <div class="clock" title="Últimos ouvidos">${ICON.clock}</div>` +
-    list.map(t => `<button class="recent" data-recent="${t.id}" aria-label="${esc(t.title)}">${coverHTML(split(t.album)[0] || t.title, '', 'album')}<span class="balloon">${esc(t.title)}</span></button>`).join('');
+    list.map(t => `<button class="recent" data-recent="${t.id}" aria-label="${esc(t.title)}">${trackCoverHTML(t)}<span class="balloon">${esc(t.title)}</span></button>`).join('');
   hydrateCovers($('#recents'));
 }
 
@@ -1580,14 +1636,46 @@ function shownTrack(t) {
   }
   return t;
 }
-/* foto do álbum de onde a faixa vem (lado B): categoria certa p/
-   respeitar a foto guardada (álbum, edição ou coletânea) */
-function albumCoverOf(track) {
-  const name = split(track.album)[0] || track.title;
-  const cat = compilations.some(c => c.name === name) ? 'compilation'
-    : Object.entries(EDITIONS).some(([base, list]) => list.includes(name) && name !== base) ? 'edition' : 'album';
-  return [name, cat];
+/* categoria de foto de um nome de álbum/coletânea/edição, ou
+   null quando o nome não é item de foto nenhum (álbum de outro
+   artista numa participação, "Single avulso", "Inédita"…) */
+function coverCatForName(name) {
+  if (!name) return null;
+  const early = earlyAlbumByName(name);
+  if (early) return early.coverCat;
+  if (name.startsWith('King of Pop —')) return 'kingofpop';
+  if (compilations.some(c => c.name === name)) return 'compilation';
+  if (Object.entries(EDITIONS).some(([base, list]) => list.includes(name) && name !== base)) return 'edition';
+  if (albums.some(a => a.name === name)) return 'album';
+  return null;
 }
+/* foto que representa a faixa nas listagens (recentes, barra do
+   reprodutor, estatísticas, mosaico de playlist, roleta,
+   adicionar faixa, fundo desfocado): a capa do álbum dela na
+   categoria certa — edição/extras, coletânea e Michael &
+   Jacksons inclusive. Participação cujo álbum é de outro artista
+   (Characters, Pipes of Peace, Full Moon…) não tem item de foto
+   pelo nome do álbum: vale a foto da participação, pelo título,
+   igual ao cartão dela na tela inicial. Pedir tudo como "album"
+   pelo nome do álbum deixava essas faixas no placeholder mesmo
+   com a foto upada na categoria certa (30/12/2026). */
+function trackCoverOf(track) {
+  if (!track) return ['', 'album'];
+  const names = split(track.album);
+  for (const name of names) {
+    const cat = coverCatForName(name);
+    if (cat) return [name, cat];
+  }
+  if ((track.kinds || []).includes('participation')
+      || guests.some(g => g.title === track.title)) return [track.title, 'guest'];
+  if (singles.some(x => x.title === track.title)
+      || (track.kinds || []).includes('single')) return [track.title, 'single'];
+  if (promos.some(x => x.title === track.title)
+      || (track.kinds || []).includes('promo')) return [track.title, 'promo'];
+  return [names[0] || track.title, 'album'];
+}
+const albumCoverOf = trackCoverOf;
+const trackCoverHTML = (t, cls = '') => { const [n, c] = trackCoverOf(t); return coverHTML(n, cls, c); };
 function singleCard(t, cat='single') {
   const side = singleSides[t.id] || 'A';
   const shown = shownTrack(t);
@@ -1669,12 +1757,13 @@ function home() {
 }
 
 const yearOf = name => name.startsWith('King of Pop —') ? 2008 : EDITION_YEARS[name] || (earlyAlbumByName(name) || albums.find(a => a.name === name) || compilations.find(c => c.name === name) || {}).year || '';
-function heroHTML(name, kind, list, chips = '', cat = 'album') {
+function heroHTML(name, kind, list, chips = '', cat = 'album', cover = null) {
   const year = yearOf(name);
   const playable = list.filter(t => hasSource(t) && (!bubbleGroups || bubbleEnabled(t))).length;
-  return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(coverKey(cat, name))}"></div><div class="hero-veil"></div>
+  const [coverName, coverCat] = cover || [name, cat];
+  return `<div class="album-page"><div class="hero"><div class="hero-bg" data-cover="${esc(coverKey(coverCat, coverName))}"></div><div class="hero-veil"></div>
     <button class="page-close" data-home aria-label="Fechar" title="Fechar">✕</button>
-    <div class="hero-row">${coverHTML(name, '', cat)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
+    <div class="hero-row">${coverHTML(coverName, '', coverCat)}<div class="hero-text"><div class="hero-kind">${esc(kind)}</div><h1>${esc(versionLabel(name))}</h1>
     <div class="hero-meta">${year ? year + ' · ' : ''}${list.length} ${list.length === 1 ? 'música' : 'músicas'}</div></div></div></div>
     <div class="album-actions"><button class="big-play" data-playall title="Tocar" aria-label="Tocar">${ICON.play}</button>
     <button class="album-shuffle${shuffleOn ? ' on' : ''}" data-shuffleall title="Aleatório do álbum" aria-label="Aleatório">${ICON.shuffle}</button>
@@ -1685,7 +1774,12 @@ function detail(name, sub, list, cat = 'album') {
   document.body.classList.remove('on-home');
   currentList = list;
   currentViewRefresh = () => detail(name, sub, list, cat);
-  setView(heroHTML(name, sub, list, '', cat) + trackRows(list) + '</div>');
+  /* álbum de outro artista (participação): a foto guardada é a da
+     participação, pelo título da faixa — não há item pelo nome
+     do álbum dele */
+  const cover = coverCatForName(name) ? [name, coverCatForName(name)]
+    : cat === 'album' && list.length ? trackCoverOf(list[0]) : [name, cat];
+  setView(heroHTML(name, sub, list, '', cat, cover) + trackRows(list) + '</div>');
   hydrateCovers(); document.querySelector('main').scrollTo(0, 0);
 }
 /* título limpo na página: sem o ano entre parênteses (o ano vai na
@@ -1971,9 +2065,8 @@ function chronoOriginArtist(t) {
 }
 function chronoOriginCover(t) {
   const name = chronoOriginAlbum(t) || t.title;
-  const early = earlyAlbumByName(name);
-  if (early) return [name, early.coverCat];
-  return [name, compilations.some(c => c.name === name) ? 'compilation' : 'album'];
+  const cat = coverCatForName(name);
+  return cat ? [name, cat] : trackCoverOf(t);
 }
 /* sem repetidas na jornada: a mesma música aparece no catálogo
    em versão de single, demo, edit, ao vivo, instrumental e
@@ -3069,8 +3162,8 @@ function chronoCoverItems(targetYear) {
     add(chronoYear(t), name, cat, 6);
   }
   return [...items.values()]
-    .filter(item => hasUserCover(coverKey(item.cat, item.name)) || bundledCover(coverKey(item.cat, item.name)))
-    .sort((a, b) => (hasUserCover(coverKey(b.cat, b.name)) - hasUserCover(coverKey(a.cat, a.name)))
+    .filter(item => hasDisplayCover(coverKey(item.cat, item.name)))
+    .sort((a, b) => (hasDisplayCover(coverKey(b.cat, b.name)) - hasDisplayCover(coverKey(a.cat, a.name)))
       || a.priority - b.priority || a.year - b.year || a.name.localeCompare(b.name));
 }
 function chronoCoverPool(targetYear) {
@@ -3466,7 +3559,7 @@ async function load(t, opts = {}) {
   $('#now-title').textContent = t.title;
   $('#now-album').textContent = objectURL ? (split(t.album)[0] || t.era || '')
     : 'Arquivo não encontrado neste navegador — upe de novo na engrenagem.';
-  const nc = $('#now-cover'); nc.outerHTML = coverHTML(split(t.album)[0] || t.title, 'small', 'album').replace('class="cover', 'id="now-cover" class="cover');
+  const nc = $('#now-cover'); nc.outerHTML = trackCoverHTML(t, 'small').replace('class="cover', 'id="now-cover" class="cover');
   hydrateCovers($('.player'));
   const fadeSeconds = opts.fadeSeconds
     || (opts.auto ? transitionSeconds : Math.min(transitionSeconds, 4));
@@ -3724,7 +3817,7 @@ function startShuffleRoulette() {
   let index = -1, done = false;
   const show = t => {
     const albumName = split(t.album)[0] || t.era || t.title;
-    coverWrap.innerHTML = coverHTML(albumName, 'shuffle-cover', 'album');
+    coverWrap.innerHTML = trackCoverHTML(t, 'shuffle-cover');
     hydrateCovers(coverWrap);
     titleEl.innerHTML = qual(t.title);
     albumEl.textContent = albumName;
@@ -4268,11 +4361,16 @@ paintExpandButton();
    compositores e outras versões: clicar leva direto à página daquele
    álbum, edição ou coletânea. Álbum de outro artista (participação)
    abre a página dele com as faixas da coleção que estão nele. */
-const presenceCoverCat = (kind, name) => kind === 'compilation' || compilations.some(c => c.name === name) ? 'compilation'
-  : earlyAlbumByName(name) ? earlyAlbumByName(name).coverCat
-  : Object.entries(EDITIONS).some(([base, list]) => list.includes(name) && name !== base) ? 'edition' : 'album';
-const presenceChips = (kind, names) => names.map(name =>
-  `<button class="person-chip presence-chip" data-presence="${kind}:${esc(name)}" title="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}" aria-label="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}">${coverHTML(name, 'small', presenceCoverCat(kind, name))}${esc(name)}</button>`).join(' ');
+const presenceCoverCat = (kind, name) => kind === 'compilation' ? 'compilation'
+  : coverCatForName(name) || 'album';
+const presenceCover = (kind, name) => {
+  const cat = presenceCoverCat(kind, name);
+  if (coverCatForName(name) || kind === 'compilation') return [name, cat];
+  const t = tracks.find(x => split(x.album).includes(name));
+  return t ? trackCoverOf(t) : [name, cat];
+};
+const presenceChips = (kind, names) => names.map(name => { const [cn, cc] = presenceCover(kind, name); return `
+  <button class="person-chip presence-chip" data-presence="${kind}:${esc(name)}" title="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}" aria-label="Abrir ${kind === 'compilation' ? 'a coletânea' : 'o álbum'} ${esc(name)}">${coverHTML(cn, 'small', cc)}${esc(name)}</button>`; }).join(' ');
 function openPresence(kind, name) {
   if (earlyAlbumByName(name)) {
     $('#modal').hidden = true;
@@ -4389,7 +4487,7 @@ function statsDayPanelHTML(key) {
     ${entries.length ? `<p class="muted cal-panel-sum">${entries.length} ${entries.length === 1 ? 'música' : 'músicas'} · ${fmtPlays(plays)} · ${fmtListen(seconds)} ouvidos</p>
     <div class="cal-panel-list">${entries.map(x => `
       <button class="cal-track" data-statstrack="${x.track.id}" title="Tocar ${esc(x.track.title)}">
-        ${coverHTML(split(x.track.album)[0] || x.track.title, 'small', 'album')}
+        ${trackCoverHTML(x.track, 'small')}
         <span class="stat-main"><strong>${qual(x.track.title)}</strong>
           <span class="muted">${esc(primaryAlbumLabel(x.track))}</span></span>
         <span class="stat-meta"><strong>${fmtPlays(x.plays)}</strong><span class="muted">${fmtListen(x.seconds)}</span></span>
@@ -4498,7 +4596,7 @@ function openStats(period = statsPeriod, keepScroll = false) {
     <div class="stats-list">${topTracks.map((x, i) => `
       <button class="stat-row" data-statstrack="${x.track.id}" title="Tocar ${esc(x.track.title)}">
         <span class="stat-rank">${i + 1}</span>
-        ${coverHTML(split(x.track.album)[0] || x.track.title, 'small', 'album')}
+        ${trackCoverHTML(x.track, 'small')}
         <span class="stat-main"><strong>${qual(x.track.title)}</strong>
           <span class="muted">${esc(primaryAlbumLabel(x.track))}</span>
           <span class="stat-bar"><i style="width:${Math.max(3, x.plays / maxPlays * 100)}%"></i></span></span>
@@ -4537,16 +4635,17 @@ function openStats(period = statsPeriod, keepScroll = false) {
 /* ---------- playlists ---------- */
 const playlistTracks = pl => pl.trackIds.map(byId).filter(Boolean);
 function mosaicHTML(pl, cls = '') {
-  const names = [];
+  const picked = [], seen = new Set();
   for (const t of playlistTracks(pl)) {
-    const name = split(t.album)[0] || t.title;
-    if (!names.includes(name)) names.push(name);
-    if (names.length === 4) break;
+    const [name, cat] = trackCoverOf(t);
+    const key = coverKey(cat, name);
+    if (!seen.has(key)) { seen.add(key); picked.push(t); }
+    if (picked.length === 4) break;
   }
-  if (!names.length) return `<div class="mosaic empty ${cls}">${ICON.playlist}</div>`;
-  if (names.length === 1) return `<div class="mosaic single ${cls}">${coverHTML(names[0], 'mosaic-cell', 'album')}</div>`;
-  const cells = [0, 1, 2, 3].map(i => names[i % names.length]);
-  return `<div class="mosaic ${cls}">${cells.map(n => coverHTML(n, 'mosaic-cell', 'album')).join('')}</div>`;
+  if (!picked.length) return `<div class="mosaic empty ${cls}">${ICON.playlist}</div>`;
+  if (picked.length === 1) return `<div class="mosaic single ${cls}">${trackCoverHTML(picked[0], 'mosaic-cell')}</div>`;
+  const cells = [0, 1, 2, 3].map(i => picked[i % picked.length]);
+  return `<div class="mosaic ${cls}">${cells.map(t => trackCoverHTML(t, 'mosaic-cell')).join('')}</div>`;
 }
 function playlistCard(pl) {
   const list = playlistTracks(pl);
@@ -4584,8 +4683,8 @@ function playlistDetail(id) {
   const playable = list.filter(hasSource).length;
   const knownDur = list.reduce((n, t) => n + (durations[t.id] || 0), 0);
   const allKnown = list.length > 0 && list.every(t => durations[t.id]);
-  const firstAlbum = list.length ? split(list[0].album)[0] : null;
-  setView(`<div class="album-page"><div class="hero">${firstAlbum ? `<div class="hero-bg" data-cover="${esc(coverKey('album', firstAlbum))}"></div>` : ''}<div class="hero-veil"></div>
+  const firstCover = list.length ? trackCoverOf(list[0]) : null;
+  setView(`<div class="album-page"><div class="hero">${firstCover ? `<div class="hero-bg" data-cover="${esc(coverKey(firstCover[1], firstCover[0]))}"></div>` : ''}<div class="hero-veil"></div>
     <button class="page-close" data-home aria-label="Fechar" title="Fechar">✕</button>
     <div class="hero-row">${mosaicHTML(pl, 'hero-mosaic')}<div class="hero-text"><div class="hero-kind">Playlist</div><h1>${esc(pl.name)}</h1>
     <div class="hero-meta">${list.length} ${list.length === 1 ? 'música' : 'músicas'}${knownDur ? ` · ${allKnown ? '' : 'pelo menos '}${fmtListen(knownDur)}` : ''} · ${playable}/${list.length} tocáveis</div></div></div></div>
@@ -4687,7 +4786,7 @@ function renderAddTrackList(id) {
   $('#addtrack-list').innerHTML = (list.length ? list.map(t => {
     const inside = pl.trackIds.includes(t.id);
     return `<div class="addtrack-row">
-      ${coverHTML(split(t.album)[0] || t.title, 'small', 'album')}
+      ${trackCoverHTML(t, 'small')}
       <div class="pick-main"><strong>${qual(t.title)}</strong><span class="muted">${esc(split(t.album)[0] || t.era)}${hasSource(t) ? '' : ' · ainda não está na coleção'}</span></div>
       <button class="btn ${inside ? 'ghost' : ''}" data-addtracktoplaylist="${pl.id}:${t.id}" ${inside ? 'disabled' : ''}>${inside ? 'Já está' : 'Adicionar'}</button>
     </div>`; }).join('')
@@ -5353,14 +5452,25 @@ function renderVideoSettings() {
 }
 
 /* --- Envio de arquivos > Imagens --- */
+let photoItemsCache = null;
 function photoItems() {
+  if (photoItemsCache) return photoItemsCache;
   const editions = Object.entries(EDITIONS).flatMap(([base, list]) => list.filter(v => v !== base));
-  return [
-    ['album', 'Álbuns', [...MOTOWN_ALBUMS.map(a => a.name), ...albums.map(a => a.name)]],
+  /* capas que as listagens pedem mas não tinham item p/ upar foto:
+     álbum fora da lista principal (The Wiz, Inédita) e single fora
+     da fileira de singles (Shout, What More Can I Give, remixes
+     de lado B…) — sem item, a foto não tinha onde entrar e a
+     faixa ficava no placeholder (30/12/2026) */
+  const extraAlbums = tracks.map(t => trackCoverOf(t))
+    .filter(([name, cat]) => cat === 'album').map(([name]) => name);
+  const extraSingles = tracks.filter(t => (t.kinds || []).includes('single')).map(t => t.title);
+  const extraPromos = tracks.filter(t => (t.kinds || []).includes('promo')).map(t => t.title);
+  photoItemsCache = [
+    ['album', 'Álbuns', [...MOTOWN_ALBUMS.map(a => a.name), ...albums.map(a => a.name), ...extraAlbums]],
     ['guestalbum', 'Michael & Jacksons', [...JACKSON5_ALBUMS, ...THE_JACKSONS_ALBUMS].map(a => a.name)],
     ['edition', 'Edições e extras', editions],
-    ['single', 'Singles', singles.map(t => t.title)],
-    ['promo', 'Singles promocionais', promos.map(t => t.title)],
+    ['single', 'Singles', [...singles.map(t => t.title), ...extraSingles]],
+    ['promo', 'Singles promocionais', [...promos.map(t => t.title), ...extraPromos]],
     ['compilation', 'Coletâneas', compilations.map(c => c.name)],
     ['kingofpop', 'King of Pop (países)', KOP.map(v => v.name)],
     ['guest', 'Participações', guests.map(t => t.title)],
@@ -5370,6 +5480,7 @@ function photoItems() {
     cat, label,
     items: [...new Set(names)].map(name => ({ cat, label, name, round: cat === 'producer' || cat === 'composer' })),
   }));
+  return photoItemsCache;
 }
 
 /* ---------- upload em lote pelo nome do arquivo ----------
@@ -5578,9 +5689,10 @@ async function bulkPhotos(files) {
     seen.add(key);
     await materializeLegacyCover(m.item.name, key);
     await idb('put', 'cover:' + key, file);
-    covers.add(key); coverURLs.delete(key);
+    covers.add(key);
     applied.push(`${esc(file.name)} → ${esc(m.item.label)}: ${esc(m.item.name)}`);
   }
+  coverURLs.clear(); chronoSpecColorCache.clear();
   save('soh-covers', [...covers]);
   batchResultHTML('photos', applied, ambiguous, unknown);
   hydrateCovers(); updateCoverBg(true); renderPhotoSettings();
@@ -5656,7 +5768,7 @@ function renderPhotoList() {
     .filter(i => !q || i.name.toLowerCase().includes(q) || i.label.toLowerCase().includes(q));
   $('#photo-list').innerHTML = `<p class="muted">${list.length} fotos</p>` + list.slice(0, 240).map(i => { const key = coverKey(i.cat, i.name); return `
     <div class="photo-row">
-      ${coverHTML(i.name, (i.round ? 'round ' : '') + 'photo-thumb', i.cat)}
+      ${coverHTML(i.name, (i.round ? 'round ' : '') + 'photo-thumb', i.cat, true)}
       <div><strong>${qual(i.name)}</strong><div class="muted">${i.label} · ${hasUserCover(key) ? 'foto sua' : bundledCover(key) ? 'foto do projeto' : 'sem foto'}</div></div>
       <label class="file">${hasUserCover(key) ? 'Trocar foto' : 'Upar foto'}<input type="file" accept="image/*" data-coverfile="${esc(key)}"></label>
       ${hasUserCover(key) ? `<button class="btn ghost" data-removecover="${esc(key)}">Remover</button>` : '<span></span>'}
@@ -5968,7 +6080,7 @@ document.addEventListener('click', async e => {
     const key = removeCover.dataset.removecover;
     await materializeLegacyCover(splitCoverKey(key)[1], key);
     await idb('delete', 'cover:' + key).catch(() => {});
-    covers.delete(key); save('soh-covers', [...covers]); coverURLs.delete(key);
+    covers.delete(key); save('soh-covers', [...covers]); coverURLs.clear(); chronoSpecColorCache.clear();
     hydrateCovers(); updateCoverBg(true); renderPhotoList(); return;
   }
   const filter = e.target.closest('[data-filter]');
@@ -6164,7 +6276,7 @@ document.addEventListener('change', async e => {
     const key = coverFile.dataset.coverfile;
     await materializeLegacyCover(splitCoverKey(key)[1], key);
     await idb('put', 'cover:' + key, coverFile.files[0]);
-    covers.add(key); save('soh-covers', [...covers]); coverURLs.delete(key);
+    covers.add(key); save('soh-covers', [...covers]); coverURLs.clear(); chronoSpecColorCache.clear();
     hydrateCovers(); updateCoverBg(true); if ($('#photo-list')) renderPhotoList(); return;
   }
 });
