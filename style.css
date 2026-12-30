@@ -889,7 +889,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .chrono-kicker{color:#ff4d57;font-weight:800;letter-spacing:.32em;text-transform:uppercase;font-size:calc(12px * var(--ui-scale,1))}
 .chrono-hero h1{font-size:calc(56px * var(--ui-scale,1));line-height:1.02;margin:calc(6px * var(--ui-scale,1)) 0}
 .chrono-hero h1 .chrono-post{font-size:.42em;color:#b3b3b3;letter-spacing:.04em}
-.chrono-resume-box{margin-top:calc(18px * var(--ui-scale,1));max-width:calc(620px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));border:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.14);border-radius:calc(12px * var(--ui-scale,1));background:rgba(0,0,0,.38)}
+.chrono-resume-box{margin-top:calc(18px * var(--ui-scale,1));max-width:calc(620px * var(--ui-scale,1));padding:calc(16px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));border:none;border-radius:calc(12px * var(--ui-scale,1));background:rgba(0,0,0,.38)}
 .chrono-resume-label{color:#ff4d57;font-size:calc(12px * var(--ui-scale,1));font-weight:800;letter-spacing:.18em;text-transform:uppercase}
 .chrono-resume-box strong{display:block;font-size:calc(22px * var(--ui-scale,1));line-height:1.25;margin-top:calc(4px * var(--ui-scale,1))}
 .chrono-resume-box>span{display:block;margin-top:calc(2px * var(--ui-scale,1))}
@@ -899,7 +899,7 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 /* letra sincronizada à direita do topo (pedido de Luigy em
    30/12/2026): linha atual em destaque, rolando junto com a
    música; clicar numa linha pula para aquele ponto */
-.chrono-lyrics{flex:0 1 calc(430px * var(--ui-scale,1));min-width:calc(260px * var(--ui-scale,1));align-self:stretch;display:flex;flex-direction:column;padding:calc(16px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));border:calc(1px * var(--ui-scale,1)) solid rgba(255,255,255,.14);border-radius:calc(12px * var(--ui-scale,1));background:rgba(0,0,0,.38)}
+.chrono-lyrics{flex:0 1 calc(430px * var(--ui-scale,1));min-width:calc(260px * var(--ui-scale,1));align-self:stretch;display:flex;flex-direction:column;padding:calc(16px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));border:none;border-radius:calc(12px * var(--ui-scale,1));background:rgba(0,0,0,.38)}
 .chrono-lyrics-head{display:flex;align-items:baseline;gap:calc(10px * var(--ui-scale,1));margin-bottom:calc(10px * var(--ui-scale,1))}
 .chrono-lyrics-label{color:#ff4d57;font-size:calc(12px * var(--ui-scale,1));font-weight:800;letter-spacing:.18em;text-transform:uppercase;flex:0 0 auto}
 .chrono-lyrics-title{color:rgba(255,255,255,.72);font-size:calc(13px * var(--ui-scale,1));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
