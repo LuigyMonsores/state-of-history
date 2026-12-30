@@ -120,6 +120,13 @@ try {
     chronoResume = { trackId: raw.trackId, position: Math.max(0, Number(raw.position) || 0) };
 } catch {}
 let chronoViewActive = false;  /* a tela cronológica está aberta */
+let expandedPlayerOpen = false; /* barra expandida em tela cheia (pedido de Luigy em 30/12/2026) */
+let expandedFullscreen = false; /* entrou de fato no fullscreen do navegador */
+/* palco = topo da cronológica OU tela expandida: letra, spectrum
+   e caixa de informações são os mesmos nos dois, sempre mirando
+   o painel visível (o expandido fica por cima da cronológica) */
+const stageViewActive = () => chronoViewActive || expandedPlayerOpen;
+const stageRoot = () => document.querySelector('#expanded-player') || document;
 let chronoQueueActive = false; /* a fila tocando é a cronológica */
 let chronoIntroToken = 0;
 let chronoLastSaveAt = 0;
@@ -135,7 +142,7 @@ function clearChronoResume() {
 }
 function setChronoViewActive(on) {
   chronoViewActive = Boolean(on);
-  if (!chronoViewActive) {
+  if (!chronoViewActive && !expandedPlayerOpen) {
     if (typeof stopChronoSpectrum === 'function') stopChronoSpectrum();
     chronoLyricsToken += 1; /* busca de letra em andamento não pinta fora da tela */
   }
@@ -2033,21 +2040,25 @@ function startChronoPlayback(track, position = 0) {
 /* caixa "Você parou em": informações da faixa do ponto de
    retomada — ano, álbum de origem, compositores e produtores —
    atualizando conforme a música troca na fila cronológica */
-function chronoResumeBoxHTML(track, position = 0) {
+function trackStageInfoHTML(track, position = 0, journey = true) {
   const fmtPos = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
   const composers = split(track.composers);
   const producers = split(track.producers);
-  return `<div class="chrono-resume-label">Você parou em</div>
+  return `${journey ? '<div class="chrono-resume-label">Você parou em</div>' : ''}
           <strong>${qual(track.title)}</strong>
-          <span class="muted">${chronoYear(track)} · ${esc(chronoOriginAlbum(track))}${position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
+          <span class="muted">${chronoYear(track)} · ${esc(chronoOriginAlbum(track))}${journey && position > 5 ? ` · parou em ${fmtPos(position)}` : ''}</span>
           <span class="muted chrono-composers">Composição: ${composers.length ? esc(composers.join(', ')) : 'não informada'}</span>
           <span class="muted chrono-producers">Produtor(es): ${producers.length ? esc(producers.join(', ')) : 'não informado'}</span>`;
 }
+const chronoResumeBoxHTML = (track, position = 0) => trackStageInfoHTML(track, position, true);
+const expandedInfoHTML = track => trackStageInfoHTML(track, 0, false);
 function updateChronoResumeBox(track, position = 0) {
-  if (!chronoViewActive || !track) return;
-  const box = document.querySelector('.chrono-resume-box');
-  if (box) box.innerHTML = chronoResumeBoxHTML(track, position);
-  const cover = document.querySelector('.chrono-hero-cover');
+  if (!stageViewActive() || !track) return;
+  const root = stageRoot();
+  const box = root.querySelector('.chrono-resume-box');
+  if (box) box.innerHTML = expandedPlayerOpen
+    ? expandedInfoHTML(track) : chronoResumeBoxHTML(track, position);
+  const cover = root.querySelector('.chrono-hero-cover');
   if (cover) {
     const [coverName, coverCat] = chronoOriginCover(track);
     cover.innerHTML = coverHTML(coverName, '', coverCat);
@@ -2258,7 +2269,7 @@ function chronoLyricsPanelHTML() {
     </div>`;
 }
 function renderChronoLyrics() {
-  const panel = document.querySelector('.chrono-lyrics');
+  const panel = stageRoot().querySelector('.chrono-lyrics');
   if (!panel) return;
   const title = panel.querySelector('.chrono-lyrics-title');
   if (title) title.textContent = chronoLyricsState.title || '';
@@ -2285,12 +2296,13 @@ function renderChronoLyrics() {
       body.appendChild(note);
     }
   }
+  body.dataset.lyricsRendered = `${chronoLyricsState.trackId}:${status}`;
   chronoLyricsState.active = -1;
   updateChronoLyricsPosition(true);
 }
 function updateChronoLyricsPosition(force = false) {
-  if (!chronoViewActive || chronoLyricsState.status !== 'synced') return;
-  const body = document.querySelector('.chrono-lyrics-body');
+  if (!stageViewActive() || chronoLyricsState.status !== 'synced') return;
+  const body = stageRoot().querySelector('.chrono-lyrics-body');
   if (!body) return;
   const time = typeof currentId !== 'undefined' && currentId === chronoLyricsState.trackId
     && typeof audio !== 'undefined' && audio && audio.src
@@ -2318,24 +2330,35 @@ function updateChronoLyricsPosition(force = false) {
 }
 function prefetchChronoLyrics(track) {
   if (!track) return;
-  const list = chronoTracks();
-  const index = list.findIndex(t => t.id === track.id);
-  const next = index >= 0 ? list.slice(index + 1).find(hasSource) : null;
+  /* próxima da fila que está tocando; fora dela, a próxima da jornada */
+  let next = null;
+  if (typeof queue !== 'undefined' && queue.length && currentId === track.id)
+    next = queue.slice(qi + 1).find(hasSource) || null;
+  if (!next) {
+    const list = chronoTracks();
+    const index = list.findIndex(t => t.id === track.id);
+    next = index >= 0 ? list.slice(index + 1).find(hasSource) : null;
+  }
   if (!next) return;
   setTimeout(() => {
-    if (chronoViewActive) fetchChronoLyrics(next).catch(() => {});
+    if (stageViewActive()) fetchChronoLyrics(next).catch(() => {});
   }, 3000);
 }
 function syncChronoLyrics(track, position = 0) {
-  if (!chronoViewActive || !track) return;
-  if (!document.querySelector('.chrono-lyrics')) return;
+  if (!stageViewActive() || !track) return;
+  if (!stageRoot().querySelector('.chrono-lyrics')) return;
   updateChronoSpectrumColor(track);
   const duration = chronoLyricsDuration(track);
   if (chronoLyricsState.trackId === track.id
     && ['loading', 'synced', 'plain', 'instrumental', 'miss'].includes(chronoLyricsState.status)
     && (chronoLyricsState.status !== 'miss' || chronoLyricsState.durationUsed === duration)) {
     chronoLyricsState.position = position;
-    updateChronoLyricsPosition(true);
+    /* painel recém-aberto (expandido sobre a cronológica ou o
+       contrário) ainda não tem a letra pintada: pinta agora */
+    const body = stageRoot().querySelector('.chrono-lyrics-body');
+    if (body && body.dataset.lyricsRendered !== `${track.id}:${chronoLyricsState.status}`)
+      renderChronoLyrics();
+    else updateChronoLyricsPosition(true);
     return;
   }
   const token = ++chronoLyricsToken;
@@ -2346,7 +2369,7 @@ function syncChronoLyrics(track, position = 0) {
   renderChronoLyrics();
   fetchChronoLyrics(track)
     .then(result => {
-      if (token !== chronoLyricsToken || !chronoViewActive) return;
+      if (token !== chronoLyricsToken || !stageViewActive()) return;
       chronoLyricsState = {
         ...chronoLyricsState, status: result.status, lines: result.lines, active: -1,
       };
@@ -2354,13 +2377,13 @@ function syncChronoLyrics(track, position = 0) {
       prefetchChronoLyrics(track);
     })
     .catch(() => {
-      if (token !== chronoLyricsToken || !chronoViewActive) return;
+      if (token !== chronoLyricsToken || !stageViewActive()) return;
       chronoLyricsState = { ...chronoLyricsState, status: 'error', lines: [] };
       renderChronoLyrics();
     });
 }
 function bindChronoLyrics() {
-  const body = document.querySelector('.chrono-lyrics-body');
+  const body = stageRoot().querySelector('.chrono-lyrics-body');
   if (!body || body.dataset.lyricsBound) return;
   body.dataset.lyricsBound = '1';
   body.addEventListener('click', event => {
@@ -2374,8 +2397,10 @@ function bindChronoLyrics() {
       try { audio.currentTime = time; } catch {}
       if (audio.paused) audio.play().catch(() => {});
       updateChronoLyricsPosition(true);
-    } else if (chronoTracks().some(t => t.id === track.id)) {
+    } else if (chronoViewActive && chronoTracks().some(t => t.id === track.id)) {
       startChronoPlayback(track, time);
+    } else if (typeof queue !== 'undefined' && queue.some(t => t.id === track.id)) {
+      playTrack(track, queue, { startAt: time, noTransition: time > 0 });
     }
   });
 }
@@ -2512,7 +2537,7 @@ function stopChronoSpectrum() {
 }
 function startChronoSpectrum() {
   stopChronoSpectrum();
-  const canvas = document.querySelector('.chrono-spectrum');
+  const canvas = stageRoot().querySelector('.chrono-spectrum');
   if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const analyser = ensureChronoSpecGraph();
   if (!analyser) return;
@@ -2544,7 +2569,7 @@ function startChronoSpectrum() {
     peaks = bars.map((_, i) => peaks[i] || 0);
   };
   const draw = () => {
-    if (!chronoViewActive || !canvas.isConnected) { chronoSpecRAF = 0; return; }
+    if (!stageViewActive() || !canvas.isConnected) { chronoSpecRAF = 0; return; }
     chronoSpecRAF = requestAnimationFrame(draw);
     if (document.hidden) return;
     resize();
@@ -3019,6 +3044,7 @@ async function load(t, opts = {}) {
   /* fila cronológica: cada faixa que entra vira o ponto de
      retomada (avanço automático incluso), na posição pedida */
   if (chronoQueueActive) { saveChronoResume(t.id, opts.startAt || 0); updateChronoResumeBox(t, opts.startAt || 0); }
+  else if (expandedPlayerOpen) updateChronoResumeBox(t, opts.startAt || 0);
   else if (chronoViewActive) syncChronoLyrics(t, opts.startAt || 0);
   if (opts.startAt > 0) {
     const seekStart = () => {
@@ -3084,7 +3110,7 @@ function attachAudio(el) {
       });
       /* duração real conhecida: se a letra não veio sem ela,
          tenta de novo com o casamento exato */
-      if (el === audio && chronoViewActive && currentId === id) {
+      if (el === audio && stageViewActive() && currentId === id) {
         const track = byId(id);
         if (track) syncChronoLyrics(track, audio.currentTime || 0);
       }
@@ -3200,6 +3226,130 @@ $('#volume').oninput = e => {
   if (!fadeTimers.has(audio)) setGain(audio, currentGain(audio));
   if (!fadeTimers.has(inactiveAudio)) setGain(inactiveAudio, currentGain(inactiveAudio));
 };
+
+/* ---------- barra expandida em tela cheia ----------
+   Pedido de Luigy em 30/12/2026: ele gostou tanto da tela da
+   cronológica que quer expandir a barra de reprodução para uma
+   tela cheia praticamente igual à do topo dela — capa, audio
+   spectrum na cor da capa atrás, caixa de informações e letra
+   sincronizada à direita — sem os textos da jornada ("Ordem
+   cronológica", "1969 → 2009 +", "Conheça a trajetória do Rei
+   do Pop", "Você parou em"). Vale para qualquer faixa tocando,
+   de qualquer lista. A própria barra (controles, progresso,
+   volume) muda para dentro da tela expandida e volta ao lugar
+   ao fechar, então nada é duplicado. Tenta o fullscreen do
+   navegador; se ele recusar, a tela cobre a janela do mesmo
+   jeito. Fecha no ×, no botão de recolher, no Esc ou saindo do
+   fullscreen. */
+const EXPAND_ICON = svgIcon('<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>', 17);
+const COLLAPSE_ICON = svgIcon('<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/>', 17);
+function paintExpandButton() {
+  const btn = $('#expand-player');
+  if (!btn) return;
+  btn.innerHTML = expandedPlayerOpen ? COLLAPSE_ICON : EXPAND_ICON;
+  btn.title = expandedPlayerOpen ? 'Recolher' : 'Expandir';
+  btn.setAttribute('aria-label', expandedPlayerOpen
+    ? 'Recolher a barra de reprodução' : 'Expandir a barra de reprodução');
+  btn.setAttribute('aria-expanded', String(expandedPlayerOpen));
+}
+function openExpandedPlayer() {
+  if (expandedPlayerOpen) return;
+  const track = currentId ? byId(currentId) : null;
+  if (!track || !audio.src) return; /* nada tocando: não expande */
+  expandedPlayerOpen = true;
+  const [coverName, coverCat] = chronoOriginCover(track);
+  const overlay = document.createElement('div');
+  overlay.id = 'expanded-player';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', `Tocando agora: ${track.title}`);
+  overlay.innerHTML = `
+    <button class="expanded-close" type="button" aria-label="Fechar" title="Fechar">✕</button>
+    <section class="chrono-hero expanded-stage">
+      <canvas class="chrono-spectrum" aria-hidden="true"></canvas>
+      <div class="chrono-hero-cover">${coverHTML(coverName, '', coverCat)}</div>
+      <div class="chrono-hero-text">
+        <div class="chrono-resume-box">${expandedInfoHTML(track)}</div>
+      </div>
+      <aside class="chrono-lyrics" aria-label="Letra sincronizada">${chronoLyricsPanelHTML()}</aside>
+    </section>`;
+  document.body.appendChild(overlay);
+  /* a barra de verdade entra na tela expandida, embaixo do palco */
+  overlay.appendChild($('#player'));
+  paintExpandButton();
+  overlay.querySelector('.expanded-close').onclick = () => closeExpandedPlayer();
+  hydrateCovers(overlay);
+  startChronoSpectrum();
+  bindChronoLyrics();
+  syncChronoLyrics(track, audio.currentTime || 0);
+  overlay.querySelector('.expanded-close').focus({ preventScroll: true });
+  /* tela cheia de verdade quando o navegador deixa; sem ela, o
+     overlay já cobre a janela inteira do mesmo jeito */
+  try {
+    const p = overlay.requestFullscreen && overlay.requestFullscreen();
+    if (p && p.catch) p.catch(() => {});
+  } catch {}
+}
+function closeExpandedPlayer() {
+  if (!expandedPlayerOpen) return;
+  expandedPlayerOpen = false;
+  const wasFullscreen = expandedFullscreen;
+  expandedFullscreen = false;
+  stopChronoSpectrum();
+  chronoLyricsToken += 1; /* busca em andamento não pinta no painel que fechou */
+  const overlay = document.querySelector('#expanded-player');
+  /* a barra volta ao lugar dela no corpo da página, antes das janelas */
+  const player = $('#player');
+  if (player) document.body.insertBefore(player, $('#modal'));
+  if (overlay) overlay.remove();
+  paintExpandButton();
+  if (wasFullscreen && document.fullscreenElement)
+    document.exitFullscreen().catch(() => {});
+  if (chronoViewActive) {
+    /* de volta à cronológica: spectrum e letra no painel dela,
+       caixa no ponto da jornada (ou na faixa dela tocando) */
+    startChronoSpectrum();
+    bindChronoLyrics();
+    const playing = currentId && audio.src ? byId(currentId) : null;
+    if (chronoQueueActive && playing) {
+      updateChronoResumeBox(playing, audio.currentTime || 0);
+    } else {
+      const point = chronoPoint();
+      if (point.target) {
+        const box = document.querySelector('.chrono-resume-box');
+        if (box) box.innerHTML = chronoResumeBoxHTML(point.target, point.position);
+        const cover = document.querySelector('.chrono-hero-cover');
+        if (cover) {
+          const [coverName, coverCat] = chronoOriginCover(point.target);
+          cover.innerHTML = coverHTML(coverName, '', coverCat);
+          hydrateCovers(cover);
+        }
+        syncChronoLyrics(playing || point.target,
+          playing ? audio.currentTime || 0 : point.position);
+      }
+    }
+  }
+  const btn = $('#expand-player');
+  if (btn) btn.focus({ preventScroll: true });
+}
+const toggleExpandedPlayer = () =>
+  expandedPlayerOpen ? closeExpandedPlayer() : openExpandedPlayer();
+/* sair do fullscreen (Esc do navegador) recolhe a barra junto */
+document.addEventListener('fullscreenchange', () => {
+  const overlay = document.querySelector('#expanded-player');
+  if (overlay && document.fullscreenElement === overlay) {
+    expandedFullscreen = true;
+  } else if (expandedPlayerOpen && expandedFullscreen) {
+    expandedFullscreen = false;
+    closeExpandedPlayer();
+  }
+});
+$('#expand-player').onclick = toggleExpandedPlayer;
+/* clicar na capa/nome da barra também expande */
+$('#player .now').addEventListener('click', () => {
+  if (!expandedPlayerOpen) openExpandedPlayer();
+});
+paintExpandButton();
 
 /* ---------- informações ---------- */
 /* "Presente no álbum/coletânea" também é atalho, como produtores,
@@ -5099,6 +5249,7 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && expandedPlayerOpen) { closeExpandedPlayer(); return; }
   if (e.key === 'Escape') { closeSortMenu(); closeModal(); }
   if (e.key === 'Enter' && e.target.id === 'playlist-name') {
     const btn = document.querySelector('[data-createplaylist-add],[data-createplaylist],[data-saverename]');

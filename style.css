@@ -1056,3 +1056,51 @@ body.cover-bg #bg-video{display:none}
 body.cover-bg .album-page{background:transparent}
 body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(18,18,18,.66) 34%,rgba(18,18,18,.92) 64%,#121212 86%)}
 @media(prefers-reduced-motion:reduce){.bg-cover-layer{transition:none}}
+
+/* ===== barra expandida em tela cheia (30/12/2026): o topo da
+   cronológica sem os textos da jornada — capa, spectrum na cor
+   da capa atrás, caixa de informações e letra à direita — com a
+   própria barra de reprodução embaixo. ===== */
+.player{grid-template-columns:minmax(0,1fr) 2fr auto auto}
+.player .now{cursor:pointer}
+#expand-player{display:inline-flex;align-items:center;justify-content:center;width:calc(36px * var(--ui-scale,1));height:calc(36px * var(--ui-scale,1));border-radius:50%;color:#a7a7b8;transition:background .15s,color .15s}
+#expand-player:hover{background:rgba(255,255,255,.1);color:#fff;opacity:1}
+#expand-player:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(2px * var(--ui-scale,1))}
+.player.empty #expand-player{display:none}
+@media(max-width:760px){.player{grid-template-columns:minmax(0,1fr) auto auto}}
+#expanded-player{position:fixed;inset:0;z-index:40;background:#000;display:flex;flex-direction:column;animation:modal-in .2s ease both}
+#expanded-player .expanded-stage{flex:1;min-height:0;margin:0;padding:calc(36px * var(--ui-scale,1));border-radius:0;gap:calc(36px * var(--ui-scale,1))}
+#expanded-player .chrono-hero-cover .cover{width:min(36vh,calc(320px * var(--ui-scale,1)));height:min(36vh,calc(320px * var(--ui-scale,1)));flex-basis:min(36vh,calc(320px * var(--ui-scale,1)));font-size:calc(34px * var(--ui-scale,1))}
+#expanded-player .chrono-hero-text{flex:1 1 calc(360px * var(--ui-scale,1))}
+#expanded-player .chrono-resume-box{margin-top:0}
+#expanded-player .chrono-resume-box strong{font-size:clamp(26px,3.4vw,calc(40px * var(--ui-scale,1)));margin-top:0}
+#expanded-player .chrono-resume-box>span{font-size:calc(15px * var(--ui-scale,1));margin-top:calc(6px * var(--ui-scale,1))}
+#expanded-player .chrono-lyrics{flex:0 1 calc(460px * var(--ui-scale,1))}
+#expanded-player .chrono-lyrics-body{max-height:none;min-height:0}
+#expanded-player .chrono-lyric-line{font-size:calc(20px * var(--ui-scale,1))}
+#expanded-player .player{flex:0 0 auto;width:100%}
+.expanded-close{position:absolute;top:calc(14px * var(--ui-scale,1));right:calc(16px * var(--ui-scale,1));z-index:2;width:calc(40px * var(--ui-scale,1));height:calc(40px * var(--ui-scale,1));border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:calc(17px * var(--ui-scale,1));display:flex;align-items:center;justify-content:center;transition:background .15s}
+.expanded-close:hover{background:rgba(255,255,255,.16);opacity:1}
+.expanded-close:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(2px * var(--ui-scale,1))}
+@media(max-width:1180px){
+  #expanded-player .expanded-stage{flex-wrap:nowrap}
+  #expanded-player .chrono-lyrics{flex:0 1 calc(380px * var(--ui-scale,1))}
+}
+@media(max-width:860px){
+  #expanded-player .expanded-stage{flex-direction:column;align-items:stretch;gap:calc(16px * var(--ui-scale,1));padding:calc(20px * var(--ui-scale,1));overflow-y:auto}
+  #expanded-player .chrono-hero-cover{align-self:center}
+  #expanded-player .chrono-hero-cover .cover{width:min(30vh,calc(200px * var(--ui-scale,1)));height:min(30vh,calc(200px * var(--ui-scale,1)));flex-basis:min(30vh,calc(200px * var(--ui-scale,1)))}
+  #expanded-player .chrono-hero-text{min-width:0;flex:0 0 auto}
+  #expanded-player .chrono-resume-box{max-width:none}
+  #expanded-player .chrono-resume-box strong{font-size:calc(24px * var(--ui-scale,1))}
+  #expanded-player .chrono-lyrics{flex:1 1 auto;min-height:calc(180px * var(--ui-scale,1));width:100%}
+  #expanded-player .chrono-lyric-line{font-size:calc(17px * var(--ui-scale,1))}
+  #expanded-player .player{grid-template-columns:1fr auto}
+  #expanded-player .player .now{display:none}
+}
+@media(max-height:560px) and (min-width:861px){
+  #expanded-player .expanded-stage{padding:calc(20px * var(--ui-scale,1));gap:calc(22px * var(--ui-scale,1))}
+  #expanded-player .chrono-hero-cover .cover{width:min(52vh,calc(240px * var(--ui-scale,1)));height:min(52vh,calc(240px * var(--ui-scale,1)));flex-basis:min(52vh,calc(240px * var(--ui-scale,1)))}
+  #expanded-player .chrono-lyric-line{font-size:calc(17px * var(--ui-scale,1))}
+}
+@media(prefers-reduced-motion:reduce){#expanded-player{animation:none}}

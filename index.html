@@ -24,7 +24,7 @@ try {
   if (isFinite(sohVeil)) document.documentElement.style.setProperty('--bg-veil-opacity', String(sohVeil / 100));
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="style.css?v=20261230-capa-fundo">
+<link rel="stylesheet" href="style.css?v=20261230-player-expandido">
 </head>
 <body>
 <header>
@@ -49,6 +49,7 @@ try {
     <div class="progress"><span id="cur">0:00</span><input id="seek" type="range" min="0" max="100" value="0"><span id="dur">0:00</span></div>
   </div>
   <span id="volume-wrap"><svg class="icon" width="17" height="17" style="--icon-size:17px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg><input id="volume" type="range" min="0" max="100" value="90" title="Volume" aria-label="Volume"></span>
+  <button id="expand-player" title="Expandir" aria-label="Expandir a barra de reprodução" aria-expanded="false"></button>
 </footer>
 <div id="modal" hidden></div>
 <audio id="audio" preload="metadata"></audio>
@@ -58,7 +59,7 @@ try {
 <script src="data/covers.js"></script>
 <script src="data/king-of-pop.js"></script>
 <script src="data/compilations.js"></script>
-<script src="app.js?v=20261230-capa-fundo"></script>
+<script src="app.js?v=20261230-player-expandido"></script>
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
