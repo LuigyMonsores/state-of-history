@@ -17,7 +17,6 @@ h2{margin:calc(30px * var(--ui-scale,1)) 0 calc(12px * var(--ui-scale,1));font-s
 .tracks{width:100%;border-collapse:collapse}.tracks td{padding:calc(9px * var(--ui-scale,1)) calc(10px * var(--ui-scale,1));border-bottom:calc(1px * var(--ui-scale,1)) solid #20202d;vertical-align:middle}
 .tracks tr:hover{background:#171722}.tracks tr.dim{opacity:.45}.tracks .num{color:#a7a7b8;width:calc(38px * var(--ui-scale,1));text-align:right}
 .qual{font-size:.72em;vertical-align:super;color:#c9c9d8}
-.stars{white-space:nowrap;color:#55556e}.stars button{padding:0 calc(1px * var(--ui-scale,1));color:inherit}.stars button.on{color:#fff}
 .chip{border:calc(1px * var(--ui-scale,1)) solid #3a3a52;border-radius:calc(999px * var(--ui-scale,1));padding:calc(7px * var(--ui-scale,1)) calc(14px * var(--ui-scale,1));margin:0 calc(6px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1)) 0}.chip.on{background:#fff;color:#000}
 .player{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:1fr 2fr 1fr;align-items:center;gap:calc(16px * var(--ui-scale,1));padding:calc(10px * var(--ui-scale,1)) calc(18px * var(--ui-scale,1));background:#12121a;border-top:calc(1px * var(--ui-scale,1)) solid #262637}
 .now{display:flex;gap:calc(12px * var(--ui-scale,1));align-items:center;min-width:0}#now-title{font-weight:700}
@@ -76,11 +75,7 @@ main{max-width:none}
 .tracks .tri{display:none;color:#fff}.tracks tr:hover .tri{display:inline}.tracks tr:hover .n{display:none}
 .tracks tr.playing .n{color:#f87171}.tracks tr.playing:hover .n{display:inline}.tracks tr.playing:hover .tri{display:none}
 .badge{color:#4ade80;font-size:calc(9px * var(--ui-scale,1));vertical-align:middle}
-.stars{position:relative;display:inline-block;font-size:calc(15px * var(--ui-scale,1));line-height:1;padding:calc(2px * var(--ui-scale,1))}
-.stars-bg{color:#3a3a4a}.stars-fg{position:absolute;left:calc(2px * var(--ui-scale,1));top:calc(2px * var(--ui-scale,1));overflow:hidden;color:#fff;white-space:nowrap}
 .sheet{background:rgba(22,22,31,.94);backdrop-filter:blur(calc(14px * var(--ui-scale,1)))}
-.rating-sheet{max-width:calc(420px * var(--ui-scale,1));text-align:center}
-.rating-stars button{font-size:calc(34px * var(--ui-scale,1));color:#55556e;padding:calc(2px * var(--ui-scale,1))}.rating-stars button.on{color:#fff}
 .person-chip{display:inline-flex;align-items:center;gap:calc(8px * var(--ui-scale,1));background:#262637;border-radius:calc(999px * var(--ui-scale,1));padding:calc(4px * var(--ui-scale,1)) calc(14px * var(--ui-scale,1)) calc(4px * var(--ui-scale,1)) calc(4px * var(--ui-scale,1));margin:0 calc(6px * var(--ui-scale,1)) calc(8px * var(--ui-scale,1)) 0}
 .person-chip .cover{width:calc(34px * var(--ui-scale,1));height:calc(34px * var(--ui-scale,1));flex:0 0 calc(34px * var(--ui-scale,1));padding:calc(2px * var(--ui-scale,1));font-size:calc(8px * var(--ui-scale,1))}
 #preview-pill{position:fixed;left:50%;bottom:calc(110px * var(--ui-scale,1));transform:translateX(-50%);background:rgba(20,20,28,.9);color:#fff;border-radius:calc(999px * var(--ui-scale,1));padding:calc(8px * var(--ui-scale,1)) calc(16px * var(--ui-scale,1));z-index:8}
@@ -417,7 +412,7 @@ body.recents-hidden main{margin-left:calc(4px * var(--ui-scale,1))}
 .version-chip.on{background:#fff;color:#000}
 /* botão Organizar das listagens de álbum/extras/MJ11: menu
    suspenso com as ordens (original, alfabética, lançamento,
-   produção, duração, nota, na coleção) */
+   produção, duração, na coleção) */
 .sort-control{position:relative;display:inline-flex}
 .sort-btn{display:inline-flex;align-items:center;gap:calc(7px * var(--ui-scale,1))}
 .sort-btn .icon{width:calc(16px * var(--ui-scale,1));height:calc(16px * var(--ui-scale,1))}
@@ -608,9 +603,6 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
 .sheet .switch.on{background:#e30613}
 .sheet .video-thumb{background:#101010}
 .sheet .video-thumb.placeholder{color:#a7a7a7}
-.sheet .stars-bg{color:#3a3a3a}
-.sheet .rating-stars button{color:#555}
-.sheet .rating-stars button.on{color:#fff}
 
 /* Álbuns todos de uma vez numa linha só, igual ao aplicativo: a fileira
    não rola nem arrasta para o lado; os 10 cartões dividem a largura da
@@ -786,7 +778,6 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
   .album-actions{padding:calc(14px * var(--ui-scale,1)) calc(16px * var(--ui-scale,1));gap:calc(10px * var(--ui-scale,1)) calc(12px * var(--ui-scale,1))}
   .t-side{gap:calc(2px * var(--ui-scale,1))}
   .add-btn,.info-btn{padding:calc(7px * var(--ui-scale,1))}
-  .stars{font-size:calc(13px * var(--ui-scale,1))}
   .pl-row-actions button{width:calc(26px * var(--ui-scale,1));height:calc(26px * var(--ui-scale,1))}
   .version-block-head h3{font-size:calc(20px * var(--ui-scale,1))}
   /* seletor de versões: cartões quebram em fileiras de 3 em vez de
@@ -805,7 +796,6 @@ body:not(.on-home):not(.sync-clip) #bg-veil{background:#121212}
   .sheet h2{font-size:calc(21px * var(--ui-scale,1));overflow-wrap:break-word}
   .notice{padding:calc(12px * var(--ui-scale,1)) calc(14px * var(--ui-scale,1))}
   .btn,label.file{padding:calc(10px * var(--ui-scale,1)) calc(16px * var(--ui-scale,1));min-height:calc(40px * var(--ui-scale,1));align-items:center}
-  .rating-stars button{font-size:calc(25px * var(--ui-scale,1));padding:calc(1px * var(--ui-scale,1))}
   .playlist-form input[type=text]{min-width:0}
   /* configurações: abas rolando para o lado, buscas em largura total,
      exemplos de nome de arquivo quebrando em vez de vazar */
@@ -1361,3 +1351,4 @@ body.cover-bg:not(.on-home):not(.sync-clip) #bg-veil{background:linear-gradient(
    é aplicada pelo app.js (fitBackground), igual ao fundo. */
 #interface-spectrum{position:fixed;left:0;right:0;bottom:calc(80px * var(--ui-scale,1));width:100%;height:40dvh;z-index:3;display:block;pointer-events:none;opacity:0;transition:opacity .45s ease;-webkit-mask-image:linear-gradient(180deg,transparent,#000 30%,#000 100%);mask-image:linear-gradient(180deg,transparent,#000 30%,#000 100%)}
 body.interface-spectrum-on #interface-spectrum{opacity:.55}
+

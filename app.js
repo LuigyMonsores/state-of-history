@@ -72,7 +72,7 @@ async function idb(op, key, val) {
   });
 }
 localStorage.removeItem('soh-links'); // opção antiga de link: não vale mais, só arquivo local upado
-const ratings = JSON.parse(localStorage.getItem('soh-ratings') || '{}');   // trackId -> 0.5..5
+localStorage.removeItem('soh-ratings'); // classificação por estrelas removida a pedido de Luigy
 const uploads = new Set(JSON.parse(localStorage.getItem('soh-uploads') || '[]'));
 const durations = JSON.parse(localStorage.getItem('soh-durations') || '{}'); // trackId -> segundos do arquivo da pessoa
 const covers = new Set(JSON.parse(localStorage.getItem('soh-covers') || '[]'));
@@ -980,19 +980,6 @@ function renderRecents() {
   hydrateCovers($('#recents'));
 }
 
-function stars(t) {
-  const r = ratings[t.id] || 0;
-  return `<button class="stars" data-rateopen="${t.id}" title="Sua nota"><span class="stars-bg">★★★★★</span><span class="stars-fg" style="width:${r / 5 * 100}%">★★★★★</span></button>`;
-}
-function ratingWindow(t) {
-  const r = ratings[t.id] || 0;
-  const modal = $('#modal');
-  modal.innerHTML = `<div class="sheet rating-sheet"><button class="chip" data-close aria-label="Fechar" title="Fechar">✕</button>
-    <h2>Sua nota</h2><p>${qual(t.title)}</p>
-    <div class="rating-stars">${[0.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v =>
-      `<button data-rate="${t.id}:${v}" class="${r >= v ? 'on' : ''}" title="${String(v).replace('.', ',')}">${Number.isInteger(v) ? '★' : '☆'}</button>`).join('')}</div></div>`;
-  modal.hidden = false;
-}
 
 /* ---------- bolhas: snippets, demos, comentários, remixes e versões ----------
    Família com vários snippets, demos ou comentários da mesma
@@ -1411,16 +1398,15 @@ const bubbleQueueList = (list, group = true) =>
    Botão "Organizar" na barra do álbum (pedido de Luigy em
    29/12/2026): ordem original dele (padrão — tracklist oficial
    ou a ordem manual dos extras/MJ11), alfabética, ano de
-   lançamento, ano de produção, duração, nota e na coleção
+   lançamento, ano de produção, duração e na coleção
    primeiro. A escolha fica guardada por álbum/versão, só neste
    navegador. Grupo de bolhas anda como uma linha só: a ordem
    dentro do grupo não muda, e a fila de reprodução, o tocar,
    o aleatório e o + Playlist seguem a ordem escolhida. Nas
    abas de classificação dos extras, organiza dentro da aba
    aberta; bloco de versão aberto segue a mesma escolha.
-   Ano/duração/nota desconhecidos vão para o fim nos dois
-   sentidos (duração e nota são as da própria pessoa: arquivo
-   upado e estrela dela). */
+   Ano/duração desconhecidos vão para o fim nos dois
+   sentidos (a duração é a do arquivo upado pela pessoa). */
 const SORT_OPTIONS = [
   ['original', 'Ordem original', 'Original'],
   ['title-asc', 'Alfabética (A–Z)', 'A–Z'],
@@ -1431,8 +1417,6 @@ const SORT_OPTIONS = [
   ['production-desc', 'Produção (mais nova → mais antiga)', 'Produção ↓'],
   ['duration-asc', 'Duração (menor → maior)', 'Duração ↑'],
   ['duration-desc', 'Duração (maior → menor)', 'Duração ↓'],
-  ['rating-desc', 'Nota (maior → menor)', 'Nota ↓'],
-  ['rating-asc', 'Nota (menor → maior)', 'Nota ↑'],
   ['collection', 'Na coleção primeiro', 'Na coleção'],
 ];
 const SORT_MODES = new Set(SORT_OPTIONS.map(([mode]) => mode));
@@ -1499,10 +1483,6 @@ function sortItemValue(item, mode) {
     const counted = item.bubbles ? list.filter(bubbleEnabled) : list;
     if (!counted.length || counted.some(t => !durations[t.id])) return null;
     return counted.reduce((n, t) => n + durations[t.id], 0);
-  }
-  if (mode.startsWith('rating-')) {
-    const rated = list.map(t => ratings[t.id] || 0).filter(r => r > 0);
-    return rated.length ? Math.max(...rated) : null;
   }
   if (mode === 'collection') {
     const playable = item.bubbles
@@ -1636,7 +1616,7 @@ function trackRows(list, header = true, opts = {}) {
     <tr class="${anySource ? '' : 'dim'}${bubbles && !enabledBubbles.length ? ' bubbles-off' : ''}${isPlaying ? ' playing' : ''}" data-track="${t.id}" data-track-ids="${ids.join(',')}" data-row-num="${rowNum}"${bubbles ? ` data-bubble-group="${esc(item.title)}" data-bubble-sub="${esc(bubbleSub)}"` : ''}>
       <td class="num"><span class="n">${isPlaying ? '<span class="row-eq"><i></i><i></i><i></i></span>' : rowNum}</span><span class="tri">${ICON.playSmall}</span></td>
       <td class="t-main">${titleHTML}<div class="muted">${sub}</div></td>
-      <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : hasAnySource ? '<span class="src-badge">bolhas desligadas</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(bubbles ? item.title : t.title)} à playlist">${ICON.plus}</button>` + (bubbles ? '' : stars(t)) + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
+      <td class="t-side">${anySource ? '<span class="src-badge">Na coleção</span>' : hasAnySource ? '<span class="src-badge">bolhas desligadas</span>' : '<span class="src-badge">ainda não tenho</span>'}<span class="t-dur" data-duration-ids="${ids.join(',')}">${durText}</span>${t.placeholder ? '' : `<button class="add-btn" data-addtoplaylist="${ids.join(',')}" title="Adicionar à playlist" aria-label="Adicionar ${esc(bubbles ? item.title : t.title)} à playlist">${ICON.plus}</button>` + `<button class="info-btn" data-info="${t.id}" title="Informações">${ICON.info}</button>`}${opts.playlistId ? `<span class="pl-row-actions"><button data-plmove="${opts.playlistId}:${i}:-1" title="Subir na playlist" aria-label="Subir ${esc(t.title)} na playlist" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button><button data-plmove="${opts.playlistId}:${i}:1" title="Descer na playlist" aria-label="Descer ${esc(t.title)} na playlist" ${i === items.length - 1 ? 'disabled' : ''}>${ICON.down}</button><button data-plremove="${opts.playlistId}:${i}" title="Tirar da playlist" aria-label="Tirar ${esc(t.title)} da playlist">✕</button></span>` : ''}</td>
     </tr>`;
   }).join('')}</tbody></table>`;
 }
@@ -4674,7 +4654,7 @@ function openStats(period = statsPeriod, keepScroll = false) {
     ${statsCalendarHTML()}
     <div class="stats-danger" id="stats-danger">
       <button class="btn ghost danger" data-clearstats>Apagar estatísticas</button>
-      <span class="muted">Apaga só os dados de audição deste navegador — arquivos, notas, playlists e últimos ouvidos ficam.</span>
+      <span class="muted">Apaga só os dados de audição deste navegador — arquivos, playlists e últimos ouvidos ficam.</span>
     </div>
   </div>`;
   modal.hidden = false; hydrateCovers(modal); wireStatsCalendar();
@@ -6138,10 +6118,6 @@ document.addEventListener('click', async e => {
   }
   const filter = e.target.closest('[data-filter]');
   if (filter) { setFilter = filter.dataset.filter; renderTrackSettings(); return; }
-  const rateOpen = e.target.closest('[data-rateopen]');
-  if (rateOpen) { ratingWindow(tracks.find(t => t.id === rateOpen.dataset.rateopen)); return; }
-  const rate = e.target.closest('[data-rate]');
-  if (rate) { const [id, v] = rate.dataset.rate.split(':'); ratings[id] = ratings[id] === +v ? 0 : +v; save('soh-ratings', ratings); ratingWindow(tracks.find(t => t.id === id)); return; }
   const presence = e.target.closest('[data-presence]');
   if (presence) { const [kind, ...rest] = presence.dataset.presence.split(':'); openPresence(kind, rest.join(':')); return; }
   const person = e.target.closest('[data-person]');
