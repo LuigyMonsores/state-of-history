@@ -105,8 +105,10 @@ try {
 const bubbleEnabled = t => !bubbleDisabled.has(typeof t === 'string' ? t : t.id);
 const saveBubbleDisabled = () => save('soh-bubble-disabled', [...bubbleDisabled]);
 /* ordem cronológica (pedido de Luigy em 30/12/2026): botão ao
-   lado do home abre a jornada com todas as faixas, do ano mais
-   antigo até 2009 (e o material póstumo depois), com intro de
+   lado do home abre a jornada só com as faixas lançadas
+   oficialmente — nada de MJ11, nada de Unreleased Extras e nada
+   de inédita/vazada — do ano mais antigo até 2009 (e o material
+   póstumo oficial depois), com intro de
    anos descendo de 2009 até o ano da faixa onde ele parou.
    O ponto de retomada — faixa e posição dentro dela — fica
    guardado só neste navegador e só anda enquanto a fila é a
@@ -1720,7 +1722,12 @@ function searchView(q) {
 }
 
 /* ---------- ordem cronológica ----------
-   Todas as faixas numa jornada só, pelo ano em que foram feitas
+   Só as faixas lançadas oficialmente numa jornada só (pedido de
+   Luigy em 30/12/2026: nada de MJ11 e nada de extras): ficam
+   álbuns e edições oficiais (inclusive demos/bônus que o espólio
+   lançou nelas), singles, coletâneas oficiais e participações;
+   saem MJ11, todos os Unreleased Extras e as inéditas. A ordem é
+   pelo ano em que foram feitas
    (ano de produção; sem ele, o ano da era; sem era conhecida, o
    de lançamento): demo do Thriller lançada no Thriller 40 fica
    em 1982, não em 2022, e Jam fica em 1991. Dentro do mesmo ano
@@ -1743,10 +1750,15 @@ const chronoFirstYear = value => {
 const chronoYear = t =>
   chronoFirstYear(t.productionYear) || CHRONO_ERA_YEAR[t.era] ||
   chronoFirstYear(t.releaseYear) || CHRONO_END_YEAR;
+/* oficial = não está no MJ11 nem num Unreleased Extras e não é
+   inédita; faixa de era MJ11 lançada oficialmente (remixes do
+   Thriller 25, One More Chance) continua valendo */
+const chronoOfficial = t => !split(t.album).some(name => isExtrasName(name) || name === 'Inédita');
 let chronoListCache = null;
 function chronoTracks() {
   if (!chronoListCache) {
     chronoListCache = tracks.map((t, i) => ({ t, i, year: chronoYear(t) }))
+      .filter(x => chronoOfficial(x.t))
       .sort((a, b) => a.year - b.year
         || (CHRONO_ERA_RANK[a.t.era] ?? 99) - (CHRONO_ERA_RANK[b.t.era] ?? 99)
         || a.i - b.i)
@@ -1759,8 +1771,12 @@ function chronoTracks() {
    a partir dela; sem ponto guardado, a primeira tocável da lista */
 function chronoPoint() {
   const list = chronoTracks();
-  const saved = chronoResume ? byId(chronoResume.trackId) : null;
-  const savedIndex = saved ? list.findIndex(t => t.id === saved.id) : -1;
+  const savedTrack = chronoResume ? byId(chronoResume.trackId) : null;
+  const savedIndex = savedTrack ? list.findIndex(t => t.id === savedTrack.id) : -1;
+  /* ponto guardado numa faixa fora do escopo oficial (MJ11/extras
+     de antes desta regra) não vale mais: a jornada recomeça */
+  if (savedTrack && savedIndex < 0) clearChronoResume();
+  const saved = savedIndex >= 0 ? savedTrack : null;
   const from = savedIndex >= 0 ? savedIndex : 0;
   const start = list.slice(from).find(hasSource) || list.find(hasSource) || null;
   return {
@@ -1827,7 +1843,7 @@ function chronoDetail(opts = {}) {
       <div class="chrono-hero-text">
         <div class="chrono-kicker">Ordem cronológica</div>
         <h1>${firstYear} → ${CHRONO_END_YEAR}${hasPosthumous ? ' <span class="chrono-post">+ póstumo</span>' : ''}</h1>
-        <p class="muted">Todas as ${list.length} faixas pelo ano em que foram feitas · ${playable} na sua coleção</p>
+        <p class="muted">${list.length} faixas lançadas oficialmente, pelo ano em que foram feitas — sem MJ11 e sem extras · ${playable} na sua coleção</p>
         ${target ? `<div class="chrono-resume-box">
           <div class="chrono-resume-label">${saved ? 'Você parou em' : 'A jornada começa em'}</div>
           <strong>${qual(target.title)}</strong>
@@ -1871,13 +1887,13 @@ function chronoCoverItems(targetYear) {
     if (!items.has(key)) items.set(key, { year, name, cat, priority });
   };
   for (const a of albums) {
-    if (a.name === 'MJ11') for (let y = 2002; y <= CHRONO_END_YEAR; y++) add(y, a.name, 'album', 0);
-    else add(+a.year || null, a.name, 'album', 0);
+    if (a.name === 'MJ11') continue; /* fora do escopo oficial */
+    add(+a.year || null, a.name, 'album', 0);
   }
   for (const a of EARLY_ALBUMS) add(a.year, a.name, a.coverCat, 0);
   for (const [base, editions] of Object.entries(EDITIONS))
     for (const v of editions) {
-      if (v === base) continue;
+      if (v === base || isExtrasName(v)) continue;
       add(EDITION_YEARS[v] || (albums.find(a => a.name === base) || {}).year || null, v, 'edition', 1);
     }
   add(EDITION_YEARS['Michael (2022)'], 'Michael', 'album', 1);
@@ -1887,6 +1903,7 @@ function chronoCoverItems(targetYear) {
   for (const v of KOP) add(2008, v.name, 'kingofpop', 4);
   for (const t of guests) add(chronoYear(t), t.title, 'guest', 5);
   for (const t of tracks) {
+    if (!chronoOfficial(t)) continue;
     const [name, cat] = albumCoverOf(t);
     add(chronoYear(t), name, cat, 6);
   }
@@ -1922,7 +1939,7 @@ function chronoCoverPool(targetYear) {
 const chronoYearLabel = year => {
   const album = albums.find(a => +a.year === year);
   if (album) return album.name;
-  const era = Object.keys(CHRONO_ERA_YEAR).find(name => CHRONO_ERA_YEAR[name] === year);
+  const era = Object.keys(CHRONO_ERA_YEAR).find(name => name !== 'MJ11' && CHRONO_ERA_YEAR[name] === year);
   return era || String(year);
 };
 /* intro estilo Marvel: os anos descem de 2009 até o ano da faixa
