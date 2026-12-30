@@ -1553,11 +1553,27 @@ function setView(html, dir = 'forward') {
   requestAnimationFrame(() => fitBackground()); /* barra de rolagem pode surgir/sumir na troca de página */
 }
 
+/* Álbuns como antes (Off the Wall em diante), com seta para a
+   esquerda ao lado do Off the Wall revelando os álbuns da era
+   Motown; na exibição Motown, seta para a direita volta (pedido
+   de Luigy em 30/12/2026 — muitos álbuns numa fileira só). */
+let albumsMotownView = false;
+function albumsSwitchHTML() {
+  const arrow = albumsMotownView
+    ? `<button class="albums-arrow" data-albums-era="main" title="Voltar aos álbuns" aria-label="Voltar aos álbuns a partir do Off the Wall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`
+    : `<button class="albums-arrow" data-albums-era="motown" title="Álbuns da era Motown" aria-label="Mostrar os álbuns da era Motown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>`;
+  const cards = albumsMotownView
+    ? EARLY_ALBUMS.filter(a => a.kind === 'motown').map(earlyAlbumCard).join('')
+    : albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('');
+  const grid = `<div class="albums-grid row">${cards}</div>`;
+  return `<div class="albums-switch${albumsMotownView ? ' motown' : ''}">${albumsMotownView ? grid + arrow : arrow + grid}</div>`;
+}
+
 function home() {
   document.body.classList.add('on-home');
   currentViewRefresh = () => home();
   setView(`
-    <h2>Álbuns</h2><div class="albums-grid row">${EARLY_ALBUMS.filter(a => a.kind === 'motown').map(earlyAlbumCard).join('')}${albums.map(a => { const pv = tracks.find(t => t.title === PREVIEW[a.name]); return card(a.name, a.year, 'album:' + a.name, false, pv ? pv.id : '', 'album', a.name === 'Xscape' ? ['Xscape Deluxe', 'edition'] : null); }).join('')}</div>
+    <h2>Álbuns</h2>${albumsSwitchHTML()}
     ${playlistPos === 'home' ? `<h2>Suas playlists</h2><div class="row playlists-row">${playlists.map(playlistCard).join('')}${newPlaylistCard()}</div>${playlists.length ? '' : '<p class="muted playlists-hint">Crie uma playlist e adicione faixas pelo botão + ao lado de cada música — ou pelo botão + Playlist dentro de um álbum, para adicionar o álbum inteiro.</p>'}` : ''}
     <h2>Singles</h2><div class="row">${singles.map(t => singleCard(t, 'single')).join('')}</div>
     <h2>Singles promocionais</h2><div class="row">${promos.map(t => singleCard(t, 'promo')).join('')}</div>
@@ -3975,6 +3991,17 @@ document.addEventListener('click', async e => {
     uploads.delete(id); save('soh-uploads', [...uploads]);
     await idb('delete', 'audio:' + id).catch(() => {});
     renderSettings(); return;
+  }
+  const albumsEra = e.target.closest('[data-albums-era]');
+  if (albumsEra) {
+    albumsMotownView = albumsEra.dataset.albumsEra === 'motown';
+    const wrap = albumsEra.closest('.albums-switch');
+    if (wrap) {
+      wrap.outerHTML = albumsSwitchHTML();
+      hydrateCovers(); fitRows();
+      document.querySelector('[data-albums-era]')?.focus({ preventScroll: true });
+    }
+    return;
   }
   if (e.target.closest('[data-home]')) { home(); return; }
   if (e.target.closest('[data-chrono-continue]')) {

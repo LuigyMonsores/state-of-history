@@ -974,3 +974,27 @@ html{font-size:calc(16px * var(--ui-scale,1))}
 .sync-form input{background:#0f0f16;border:calc(1px * var(--ui-scale,1)) solid #33334a;color:#fff;border-radius:calc(8px * var(--ui-scale,1));padding:calc(9px * var(--ui-scale,1)) calc(12px * var(--ui-scale,1));font:inherit;font-weight:400}
 .sync-form p{margin:0}
 .sync-actions{display:flex;gap:calc(8px * var(--ui-scale,1));flex-wrap:wrap}
+
+/* Álbuns com seta de era (pedido de Luigy em 30/12/2026): a fileira
+   volta a começar no Off the Wall, com seta para a esquerda ao lado
+   dele revelando os álbuns da era Motown; na exibição Motown a seta
+   para a direita, depois do último álbum, volta à exibição normal.
+   Os cartões Motown mantêm o mesmo tamanho dos da exibição normal. */
+.albums-switch{display:flex;align-items:flex-start;gap:calc(6px * var(--ui-scale,1));container-type:inline-size}
+.albums-switch .albums-grid{flex:1 1 auto;min-width:0}
+.albums-switch.motown .albums-grid{flex:0 1 calc(40% - calc(24px * var(--ui-scale,1)));grid-template-columns:repeat(4,minmax(0,1fr))}
+.albums-arrow{flex:0 0 calc(34px * var(--ui-scale,1));width:calc(34px * var(--ui-scale,1));height:min(calc(152px * var(--ui-scale,1)),max(calc(64px * var(--ui-scale,1)),calc(10cqw - calc(34px * var(--ui-scale,1)))));margin-top:clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1)));display:flex;align-items:center;justify-content:center;border-radius:calc(10px * var(--ui-scale,1));color:#c9c9d8;background:rgba(255,255,255,.04);transition:background .15s,color .15s}
+.albums-arrow svg{width:calc(22px * var(--ui-scale,1));height:calc(22px * var(--ui-scale,1))}
+.albums-arrow:hover{background:rgba(255,255,255,.12);color:#fff;opacity:1}
+.albums-arrow:focus-visible{outline:calc(2px * var(--ui-scale,1)) solid #fff;outline-offset:calc(2px * var(--ui-scale,1))}
+.albums-switch .albums-grid{animation:albums-era-in .28s ease both}
+@keyframes albums-era-in{from{opacity:0;transform:translateX(calc(14px * var(--ui-scale,1)))}to{opacity:1;transform:none}}
+.albums-switch.motown .albums-grid{animation-name:albums-era-in-back}
+@keyframes albums-era-in-back{from{opacity:0;transform:translateX(calc(-14px * var(--ui-scale,1)))}to{opacity:1;transform:none}}
+@media(max-width:760px){
+  .albums-switch.motown .albums-grid{flex:1 1 auto}
+  .albums-arrow{flex-basis:calc(30px * var(--ui-scale,1));width:calc(30px * var(--ui-scale,1));height:calc(120px * var(--ui-scale,1));margin-top:calc(12px * var(--ui-scale,1))}
+}
+@media(prefers-reduced-motion:reduce){.albums-switch .albums-grid{animation:none}}
+#view>h2:first-child{margin-left:calc(calc(40px * var(--ui-scale,1)) + clamp(calc(4px * var(--ui-scale,1)),.75cqw,calc(12px * var(--ui-scale,1))))}
+@media(max-width:760px){#view>h2:first-child{margin-left:calc(48px * var(--ui-scale,1))}}
